@@ -7,6 +7,7 @@ async function setupTest() {
     const tempDir = await Deno.makeTempDir();
     Deno.env.set("DATA_DIR", tempDir);
     Deno.env.set("MYTABS_PORT", "47778");
+    Deno.env.set("MYTABS_LOGIN", "true");
     return tempDir;
 }
 
@@ -16,7 +17,11 @@ const tempDir = await setupTest();
 const distDir = path.join("./", "dist");
 await fs.ensureDir(distDir);
 const indexPath = path.join(distDir, "index.html");
-await Deno.writeTextFile(indexPath, "<html><head></head><body>test</body></html>");
+// Keep the real build if there is one
+const isFakeIndex = !await fs.exists(indexPath);
+if (isFakeIndex) {
+    await Deno.writeTextFile(indexPath, "<html><head></head><body>test</body></html>");
+}
 
 // Now import functions after env setup
 const { createTab, addAudio, getConfigJSON, updateConfigJSON } = await import("./tab.ts");
@@ -294,8 +299,10 @@ Deno.test.afterAll(async () => {
     closeServer();
 
     try {
-        await Deno.remove(indexPath);
-        await Deno.remove(distDir);
+        if (isFakeIndex) {
+            await Deno.remove(indexPath);
+            await Deno.remove(distDir);
+        }
     } catch {
         // ignore
     }

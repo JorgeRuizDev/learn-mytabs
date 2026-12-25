@@ -30,6 +30,16 @@
     z-index: 1001;
 }
 
+.at-selection-single {
+    position: absolute;
+    background: rgba(64, 64, 255, 0.1);
+    display: none;
+
+    &.active {
+        display: block;
+    }
+}
+
 .at-selection-handle {
     position: absolute;
     pointer-events: auto;

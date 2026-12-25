@@ -11,6 +11,8 @@ import { createOggEncoder } from "wasm-media-encoders";
 import { ADMIN_EMAIL, ADMIN_PASSWORD, AUDIO_FILENAME, AUDIO_FILENAME2, STEM_EXAMPLE_FILENAME } from "./helpers.ts";
 
 Deno.env.set("MYTABS_LAUNCH_BROWSER", "false");
+// Off by default. start-server-no-login.ts covers that mode.
+Deno.env.set("MYTABS_LOGIN", "true");
 Deno.env.set("MYTABS_PORT", Deno.env.get("MYTABS_E2E_PORT") ?? "47779");
 
 // Fresh data directory for every test run so the demo tab is re-created.
@@ -157,6 +159,28 @@ console.log("[e2e] Added audio fixtures to demo tab");
 // it cannot be used to exercise playback.
 await addYoutube("1", "M7lc1UVf-VE");
 console.log("[e2e] Added youtube fixture video M7lc1UVf-VE to demo tab");
+
+// Score A of specs/05: 4 bars of 4/4 at 120, then 2 of 3/4 at 90, 12 s in all.
+// The specs find it by its title.
+{
+    // With this class alphaTab takes Deno for a browser and fails while loading.
+    delete (globalThis as { Window?: unknown }).Window;
+    const { Settings, importer, exporter } = await import("npm:@coderline/alphatab@1.8.4");
+    const quarters = (note: string, count: number) => Array(count).fill(`${note}.4`).join(" ");
+    const tex = `\\title "Patio de sal"
+\\track "Guitarra" { instrument 25 } \\staff{tabs} \\tuning e4 b3 g3 d3 a2 e2
+\\ts 4 4 \\tempo 120 \\section "Inicio" ${quarters("5.3", 4)} | ${quarters("5.3", 4)} | r.1 | ${quarters("7.3", 4)} |
+\\ts 3 4 \\tempo 90 \\section "Salida" ${quarters("5.3", 3)} | ${quarters("7.3", 3)}
+\\track "Bajo" { instrument 33 } \\staff{tabs} \\tuning g2 d2 a1 e1
+${[4, 4, 4, 4, 3, 3].map((n) => quarters("3.3", n)).join(" | ")}`;
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(tex, settings);
+    const id = await createTab(new exporter.Gp7Exporter().export(score, settings), "gp", "Patio de sal", "Dúo Índigo", "patio.gp");
+    await updateConfigJSON(id, async (config) => {
+        config.tab.public = true;
+    });
+    console.log("[e2e] Created practice fixture tab", id);
+}
 
 // Backing-track fixture tab: a GP7 with an embedded OGG backing track.
 // Used to test the "Embedded Backing Track" audio source. Make it public so

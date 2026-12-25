@@ -25,6 +25,7 @@ https://its-mytabs.kuma.pet/tab/1?audio=youtube-VuKSlOT__9s&track=2
 - Sync your tabs with audio files (.mp3, .ogg) or Youtube videos
 - MIDI Synth - able to mute tracks and solo tracks
 - Supports .gp, .gpx, .gp3, .gp4, .gp5, .musicxml, .capx formats
+- Drag & drop a tab file anywhere to open it
 - Simple UI/UX
 - Mobile friendly
 - Offer different cursor modes:
@@ -121,7 +122,15 @@ MYTABS_PORT=47777
 
 # (boolean) Whether to launch the browser when starting the app (Desktop only) (Default: true)
 MYTABS_LAUNCH_BROWSER=true
+
+# (boolean) Whether to ask for a login (Default: false)
+MYTABS_LOGIN=false
 ```
+
+### Login
+
+There is no login by default: anyone who can reach the server can open, edit and delete your tabs. If other people can reach it, either set `MYTABS_LOGIN=true` to use an account, which also lets you
+choose which tabs are public, or set `MYTABS_HOST=127.0.0.1` to only accept connections from your own computer (not for Docker).
 
 ## Keyboard Shortcuts
 

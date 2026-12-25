@@ -3,6 +3,7 @@ import * as fs from "@std/fs";
 import * as path from "@std/path";
 import { AudioData, AudioDataSchema, ConfigJSON, ConfigJSONSchema, SyncRequest, TabInfo, TabInfoSchema, UpdateTabFav, UpdateTabInfo, Youtube, YoutubeSchema } from "./zod.ts";
 import { kv } from "./db.ts";
+import { removePartialWrites, writeFileAtomic, writeTextFileAtomic } from "./atomic.ts";
 import sanitize from "sanitize-filename";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
 
@@ -107,11 +108,20 @@ export async function getConfigJSON(id: string, excludeAudio = false): Promise<C
 
 /**
  * Write the full config.json file
- * Directly overwrites existing file, you should use updateConfigJSON for safe updates
+ * Replaces the existing file, you should use updateConfigJSON for safe updates
  */
 async function writeConfigJSON(id: string, config: ConfigJSON): Promise<void> {
     const configPath = getConfigJSONPath(id);
-    await Deno.writeTextFile(configPath, JSON.stringify(config, null, 2));
+    await writeTextFileAtomic(configPath, JSON.stringify(config, null, 2));
+}
+
+/** Clean what an interrupted save left behind. Run it on startup, before anything writes. */
+export async function removeInterruptedWrites(): Promise<void> {
+    for await (const entry of Deno.readDir(tabDir)) {
+        if (entry.isDirectory && entry.name !== "deleted") {
+            await removePartialWrites(path.join(tabDir, entry.name));
+        }
+    }
 }
 
 export async function getAllTabs(): Promise<TabInfo[]> {
@@ -146,7 +156,7 @@ export async function createTab(tabFileData: Uint8Array, ext: string, title: str
     await Deno.mkdir(dir);
 
     const filename = "tab." + ext;
-    await Deno.writeFile(path.join(dir, filename), tabFileData);
+    await writeFileAtomic(path.join(dir, filename), tabFileData);
 
     // Create config.json
     const tab: TabInfo = TabInfoSchema.parse({
@@ -202,7 +212,13 @@ export async function getOrCreateTab(id: string): Promise<TabInfo | null> {
 
     try {
         return await getTab(id);
-    } catch {
+    } catch (e) {
+        // An unreadable config.json may still be repaired by hand, so skip the
+        // tab instead of replacing its metadata with an empty one (N02).
+        if (await tabExists(id)) {
+            console.error(`Skipping tab ${id}, its config.json was left untouched:`, e);
+            return null;
+        }
         // Continue to create
     }
 
@@ -261,20 +277,25 @@ export async function fixMissingTab(config: ConfigJSON): Promise<ConfigJSON> {
 
 // Replace Tab
 export async function replaceTab(tab: TabInfo, tabFileData: Uint8Array, ext: string, originalFilename: string) {
-    // Rename old file to filename.ext.timestamp
+    // Keep the old file as filename.ext.timestamp. It stays in place until the
+    // new one is confirmed, so an interruption never leaves the tab without a file.
     const oldFilePath = getTabFilePath(tab);
-    const renamedOldFilePath = oldFilePath + "." + Date.now().toString();
-    await Deno.rename(oldFilePath, renamedOldFilePath);
+    await writeFileAtomic(oldFilePath + "." + Date.now().toString(), await Deno.readFile(oldFilePath));
 
     // Write new file
     const filename = "tab." + ext;
     const newFilePath = path.join(tabDir, tab.id.toString(), filename);
-    await Deno.writeFile(newFilePath, tabFileData);
+    await writeFileAtomic(newFilePath, tabFileData);
 
     // Update tab info
     tab.filename = filename;
     tab.originalFilename = originalFilename;
     await writeTabInfo(tab);
+
+    // The old file is already backed up and no longer referenced
+    if (path.resolve(oldFilePath) !== path.resolve(newFilePath)) {
+        await Deno.remove(oldFilePath);
+    }
 }
 
 /**
@@ -389,7 +410,7 @@ export async function addAudio(tab: TabInfo, audioFileData: Uint8Array, original
         throw new Error("Audio file with the same name already exists");
     }
 
-    await Deno.writeFile(filePath, audioFileData);
+    await writeFileAtomic(filePath, audioFileData);
 }
 
 export async function removeAudio(tab: TabInfo, filename: string) {
@@ -413,7 +434,8 @@ export async function removeAudio(tab: TabInfo, filename: string) {
 
 export async function updateConfigJSON(id: string, callback: (config: ConfigJSON) => Promise<void>) {
     const queue = updateQueues.get(id) || Promise.resolve();
-    const newQueue = queue.then(async () => {
+    // A failed update must not block the ones queued after it
+    const newQueue = queue.catch(() => {}).then(async () => {
         const config = await getConfigJSON(id, true);
         if (!config) {
             throw new Error("Tab not found");

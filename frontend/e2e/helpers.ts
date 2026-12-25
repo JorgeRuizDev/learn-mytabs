@@ -71,17 +71,22 @@ export async function openTab(page: Page, audio?: string, tabId: string = TAB_ID
  * Find the id of the backing-track fixture tab created by the e2e server
  * helper (title "Backing Track Test").
  */
-export async function findBackingTrackTabId(request: APIRequestContext): Promise<string> {
+export function findBackingTrackTabId(request: APIRequestContext): Promise<string> {
+    return findTabId(request, "Backing Track Test");
+}
+
+/** Find a fixture tab by its title. */
+export async function findTabId(request: APIRequestContext, title: string): Promise<string> {
     for (let id = 2; id <= 20; id++) {
         const res = await request.get(`/api/tab/${id}`);
         if (res.ok()) {
             const data = await res.json();
-            if (data.tab?.title === "Backing Track Test") {
+            if (data.tab?.title === title) {
                 return String(id);
             }
         }
     }
-    throw new Error("Backing-track fixture tab not found");
+    throw new Error(`Fixture tab not found: ${title}`);
 }
 
 export async function tickPosition(page: Page): Promise<number> {
@@ -125,9 +130,8 @@ export async function selectBars(page: Page, startBar: number, endBar: number) {
             const firstBeat = firstBar.voices[0].beats[0];
             const lastBeat = lastBar.voices[0].beats[lastBar.voices[0].beats.length - 1];
             const startTick = firstBeat.absolutePlaybackStart;
-            // Match alphaTab's own end-tick convention (duration - 50) so the
-            // end snap stays inside the selected bar instead of the next bar.
-            const endTick = lastBeat.absolutePlaybackStart + lastBeat.playbackDuration - 50;
+            // Selections are whole bars and end one tick short of the next one
+            const endTick = lastBeat.absolutePlaybackStart + lastBeat.playbackDuration - 1;
             api.playbackRange = { startTick, endTick };
             return { startTick, endTick };
         },

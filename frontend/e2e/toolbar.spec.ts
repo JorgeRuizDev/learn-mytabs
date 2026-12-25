@@ -33,16 +33,17 @@ test.describe("toolbar playback controls", () => {
             .toBe("false");
     });
 
-    test("count in toggles and arms the count-in volume", async ({ page, request }) => {
+    test("count in toggles, persists and leaves alphaTab's own count off", async ({ page, request }) => {
         await waitForDemoTab(request);
         await openTab(page, "synth");
 
         await page.getByRole("button", { name: "Count in" }).click();
         await expect(page.getByRole("button", { name: "Count in" })).toHaveClass(/active/);
-        await expect.poll(() => page.evaluate(() => window.api.countInVolume)).toBe(1);
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("tab-1-enableCountIn"))).toBe("true");
+        expect(await page.evaluate(() => window.api.countInVolume)).toBe(0);
 
         await page.getByRole("button", { name: "Count in" }).click();
-        await expect.poll(() => page.evaluate(() => window.api.countInVolume)).toBe(0);
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("tab-1-enableCountIn"))).toBe("false");
     });
 
     test("metronome toggles and is disabled on external audio", async ({ page, request }) => {

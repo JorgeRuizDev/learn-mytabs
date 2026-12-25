@@ -1,12 +1,13 @@
 import { betterAuth } from "better-auth";
-import { db, hasUser } from "./db.ts";
+import { db, getFirstUserID, hasUser } from "./db.ts";
 import * as fs from "@std/fs";
 import { randomBytes } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { devOriginList } from "./util.ts";
 import { createAuthMiddleware } from "better-auth/api";
 import * as path from "@std/path";
-import { dataDir } from "./util.ts";
+import { dataDir, isLoginEnabled } from "./util.ts";
+import { writeTextFileAtomic } from "./atomic.ts";
 import { Context } from "@hono/hono";
 
 const configJSONPath = path.join(dataDir, "config.json");
@@ -58,7 +59,7 @@ async function getSecretKey() {
     let config = {
         authSecret: secret,
     };
-    await Deno.writeTextFile(configJSONPath, JSON.stringify(config, null, 4));
+    await writeTextFileAtomic(configJSONPath, JSON.stringify(config, null, 4));
 
     return secret;
 }
@@ -75,11 +76,19 @@ export function disableSignUp() {
     auth.options.emailAndPassword.disableSignUp = true;
 }
 
+/** Throw an error if the login is enabled and the user is not logged in */
 export async function checkLogin(c: Context) {
+    if (!isLoginEnabled) {
+        return;
+    }
     await getCurrentSession(c);
 }
 
+/** Without a login everybody counts as logged in */
 export async function isLoggedIn(c: Context) {
+    if (!isLoginEnabled) {
+        return true;
+    }
     const session = await auth.api.getSession(c.req.raw);
     return !!session;
 }
@@ -94,6 +103,17 @@ export async function getCurrentSession(c: Context) {
         throw new Error("Not logged in");
     }
     return session;
+}
+
+/**
+ * Whose settings to use. Without a login they are the ones of the only account,
+ * if there is one, so turning the login on or off keeps them.
+ */
+export async function getSettingOwner(c: Context): Promise<string> {
+    if (!isLoginEnabled) {
+        return getFirstUserID() ?? "local";
+    }
+    return (await getCurrentSession(c)).user.id;
 }
 
 async function generateRandomSecret() {

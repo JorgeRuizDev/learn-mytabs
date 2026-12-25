@@ -1,0 +1,150 @@
+# 03 · Requisitos priorizados
+
+[Alcance y fuentes](01-alcance.md) · [Flujos](02-flujos.md) · [Modelo](04-datos.md) · [Criterios](05-criterios-aceptacion.md) · [Estado de implementación](08-seguimiento.md)
+
+**P en todo el documento.** Cada fila propone un comportamiento verificable del producto local. Las columnas de origen señalan la referencia o una necesidad propia. Las cifras de rendimiento son objetivos provisionales. La prueba se identifica anteponiendo CA al código, por ejemplo R01 → CA-R01.
+
+- **Imprescindible** para completar un ciclo autónomo de creación, ensayo, edición y recuperación.
+- **Deseable** para ampliar la utilidad musical o el intercambio una vez estable el ciclo básico.
+- **Futuro** para funciones que requieren motores, formatos o decisiones adicionales.
+
+La columna **Fork** compara cada requisito con el código de partida (It's MyTabs 1.8.0). El detalle de lo que hay y lo que falta está en [08](08-seguimiento.md).
+
+- ✅ **Hecho.** El código cubre el requisito. Falta pasar su caso CA.
+- 🟡 **Parcial.** Hay una parte utilizable.
+- ❌ **Falta.** No hay nada utilizable para el usuario.
+- ⚪ **Sin medir.** Es una meta de rendimiento sin medición.
+
+## Biblioteca y lectura
+
+| ID | Prioridad | Fork | Requisito | Origen |
+|---|---|---|---|---|
+| R01 | Imprescindible | 🟡 Parcial | Buscar localmente por título o artista, tolerar mayúsculas y acentos y distinguir arreglos homónimos mediante nombre, instrumentos y tipo. | F01 · O01–O02 |
+| R02 | Imprescindible | 🟡 Parcial | Combinar texto, instrumento, afinación y nivel en una misma parte compatible. Distinguir nivel desconocido. Limpiar filtros, mostrar vacío, ofrecer creación y recuperar contexto al volver. | F01 · O02–O03 |
+| R03 | Deseable | ❌ Falta | Navegar por artista, editar afinaciones personalizadas de búsqueda y abrir directamente una de varias pistas coincidentes. | F01 · O02, D07 |
+| R04 | Imprescindible | 🟡 Parcial | Marcar favoritos por arreglo y consultar favoritos y creaciones propias con búsqueda y orden por título, artista, incorporación o apertura. | F02 · O04, O06 |
+| R05 | Imprescindible | ❌ Falta | Crear, renombrar, ordenar y borrar listas. Añadir, reordenar y retirar referencias sin duplicar documentos. Revertir una operación fallida. | F02 · O04, D04 |
+| R06 | Imprescindible | 🟡 Parcial | Crear un arreglo en blanco, actualizar sus datos, duplicarlo independientemente, abrirlo de nuevo y confirmar antes de retirar una obra de la biblioteca. | F03 · O05, O15, necesidad local |
+| R07 | Imprescindible | ✅ Hecho | Dibujar tablatura de guitarra y bajo con orden de cuerdas, afinación, cejilla, trastes, figuras y barras rítmicas, silencios, ligaduras, acordes simultáneos, secciones, compases y cambios de tempo y métrica. Representar por sistemas de compases con alineación musical y técnicas legibles. | F04 · O06, D02 y captura aportada |
+| R08 | Deseable | 🟡 Parcial | Alternar tablatura y pentagrama compatibles, conservar posición y ofrecer percusión con leyenda y teclado con uno o dos pentagramas. | F04 · O06, O14, D01 |
+| R09 | Deseable | 🟡 Parcial | Mostrar cifrado y letra propios, crear hoja de solo acordes con diagramas, desplazamiento regulable, transporte y simplificación reversibles. | F05 · O01, O14, D07 |
+| R10 | Futuro | ❌ Falta | Detectar acordes candidatos y permitir aceptar o descartar cada uno, sin sobrescribir cifrado explícito. | F05 · O06, D01 |
+
+## Transporte y ensayo
+
+| ID | Prioridad | Fork | Requisito | Origen |
+|---|---|---|---|---|
+| R11 | Imprescindible | ✅ Hecho | Situar el cursor por pulso, compás y sección. Iniciar desde la selección, pausar, reanudar, volver al comienzo pertinente y detenerse al final. | F06 · O08, D01 |
+| R12 | Imprescindible | ✅ Hecho | Seguir el pulso visible y permitir desplazamiento manual sin interrumpir la reproducción. Volver a centrar a petición. | F04, F06 · D01 |
+| R13 | Imprescindible | ✅ Hecho | Activar un bucle de uno o más compases, ajustar ambos extremos con puntero o teclado, repetir, pausar y salir sin modificar la escritura. | F07 · O09, D01 |
+| R14 | Imprescindible | ✅ Hecho | Configurar entre 0 y 8 compases de entrada. Dar a las vueltas modos sin cuenta, heredada o personalizada. Mostrar compás, total, pulso y duración, adaptar métrica y velocidad al destino y admitir cancelación. | F08, F25 · O08–O09 y ampliación propia |
+| R15 | Imprescindible | 🟡 Parcial | Dar un clic continuo opcional y acentuar el primer pulso. Respetar tempo y métrica y explicar incompatibilidades de fuente. | F08 · O08 |
+| R16 | Imprescindible | ✅ Hecho | Modificar la velocidad de práctica con porcentaje, pasos de un BPM y restablecimiento. Conservar altura sintetizada, mapa de tempo y partitura. | F09 · O07, D06 |
+| R17 | Deseable | 🟡 Parcial | Transponer escucha o presentación por semitonos. Comprobar digitaciones y permitir volver al original. | F09 · O11, D06 |
+| R18 | Imprescindible | 🟡 Parcial | Elegir pista sin saltar de posición, ajustar volumen general e individual por pista instrumental, silencio general, solo y silencio por pista, y restaurar la mezcla. | F10 · O10 y petición propia |
+| R19 | Deseable | ❌ Falta | Leer varias pistas alineadas con una sola posición de transporte. Mostrar por separado foco, visibilidad y audibilidad. | F10 · O10 |
+| R20 | Futuro | ❌ Falta | Ofrecer cambio automático de foco entre pistas escogidas al entrar en descansos y anulación manual inmediata. | F10 · O10, D01 |
+| R21 | Deseable | ❌ Falta | Registrar progreso por pista y compás, ir al siguiente pendiente y señalar qué marcas revisar tras una edición. | F11 · O09 |
+| R22 | Deseable | 🟡 Parcial | Ajustar tema, densidad, silencios agrupados, dinámica, panel y compensación de latencia por dispositivo, sin cambiar el documento. | F11 · O11 |
+| R23 | Futuro | ❌ Falta | Ofrecer afinador opcional con referencia elegible por cuerda y cierre explícito de la entrada de audio. | F11 · O06, necesidad local |
+
+## Escritura, forma y versiones
+
+| ID | Prioridad | Fork | Requisito | Origen |
+|---|---|---|---|---|
+| R24 | Imprescindible | ❌ Falta | Añadir, nombrar, preescuchar, modificar, duplicar y retirar pistas. Validar alturas abiertas, trastes y cejilla total de guitarra y bajo contra notas existentes. | F12 · O14 |
+| R25 | Deseable | ❌ Falta | Permitir cejilla parcial, cuerdas dobles sin duplicar líneas, cambios de instrumento por posición y configuración específica de kit y teclado. | F12 · O14, D03 |
+| R26 | Imprescindible | ❌ Falta | Introducir traste de una o dos cifras, cambiar cuerda o posición con criterio explícito de conservación, desplazar por traste u octava y borrar notas individuales. | F13 · O13, D03 |
+| R27 | Imprescindible | ❌ Falta | Insertar, cortar, copiar, pegar, clonar y eliminar pulsos. Editar figura de 1/1 a 1/64, puntillos, silencios, tresillos y ligaduras de prolongación. | F13–F14 · O13 |
+| R28 | Imprescindible | ❌ Falta | Validar duración por voz. Conservar borradores incompletos, localizar exceso o déficit y ofrecer completar silencios. Distinguir anacrusa deliberada. | F14, F16 · O13, O15, D02 |
+| R29 | Deseable | 🟡 Parcial | Soportar cuatro voces, grupos irregulares de 2 a 9 con razón explícita, calderón y apoyaturas con posición antes o sobre el pulso. | F14–F15 · O13, D02 |
+| R30 | Imprescindible | 🟡 Parcial | Escribir y reconocer notas muertas y fantasma, ligados de técnica, deslizamientos, estiramiento, vibrato, apagado y resonancia. Mostrar qué efectos tienen sonido aproximado o solo notación. | F15 · O13, O15 |
+| R31 | Deseable | 🟡 Parcial | Incorporar las demás técnicas de F15, dinámicas, arpegios, rasgueos, cambios de timbre, diagramas, letra, acordes escritos y anotaciones por posición. | F05, F15 · O13–O14, D02 |
+| R32 | Imprescindible | ❌ Falta | Insertar, copiar, duplicar, mover y eliminar compases de todas las pistas coordinadamente. Gestionar secciones, métrica y tempo por posición. | F16 · O13, O15 |
+| R33 | Imprescindible | 🟡 Parcial | Interpretar repeticiones escritas y casillas de final. Mostrar su recorrido, detectar rutas sin salida y diferenciarlas de la repetición de ensayo. | F16 · O13, D02 |
+| R34 | Deseable | ❌ Falta | Incorporar swing, variación progresiva de tempo y redistribución rítmica con previsualización y confirmación. | F16 · O13, O15, D02 |
+| R35 | Imprescindible | ❌ Falta | Deshacer y rehacer operaciones completas, preescuchar el borrador y descartar cambios solo con una confirmación específica. | F17 · O12, O15, D03 |
+| R36 | Imprescindible | ❌ Falta | Autoguardar el borrador, distinguir pendiente, guardado y fallo, reintentar o guardar copia, detectar base distinta y recuperar al reabrir. | F17 · O12, D03 |
+| R37 | Imprescindible | ❌ Falta | Crear versiones locales, revisar su fecha y descripción, escuchar cada una y recuperar una anterior conservando la posterior. | F17 · D03, necesidad local |
+| R38 | Deseable | ❌ Falta | Comparar dos versiones por pista y compás, localizar las diferencias y alternar escucha en una posición común. | F17 · D03 |
+
+## Grabaciones e intercambio
+
+| ID | Prioridad | Fork | Requisito | Origen |
+|---|---|---|---|---|
+| R39 | Imprescindible | 🟡 Parcial | Vincular audio propio, alinear pulsos y grabación, cambiar de fuente, invalidar alineación afectada por cambios estructurales y recuperar síntesis si falta el archivo. | F09, F18 · O08, O15 |
+| R40 | Futuro | ❌ Falta | Generar localmente una propuesta de transcripción con parámetros rítmicos e instrumentales, cancelable y separada del original. | F18 · O05, O15, D05 |
+| R41 | Imprescindible | 🟡 Parcial | Importar obras multipista completas en las versiones de Guitar Pro verificadas, con sus instrumentos, notas, ritmos, forma, afinaciones, tempos, métricas y textos representables, y abrirlas para ensayo. Inspeccionar resultados y pérdidas antes de crear o sustituir con respaldo. Incorporar MusicXML después de validar Guitar Pro. | F19 · O15 y prioridad actual |
+| R42 | Deseable | ❌ Falta | Exportar MusicXML y MIDI e imprimir pistas y páginas elegidas con previsualización. Avisar de elementos que el destino no representa. | F19 · O06, D06 |
+| R43 | Futuro | ❌ Falta | Exportar una mezcla a WAV o MP3. La salida de partitura para Guitar Pro se especifica en R61. | F19 · D06 |
+
+## Práctica guiada y sincronización
+
+Las prioridades de esta sección corresponden a la ampliación solicitada. El soporte de vídeo conectado es imprescindible como opción del producto. El resto del ensayo funciona sin activarlo. R39 pasa a imprescindible para vincular grabaciones reales a la tablatura.
+
+| ID | Prioridad | Fork | Requisito | Origen |
+|---|---|---|---|---|
+| R44 | Imprescindible | ❌ Falta | Seleccionar micrófono o entrada, canal y pista objetivo, medir señal, calibrar el retardo del equipo y activar o detener la escucha de manera explícita. | F20 · T01 |
+| R45 | Imprescindible | ❌ Falta | Construir objetivos temporales y de altura desde afinación, cejilla, transposición sonora, voces, técnicas, tempo, pasadas y posición actuales. No evaluar la cuenta de entrada. | F20, F22 · F12–F16 |
+| R46 | Imprescindible | ❌ Falta | Analizar una grabación local con ayuda de la tablatura. Proponer una correspondencia de ataques y armonía, permitir corregir anclajes y distinguir mezcla completa de parte aislada. | F21 · T02–T03 |
+| R47 | Imprescindible | ❌ Falta | Contrastar el micrófono con la partitura y, cuando corresponda, con la grabación alineada. Elegir la guía para valorar y mostrar las dos desviaciones si existen. Identificar tramos sin referencia fiable. | F21–F22 |
+| R48 | Imprescindible | ❌ Falta | Mostrar por evento ataque temprano o tardío en ms y afinación en cents para notas aisladas. Distinguir acierto, desviación, omisión, ataque adicional, pendiente y no evaluable. Separar ritmo de altura. | F22 · T02 |
+| R49 | Imprescindible | ❌ Falta | Respetar ligaduras, silencios y ataques de conjunto. No penalizar alturas de percusión, acordes no resueltos ni técnicas sin soporte. Suprimir falsos aciertos por clic o acompañamiento cuando la señal sea ambigua. | F20, F22 |
+| R50 | Deseable | ❌ Falta | Resumir cada vuelta por compás con cobertura, mediana de desfase y afinación, omisiones y enlaces al pasaje. Comparar vueltas del mismo ámbito y guía. | F22 |
+| R51 | Imprescindible | ❌ Falta | Crear, editar, mover, duplicar, preescuchar, silenciar y borrar un cue global o de pista. Usar una pista de guía oculta al ensayar, desplegable al editar y con volumen y silencio independientes de la visibilidad y de la mezcla instrumental. Permitir indicadores sobre la tablatura. | F23 · T04 |
+| R52 | Imprescindible | ❌ Falta | Programar avisos por pulsos, compases o segundos, con volumen, pasadas y repetición configurables. Recalcular tras cambios de tempo, búsqueda, pausa y vuelta. Proteger los destinos eliminados. | F08, F23, F25 |
+| R53 | Deseable | ❌ Falta | Ofrecer conversión selectiva de textos y secciones recuperables de Guitar Pro, conservando el original y detectando duplicados. | F19, F23 · T04 |
+| R54 | Imprescindible | 🟡 Parcial | Asociar un vídeo de YouTube mediante reproductor oficial visible. Crear, validar, ajustar y guardar por versión el mapa de pulsos a tiempo de vídeo, con tramos de tempo variable. | F24 · T05–T06 |
+| R55 | Imprescindible | ❌ Falta | Mantener el clic independiente alineado a tiempo y velocidad de vídeo confirmados. Gestionar pausa, carga, saltos, velocidad rechazada, pérdida de sincronía, bloqueo de inicio y vídeo no insertable. | F24 · T05 |
+| R56 | Imprescindible | 🟡 Parcial | Coordinar cuenta inicial y entre vueltas, A–B, avisos y feedback del micrófono con vídeo o fuente local. Invalidar eventos antiguos y evitar valoración en esperas y saltos. | F25 |
+
+## Mezcla por instrumento y portabilidad web
+
+| ID | Prioridad | Fork | Requisito | Origen |
+|---|---|---|---|---|
+| R57 | Imprescindible | 🟡 Parcial | Ajustar cada pista independiente de 0 a 100 % sin saltos audibles. Conservar su nivel al pausar, cambiar de pista, silenciar, usar solo o reabrir el arreglo. Restaurar una fila o toda la mezcla. | F10 · petición propia |
+| R58 | Imprescindible | ❌ Falta | Distinguir niveles de instrumento, mezcla local, metrónomo, cues y maestro local. Una fuente indivisible no admite volumen por instrumento. La captura del músico no pasa por los controles de reproducción. | F10, F20, F24 |
+| R59 | Imprescindible | ❌ Falta | Exportar e importar un proyecto portable .gpc versionado, incluidos niveles y cues. Verificar compatibilidad, detectar recursos ausentes y conservar el documento abierto ante error. | F26 · petición de portabilidad |
+| R60 | Imprescindible | ❌ Falta | Guardar todos los cues en el .gpc, con sus destinos, mensajes, modos, antelación, activación y filtros. Reabrirlos fielmente sin depender de un segundo fichero. | F23, F26, F27 · petición propia |
+| R61 | Imprescindible | ❌ Falta | Exportar una partitura .gp independiente con cues legibles en su posición, asociados a su pista o a una pista de avisos sin sonido. Mantener intactos música, textos y secciones. Comprobar la salida en Guitar Pro. | F19, F27 · T04, T07–T08 |
+| R62 | Imprescindible | ❌ Falta | Previsualizar pérdidas y detectar conflictos antes de guardar. Recuperar los textos de aviso identificables desde .gp sin duplicaciones. Distinguir la copia .gp del proyecto .gpc que la contiene. | F23, F27 |
+| R63 | Imprescindible | ❌ Falta | Convertir texto en voz local antes de tocar, elegir idioma y voz, preescuchar y programar la frase con el reloj de audio. Admitir un clip propio importado. Resolver locuciones largas, simultáneas o no disponibles sin interrumpir el ensayo. | F23, F25 · petición propia |
+| R64 | Imprescindible | ❌ Falta | Panear cada pista instrumental independiente en tiempo real de −100 (izquierda) a +100 (derecha), con 0 como centro inicial. Aplicar transiciones suaves, ofrecer control por teclado y permitir centrar sin tocar el volumen. | F10 · T10, propuesta propia |
+| R65 | Imprescindible | ❌ Falta | Conservar el panorama por arreglo y pista al pausar, cambiar el foco, silenciar, aplicar solo, recargar y trasladar la mezcla. Admitir perfiles anteriores sin panorama. | F10, F26 · extensión de R57 y R59 |
+
+## Calidad de lectura e instrumentos
+
+| ID | Prioridad | Fork | Requisito | Origen |
+|---|---|---|---|---|
+| R66 | Imprescindible | 🟡 Parcial | Reproducir notas y percusión con instrumentos muestreados de un banco SoundFont (SF2 como formato inicial previsto) autorizado, con polifonía, duración, dinámica y programación mediante el reloj de audio. Preparar el banco para ensayo sin red, indicar carga o ausencia y ofrecer un timbre de reserva explícito. Mantener mezcla y panorama independientes por pista, con clic y bucle en el transporte común. | F10, F12 · petición propia |
+| R67 | Imprescindible | 🟡 Parcial | Ofrecer un catálogo navegable y buscable de instrumentos con preescucha, al menos guitarras acústica, eléctrica limpia y eléctrica distorsionada, bajo, batería y piano. Asignar y recuperar el instrumento por pista, incluidos los programas importados de Guitar Pro. Mostrar el timbre solicitado y cualquier sustitución cuando falte un recurso. | F12, F19 · petición propia |
+| R68 | Imprescindible | 🟡 Parcial | Ofrecer una vista de ensayo centrada en una partitura extensa, con varios compases por sistema, saltos de línea adaptados a la ventana, cursor y selección legibles, cifrado, secciones y técnicas visibles, selector de pista e instrumento y controles de transporte accesibles mientras se desplaza. Permitir abrir y cerrar el mezclador sin perder la posición. | F04, F06, F10 · captura aportada |
+
+## Requisitos no funcionales
+
+| ID | Prioridad | Fork | Condición verificable propuesta | Motivo |
+|---|---|---|---|---|
+| N01 | Imprescindible | 🟡 Parcial | Completar el recorrido básico sin conexión y sin transferir archivos ni consultas fuera del dispositivo. | Alcance local · F01–F17 |
+| N02 | Imprescindible | ✅ Hecho | Tras una interrupción de escritura conservar una copia íntegra confirmada. Una apertura fallida nunca reemplaza el último documento válido. | F03, F17, F19 |
+| N03 | Imprescindible | ⚪ Sin medir | En síntesis y reproducción local estable, compartir una única referencia de tiempo. Objetivo de desfase absoluto entre cursor y ataque sonoro ≤ 50 ms en el percentil 95 y deriva acumulada ≤ 20 ms en 100 vueltas tras calibrar. | F06–F10 · meta local |
+| N04 | Imprescindible | 🟡 Parcial | Operar el recorrido básico por teclado, indicar foco y estados sin depender del color, ofrecer nombres accesibles y reservar las teclas de texto al campo activo. | F01–F17 · D01, O13 |
+| N05 | Deseable | ⚪ Sin medir | Con 10 000 arreglos locales, actualizar la búsqueda en ≤ 200 ms en el percentil 95 tras introducir el último carácter, con índice preparado. | F01 · meta local |
+| N06 | Imprescindible | 🟡 Parcial | Mantener el tiempo musical exacto al guardar y abrir, incluso con tresillos y cambios de métrica. Separar configuración de práctica y música escrita. | F07–F17 |
+| N07 | Imprescindible | 🟡 Parcial | Abrir solo formatos reconocidos, acotar recursos de lectura, rechazar archivos dañados o incompatibles de forma segura e informar sin perder trabajo. | F03, F19 |
+| N08 | Deseable | 🟡 Parcial | Mantener controles esenciales y lectura utilizables con zoom del 200 % y ventana de escritorio estrecha. Recordar ajustes locales de presentación. | F04, F11 · O11 |
+| N09 | Imprescindible | ❌ Falta | Usar Web Audio y AudioWorklet en equipos compatibles. Metas de percentil 95 desde ataque físico hasta indicador visible de ritmo ≤ 80 ms y altura estable ≤ 150 ms en notas aisladas de 82–440 Hz sostenidas al menos 250 ms. Medir aparte el registro grave. | F20, F22 · T01–T02 |
+| N10 | Imprescindible | ❌ Falta | Mantener captura y análisis locales. No guardar audio de micrófono ni enviarlo por red. Liberar entrada al detener, cerrar o desconectar. Separar explícitamente la conexión de vídeo y la escucha. | F20, F24 |
+| N11 | Imprescindible | ❌ Falta | Medir calidad aparte de rapidez. Meta sobre el conjunto controlado de CA-N11 de al menos 95 % de emparejamientos correctos y como máximo 2 % de falsos aciertos en controles negativos. Publicar cobertura. | F21–F22 · meta local |
+| N12 | Imprescindible | ❌ Falta | En tramos estables de vídeo con mapa validado, objetivo de desfase absoluto clic–pulso ≤ 60 ms en percentil 95. Identificar pérdida de sincronía y suspender eventos si el error estimado supera 100 ms. | F24–F25 · meta por validar |
+| N13 | Imprescindible | ✅ Hecho | No descargar, separar, modificar ni analizar la señal de YouTube. Mantener el reproductor visible y sin elementos encima. El vídeo solo aporta estado temporal al motor de ensayo. | F24 · T05–T06 |
+| N14 | Imprescindible | 🟡 Parcial | Admitir uso web sin instalación, preparación sin conexión y gestión de falta de espacio. Validar en los motores Chromium, Firefox y WebKit, y confirmar el audio en equipos reales. | F26 · plan web |
+| N15 | Imprescindible | ❌ Falta | Cargar biblioteca y buscador sin el editor, banco de sonidos, vídeo ni análisis pesado. Meta inicial ≤ 200 KiB de JS y CSS comprimidos en la ruta de biblioteca. | F01, F26 |
+| N16 | Imprescindible | ⚪ Sin medir | Con 16 pistas y 500 compases, objetivo de respuesta visual del mezclador ≤ 50 ms en percentil 95 y sin cortes detectados en el ensayo de CA-N16. | F10 · meta local |
+| N17 | Imprescindible | 🟡 Parcial | Organizar el proyecto para que cada cambio tenga contrato, pruebas y documentación localizables por requisito. El ciclo dirigido de comprobación no debe necesitar navegador, red ni un modelo cuando se pruebe una regla pura. | Plan web · mantenimiento con LLM |
+| N18 | Deseable | ❌ Falta | Ofrecer una vista estructurada y acotada del fragmento musical para asistentes. Respetar límites de contexto y excluir audio, rutas y datos ajenos a la petición. | Plan web · integración opcional |
+
+Las metas N09, N11, N12, N15 y N16 se deben medir con un prototipo y equipo declarado. Una marca temporal corregida permite valorar el ataque con precisión, pero no reduce por sí misma el tiempo hasta que el músico ve la respuesta.
+
+## Orden de entrega propuesto
+
+El reparto de requisitos en fases está en el [plan de implementación](09-plan-fases.md), que sustituye a la lista anterior de este apartado. El primer hito musical utilizable es su fase 3.

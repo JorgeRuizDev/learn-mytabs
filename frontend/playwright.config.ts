@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // The backend runs in demo mode and serves the built frontend from ./dist
 const e2ePort = process.env.MYTABS_E2E_PORT ?? "47779";
+const noLoginPort = process.env.MYTABS_E2E_NO_LOGIN_PORT ?? "47781";
 
 export default defineConfig({
     testDir: "./e2e",
@@ -68,12 +69,22 @@ export default defineConfig({
             },
         },
     ],
-    webServer: {
-        // Build the frontend and start the backend (demo mode) for the tests.
-        command: "deno task build-frontend && deno run -A --config=deno.jsonc frontend/e2e/start-server.ts",
-        cwd: "..",
-        url: `http://127.0.0.1:${e2ePort}`,
-        reuseExistingServer: !process.env.CI,
-        timeout: 180_000,
-    },
+    // Started in order, so the second one finds the frontend already built
+    webServer: [
+        {
+            // Build the frontend and start the backend for the tests.
+            command: "deno task build-frontend && deno run -A --config=deno.jsonc frontend/e2e/start-server.ts",
+            cwd: "..",
+            url: `http://127.0.0.1:${e2ePort}`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 180_000,
+        },
+        {
+            command: "deno run -A --config=deno.jsonc frontend/e2e/start-server-no-login.ts",
+            cwd: "..",
+            url: `http://127.0.0.1:${noLoginPort}`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 60_000,
+        },
+    ],
 });

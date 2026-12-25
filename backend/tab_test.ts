@@ -114,6 +114,26 @@ Deno.test("updateConfigJSON - queuing", async () => {
     assertEquals(tab.title, "Queue Test0123456789");
 });
 
+Deno.test("CA-N02 updateConfigJSON - a failed update does not block the next ones", async () => {
+    const id = await createTab(new Uint8Array([1]), "gp", "Queue Failure", "Artist", "queue.gp");
+    await assertRejects(() => updateConfigJSON(id, () => Promise.reject(new Error("nope"))), Error, "nope");
+    await updateConfigJSON(id, async (config) => {
+        config.tab.title = "Still works";
+    });
+    assertEquals((await getTab(id)).title, "Still works");
+});
+
+Deno.test("CA-N02 an incomplete config.json is reported and never overwritten", async () => {
+    const id = await createTab(new Uint8Array([1]), "gp", "Damaged", "Artist", "damaged.gp");
+    const incomplete = '{ "tab": { "title": "Dam';
+    await Deno.writeTextFile(getConfigJSONPath(id), incomplete);
+
+    await assertRejects(() => getTab(id), Error, "Failed to parse config.json");
+    const tabs = await getAllTabs();
+    assertEquals(tabs.some((tab) => tab.id === id), false);
+    assertEquals(await Deno.readTextFile(getConfigJSONPath(id)), incomplete);
+});
+
 Deno.test("deleteTab", async () => {
     const tabData = new Uint8Array([10, 11, 12]);
     const id = await createTab(tabData, "gp", "Delete Test", "Delete Artist", "delete.gp");

@@ -6,6 +6,7 @@ import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
 import { supportedAudioFormatCommaString, supportedFormatCommaString } from "../../../backend/common.js";
 import SyncOptions from "../components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../icon.ts";
+import { getLoginStatus } from "../auth-client.ts";
 
 const alphaTab = await import("@coderline/alphatab");
 
@@ -28,6 +29,7 @@ export default defineComponent({
             isLoading: true,
             isUploading: false,
             showOpenButtons: false,
+            loginEnabled: false,
             separateBusy: false,
             separateJob: null,
             separatePollTimer: null,
@@ -42,6 +44,8 @@ export default defineComponent({
         } catch (e) {
             generalError(e);
         }
+
+        this.loginEnabled = (await getLoginStatus()).loginEnabled;
 
         // Resume polling if a separation job is already running (e.g. page reload)
         try {
@@ -620,8 +624,8 @@ export default defineComponent({
                     <input type="text" class="form-control" id="tabArtist" v-model="tab.artist">
                 </div>
 
-                <!-- Public (Dropdown) -->
-                <div class="mb-3">
+                <!-- Public (Dropdown). Without a login every tab is reachable. -->
+                <div class="mb-3" v-if="loginEnabled">
                     <label for="tabPublic" class="form-label">Share to public</label>
                     <select class="form-control" id="tabPublic" v-model="tab.public">
                         <option :value="false">Private</option>

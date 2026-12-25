@@ -2,6 +2,7 @@
 import { useRoute } from "vue-router";
 import { Notifications } from "@kyvg/vue3-notification";
 import { computed, ref } from "vue";
+import TabDropZone from "../components/TabDropZone.vue";
 const route = useRoute();
 
 // @ts-ignore
@@ -19,6 +20,8 @@ const hideFooter = computed(() => route.meta?.hideFooter);
             <span class="version me-3">{{ version }}</span>
             <a href="https://github.com/louislam/its-mytabs" target="_blank">GitHub</a>
         </footer>
+
+        <TabDropZone />
 
         <notifications position="bottom right" />
     </div>

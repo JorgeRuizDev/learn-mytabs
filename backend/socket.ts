@@ -1,6 +1,6 @@
 import { Server, ServerOptions, Socket } from "socket.io";
 import { ServerType } from "@hono/node-server";
-import { devOriginList, isDev } from "./util.ts";
+import { devOriginList, isCrossSite, isDev, isLoginEnabled } from "./util.ts";
 import { auth } from "./auth.ts";
 
 export function socketIO(httpServer: ServerType) {
@@ -15,6 +15,14 @@ export function socketIO(httpServer: ServerType) {
     }
 
     config.cookie = true;
+
+    // Without a login, at least keep other websites from driving the player
+    if (!isLoginEnabled) {
+        config.allowRequest = (req, callback) => {
+            callback(null, !isCrossSite(req.headers["sec-fetch-site"] as string | undefined));
+        };
+    }
+
     const io = new Server(httpServer, config);
 
     const tabPlayerList: Record<string, Socket> = {};
@@ -25,7 +33,9 @@ export function socketIO(httpServer: ServerType) {
         let session;
 
         // Get Auth Session
-        if (clientType === "tabPlayer") {
+        if (!isLoginEnabled) {
+            // Nothing to check
+        } else if (clientType === "tabPlayer") {
             const context = {
                 headers: new Headers(),
             };
@@ -46,7 +56,7 @@ export function socketIO(httpServer: ServerType) {
             }
         }
 
-        if (session) {
+        if (session || !isLoginEnabled) {
             if (clientType === "tabPlayer") {
                 tabPlayerList[socket.id] = socket;
             } else if (clientType === "controller") {

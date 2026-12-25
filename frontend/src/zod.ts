@@ -12,6 +12,8 @@ export const SettingSchema = z.object({
     groupByArtist: z.boolean().default(false),
     showKeySignature: z.boolean().default(false),
     showSyncOffset: z.boolean().default(true),
+    // Bars per line, 0 for as many as fit
+    barsPerRow: z.number().int().min(0).max(8).default(0),
     scale: z.number().min(0.1).default(1),
     toolbarAutoHide: z.boolean().default(false),
     preferredInstrument: z.enum(["none", "bass", "guitar"]).default("none"),

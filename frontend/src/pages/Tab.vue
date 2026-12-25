@@ -19,13 +19,25 @@ import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { isLoggedIn } from "../auth-client.js";
 import { getKeySignature } from "../util.ts";
-import { countIn } from "../count-in.ts";
+import { clampCountInBars, countIn, planCountIn, resolveCountInBars } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
+import { BarMap, moveLoopEdge, readBarMap } from "../practice/bar-map.ts";
+import { delayCursor, getAudioLatency, setAudioLatency } from "../practice/cursor-delay.ts";
+import { setupFollowCursor } from "../practice/follow-cursor.ts";
+import { Mixer } from "../practice/mixer.ts";
+import { isTextField, resolveShortcut } from "../practice/shortcuts.ts";
+import { clampSpeed, effectiveBpm, formatNumber, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
+import { Transport } from "../practice/transport.ts";
+import NumberField from "../components/NumberField.vue";
+import PracticePanel from "../components/PracticePanel.vue";
 
 const alphaTab = await import("@coderline/alphatab");
-const { ScrollMode, StaveProfile } = alphaTab;
+const { ScrollMode, StaveProfile, synth: { PlayerState } } = alphaTab;
 
 const speedActionBuffer = new ActionBuffer(1000);
+/** Two clicks on the same beat within this time start playback there */
+const DOUBLE_CLICK_MS = 400;
+
 const syncOffsetYoutubeActionBuffer = new ActionBuffer(200);
 const syncOffsetAudioActionBuffer = new ActionBuffer(200);
 
@@ -46,7 +58,14 @@ export default defineComponent({
 
     youtubePlayer: null,
 
-    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    /** @type {Transport} */
+    transport: null,
+
+    followCursor: null,
+
+    undoCursorDelay: null,
+
+    components: { NumberField, PracticePanel, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -60,17 +79,30 @@ export default defineComponent({
             showAudioList: false,
             tab: {},
             playing: false,
-            enableCountIn: false,
+            countInSettings: { enabled: false, bars: 1, lapMode: "same", lapBars: 1, subdivide: false },
             enableMetronome: false,
             isCountingIn: false,
+            // What the counter shows: { bar, bars, beat, beatsPerBar, durationMs }
+            countInProgress: null,
+            countInNotice: "",
             seekDownBeat: null,
+            lastClick: null,
+            seekAfterPause: null,
+            // Written tempo and meter at the cursor
+            cursor: { bar: 0, bpm: 120, numerator: 4, denominator: 4 },
+            barCount: 0,
+            sections: [],
+            transpose: 0,
+            audioLatency: getAudioLatency(),
+            isFollowing: true,
+            showPractice: false,
             enableBackingTrack: true,
             isLooping: false,
-            speed: 100,
+            speed: NORMAL_SPEED,
+            speedText: formatNumber(NORMAL_SPEED),
             ready: false,
             selectedTrack: 0,
-            soloTrackID: -1,
-            muteTrackList: {},
+            mixer: new Mixer(),
             currentAudio: "synth",
             youtubeList: [],
             audioList: [],
@@ -84,30 +116,15 @@ export default defineComponent({
             keepAwakeContext: null,
 
             keyEvents: (e) => {
-                // Do not handle these tagName, because the only input is sync point, it is weird when play space to test the sync point
-                // It will type a space in the input instead of playing the music
-                // element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.isContentEditable
-
-                if (e.code === "Space") {
-                    e.preventDefault();
-                    this.playPause();
-                } else if (e.code === "ArrowLeft") {
-                    e.preventDefault();
-                    this.moveToBar(-1);
-                } else if (e.code === "ArrowRight") {
-                    e.preventDefault();
-                    this.moveToBar(1);
-                } else if (e.code === "ArrowUp") {
-                    e.preventDefault();
-                    const result = this.playFromHighlightedRange();
-
-                    // Also act as the key S if not highlighted
-                    if (!result) {
-                        this.playFromFirstBarContainingNotes(-2);
-                    }
-                } else if (e.code === "KeyS") {
-                    e.preventDefault();
-                    this.playFromFirstBarContainingNotes(-2);
+                const action = resolveShortcut(e);
+                if (!action) {
+                    return;
+                }
+                e.preventDefault();
+                if (action === "leaveField") {
+                    e.target.blur();
+                } else {
+                    this.runShortcut(action);
                 }
             },
             setting: {},
@@ -119,6 +136,37 @@ export default defineComponent({
     computed: {
         animatedCursor() {
             return this.setting.cursor === "animated" || this.setting.scrollMode === ScrollMode.Smooth;
+        },
+
+        /** Selected bars, zero-based and both included */
+        loopBars() {
+            return this.playbackRange ? this.getBarMap().barsOf(this.playbackRange) : null;
+        },
+
+        currentSection() {
+            return this.sections.findLast((section) => section.index <= this.cursor.bar)?.index ?? "";
+        },
+
+        writtenTempo() {
+            return formatNumber(this.cursor.bpm);
+        },
+
+        practiceTempo() {
+            return formatNumber(effectiveBpm(this.cursor.bpm, clampSpeed(this.speed)));
+        },
+
+        countInPreview() {
+            const { enabled, bars, subdivide } = this.countInSettings;
+            return enabled ? planCountIn(bars, { ...this.cursor, speed: clampSpeed(this.speed) / 100 }, subdivide) : null;
+        },
+
+        /** Why the synthesizer-only options are off, empty when they work */
+        synthOnlyReason() {
+            if (this.currentAudio === "synth") {
+                return "";
+            }
+            const source = this.currentAudio.startsWith("youtube-") ? "a video" : this.currentAudio === "none" ? "the audio muted" : "a recording";
+            return `Not available with ${source}. Choose Synth in the Audio list to use it.`;
         },
 
         syncMethod() {
@@ -211,25 +259,8 @@ export default defineComponent({
             }
 
             if (this.playing) {
-                // Keep the endpoint open for keyboard play (no pointerdown)
-                this.keepAudioDeviceAwake();
-
-                this.api.settings.player.scrollMode = this.scrollMode;
-                this.api.updateSettings();
-
-                // alphaTab only supports count-in natively for the synthesizer player.
-                // For external audio sources, play a custom Web Audio count-in first.
-                if (this.enableCountIn && this.needsCustomCountIn()) {
-                    this.startExternalCountIn();
-                } else {
-                    this.api.play();
-                }
-
                 requestWakeLock();
             } else {
-                countIn.cancel();
-                this.isCountingIn = false;
-                this.api.pause();
                 releaseWakeLock();
             }
 
@@ -256,12 +287,25 @@ export default defineComponent({
             }
         },
 
-        enableCountIn() {
+        countInSettings(settings) {
             if (!this.api) {
                 return;
             }
-            this.applyCountInVolume();
-            this.setConfig("enableCountIn", this.enableCountIn);
+            const { enabled, ...options } = settings;
+            this.setConfig("enableCountIn", enabled);
+            this.setConfig("countIn", options);
+            this.applyLooping();
+            if (this.isCountingIn) {
+                this.countInNotice = "The change applies from the next lead-in";
+            }
+        },
+
+        transpose() {
+            if (!this.api) {
+                return;
+            }
+            this.applyTranspose();
+            this.setConfig("transpose", this.transpose);
         },
 
         enableMetronome() {
@@ -280,7 +324,7 @@ export default defineComponent({
             if (!this.api) {
                 return;
             }
-            this.api.isLooping = this.isLooping;
+            this.applyLooping();
             this.setConfig("isLooping", this.isLooping);
         },
 
@@ -288,23 +332,23 @@ export default defineComponent({
             if (!this.api) {
                 return;
             }
-            console.log("Speed changed to:", newVal);
-
-            let speed = newVal;
-
-            if (typeof speed !== "number" || isNaN(speed)) {
-                speed = 100;
-            } else if (speed < 20) {
-                speed = 20;
-            } else if (speed > 1000) {
-                speed = 1000;
-            }
+            const speed = clampSpeed(newVal);
 
             // Rate limit the speed change action
             speedActionBuffer.run(() => {
-                this.api.playbackSpeed = parseFloat((speed / 100).toFixed(2));
+                if (!this.api) {
+                    return;
+                }
+                this.api.playbackSpeed = speed / 100;
                 this.setConfig("speed", speed);
             });
+        },
+
+        // Typed by the user. The value is only tidied up when leaving the field.
+        speedText(text) {
+            if (String(text) !== formatNumber(this.speed)) {
+                this.speed = clampSpeed(text);
+            }
         },
 
         // Switch Audio Source
@@ -315,9 +359,7 @@ export default defineComponent({
                 return;
             }
 
-            // alphaTab's native count-in only works on the synthesizer player, so reset
-            // its volume here to avoid a silent count-in running on external media.
-            this.applyCountInVolume();
+            this.applyLooping();
 
             // Save the playback range before switching audio source.
             const range = this.api.playbackRange;
@@ -479,60 +521,296 @@ export default defineComponent({
             this.setConfig("trackID", trackID);
         },
 
-        countIn() {
-            this.enableCountIn = !this.enableCountIn;
+        toggleCountIn() {
+            this.countInSettings = { ...this.countInSettings, enabled: !this.countInSettings.enabled };
         },
 
-        metronome() {
+        toggleMetronome() {
+            if (this.synthOnlyReason) {
+                notify({ type: "warn", title: "Metronome", text: this.synthOnlyReason });
+                return;
+            }
             this.enableMetronome = !this.enableMetronome;
         },
 
-        loop() {
+        /**
+         * Turn the loop on or off. Without a selection it starts with the
+         * current bar. Turning it off lets the music go on past the selection.
+         */
+        toggleLoop() {
+            if (!this.api || !this.ready) {
+                return;
+            }
             this.isLooping = !this.isLooping;
+            if (!this.isLooping) {
+                this.selectionController.clearBars();
+            } else if (!this.api.playbackRange) {
+                const bar = this.getBarMap().at(this.api.tickPosition);
+                if (bar) {
+                    this.selectionController.setBars({ from: bar.index, to: bar.index });
+                }
+            }
+        },
+
+        /** Selected bars right now. `loopBars` is updated later, and keys can come faster. */
+        currentLoopBars() {
+            const range = this.api?.playbackRange;
+            return range ? this.getBarMap().barsOf(range) : null;
+        },
+
+        /**
+         * @param {"from" | "to"} edge
+         * @param {number} bar Zero-based bar
+         */
+        setLoopEdge(edge, bar) {
+            const bars = this.currentLoopBars();
+            if (bars) {
+                // Before playing, the start follows the loop
+                this.selectionController.setBars(moveLoopEdge(bars, edge, bar, this.barCount), this.transport.state !== "ready");
+            }
+        },
+
+        stepLoopEdge(edge, delta) {
+            this.setLoopEdge(edge, this.currentLoopBars()?.[edge] + delta);
+        },
+
+        goToSection(index) {
+            const bar = this.getBarMap().first(index);
+            if (!bar) {
+                return;
+            }
+            if (this.loopBars && (index < this.loopBars.from || index > this.loopBars.to)) {
+                notify({ type: "warn", text: "That section is outside the selected bars. Clear the selection to go there." });
+                return;
+            }
+            this.seek(bar.start);
+        },
+
+        /** Move the cursor by hand. */
+        seek(tick) {
+            this.api.tickPosition = tick;
+            this.transport.moved();
+            this.updateCursorInfo(tick);
+        },
+
+        returnToStart() {
+            if (this.api && this.ready) {
+                this.transport.returnToStart();
+                this.updateCursorInfo(this.api.tickPosition);
+            }
+        },
+
+        resumeFollow() {
+            this.followCursor?.resume();
+        },
+
+        setSpeed(speed) {
+            this.speed = clampSpeed(speed);
+            this.speedText = formatNumber(this.speed);
+        },
+
+        tidySpeedText() {
+            if (String(this.speedText) !== formatNumber(this.speed)) {
+                this.setSpeed(this.speedText);
+            }
+        },
+
+        stepTempo(delta) {
+            this.setSpeed(stepBpm(this.cursor.bpm, clampSpeed(this.speed), delta));
+        },
+
+        setLatency(value) {
+            this.audioLatency = setAudioLatency(value);
+            this.applyLatency();
+        },
+
+        runShortcut(action) {
+            const actions = {
+                playPause: () => this.playPause(),
+                returnToStart: () => this.returnToStart(),
+                previousBar: () => this.moveToBar(-1),
+                nextBar: () => this.moveToBar(1),
+                playSelection: () => {
+                    // Also act as the key S if not highlighted
+                    if (!this.playFromHighlightedRange()) {
+                        this.playFromFirstBarContainingNotes(-2);
+                    }
+                },
+                playFirstNotes: () => this.playFromFirstBarContainingNotes(-2),
+                toggleLoop: () => this.toggleLoop(),
+                extendLoop: () => this.stepLoopEdge("to", 1),
+                shortenLoop: () => this.stepLoopEdge("to", -1),
+                extendLoopStart: () => this.stepLoopEdge("from", -1),
+                shortenLoopStart: () => this.stepLoopEdge("from", 1),
+                toggleCountIn: () => this.toggleCountIn(),
+                toggleMetronome: () => this.toggleMetronome(),
+                faster: () => this.stepTempo(1),
+                slower: () => this.stepTempo(-1),
+                follow: () => this.resumeFollow(),
+                escape: () => {
+                    if (this.isCountingIn) {
+                        this.pause();
+                    } else {
+                        this.closeAllList();
+                    }
+                },
+            };
+            actions[action]?.();
+        },
+
+        /** A click must not take the focus: the next Space would press the button again. */
+        keepFocus(e) {
+            if (e.target.closest("button")) {
+                e.preventDefault();
+                if (isTextField(document.activeElement)) {
+                    document.activeElement.blur();
+                }
+            }
         },
 
         playPause() {
             if (!this.api || !this.ready) {
                 return;
             }
-
-            this.playing = !this.playing;
+            this.transport.toggle();
         },
 
         play() {
             if (!this.api || !this.ready) {
                 return;
             }
-            this.playing = true;
+            this.transport.start();
         },
 
         pause() {
             if (!this.api || !this.ready) {
                 return;
             }
-            this.playing = false;
+            this.transport.pause();
+        },
+
+        /** Bars of the score in playback order. Read again when alphaTab rebuilds them. */
+        getBarMap() {
+            const cache = this.api?.tickCache;
+            if (!cache) {
+                return new BarMap([]);
+            }
+            if (this._barMapSource !== cache) {
+                this._barMapSource = cache;
+                this._barMap = readBarMap(this.api);
+            }
+            return this._barMap;
+        },
+
+        updateCursorInfo(tick) {
+            const map = this.getBarMap();
+            const bar = map.at(tick);
+            if (!bar) {
+                return;
+            }
+            const next = { bar: bar.index, bpm: map.tempoAt(tick), numerator: bar.numerator, denominator: bar.denominator };
+            if (Object.keys(next).some((key) => next[key] !== this.cursor[key])) {
+                this.cursor = next;
+            }
+        },
+
+        /** Bars to count in. A muted player has nothing to count for. */
+        getCountInBars() {
+            return this.currentAudio === "none" ? { initial: 0, lap: 0 } : resolveCountInBars(this.countInSettings);
+        },
+
+        createTransport() {
+            return new Transport(
+                {
+                    prepare: () => {
+                        this.keepAudioDeviceAwake();
+                        this.api.settings.player.scrollMode = this.scrollMode;
+                        this.api.updateSettings();
+
+                        const range = this.api.playbackRange;
+                        const tick = this.api.tickPosition;
+                        return range && (tick < range.startTick || tick >= range.endTick) ? range.startTick : tick;
+                    },
+                    play: (from) => {
+                        this.seekAfterPause = null;
+                        // Pausing for the count-in makes alphaTab move to the previous beat
+                        if (from !== null && Math.abs(this.api.tickPosition - from) > 10) {
+                            this.api.tickPosition = from;
+                        }
+                        this.api.play();
+                    },
+                    pause: () => this.api.pause(),
+                    countIn: (bars, from, onFinished) => this.playCountIn(bars, from, onFinished),
+                    cancelCountIn: () => {
+                        countIn.cancel();
+                        this.countInProgress = null;
+                        this.countInNotice = "";
+                    },
+                    seekToStart: () => {
+                        const start = this.api.playbackRange?.startTick ?? 0;
+                        this.seekAfterPause = this.api.playerState === PlayerState.Playing ? start : null;
+                        this.api.tickPosition = start;
+                    },
+                },
+                () => this.getCountInBars(),
+                (state) => {
+                    this.isCountingIn = state === "counting";
+                    this.playing = state === "counting" || state === "playing";
+                },
+            );
+        },
+
+        playCountIn(bars, from, onFinished) {
+            const map = this.getBarMap();
+            const bar = map.at(from);
+            const plan = planCountIn(
+                bars,
+                { numerator: bar?.numerator ?? 4, denominator: bar?.denominator ?? 4, bpm: map.tempoAt(from), speed: clampSpeed(this.speed) / 100 },
+                this.countInSettings.subdivide,
+            );
+            const show = (bar, beat) => {
+                this.countInProgress = { bar, bars, beat, beatsPerBar: plan.beatsPerBar, durationMs: plan.durationMs };
+            };
+            show(1, 1);
+            countIn.cancel();
+            countIn.start(plan, {
+                onBeat: ({ bar, beat }) => show(bar, beat),
+                onFinished: () => {
+                    this.countInProgress = null;
+                    this.countInNotice = "";
+                    onFinished();
+                },
+            });
         },
 
         /**
-         * Start (or restart) playback.
-         *
-         * The `playing` watcher only reacts to state changes, so restarting while
-         * already playing (e.g. the "Restart" button) would never re-run the
-         * count-in. When count-in is enabled, stop first and count in again.
+         * alphaTab repeats without a gap. With a count-in between laps it has to
+         * stop at the end instead, and the transport starts the next lap.
          */
-        startPlayback() {
-            if (this.playing && this.enableCountIn) {
-                this.api.pause();
-
-                if (this.needsCustomCountIn()) {
-                    this.startExternalCountIn();
-                } else {
-                    // alphaTab runs its native count-in when play() is called from a paused state
-                    this.api.play();
-                }
-            } else {
-                this.play();
+        applyLooping() {
+            if (this.api) {
+                this.api.isLooping = this.isLooping && this.getCountInBars().lap === 0;
             }
+        },
+
+        /** Changes what is heard, not the score. Drum keys are sounds, not pitches. */
+        applyTranspose() {
+            const tracks = this.api.score.tracks.filter((track) => !track.staves.some((staff) => staff.isPercussion));
+            this.api.changeTrackTranspositionPitch(tracks, this.transpose);
+        },
+
+        applyMix() {
+            for (const track of this.api.score.tracks) {
+                this.api.changeTrackMute([track], this.mixer.isMuted(track.index));
+                if (track.index in this.mixer.volumes) {
+                    this.api.changeTrackVolume([track], this.mixer.volumeOf(track.index) / 100);
+                }
+            }
+        },
+
+        applyLatency() {
+            this.undoCursorDelay?.();
+            this.undoCursorDelay = delayCursor(this.api, () => this.transport?.state === "playing", this.audioLatency);
         },
 
         /**
@@ -541,7 +819,7 @@ export default defineComponent({
          */
         playFromHighlightedRange() {
             if (!this.api || !this.ready) {
-                return;
+                return false;
             }
 
             const playbackRange = this.api.playbackRange;
@@ -550,7 +828,7 @@ export default defineComponent({
             }
 
             this.api.tickPosition = playbackRange.startTick;
-            this.startPlayback();
+            this.transport.restart();
             return true;
         },
 
@@ -610,82 +888,6 @@ export default defineComponent({
                 // Already closed
             }
             this.keepAwakeContext = null;
-        },
-
-        /**
-         * Whether the current audio source needs our custom Web Audio count-in.
-         * alphaTab only implements count-in natively for the synthesizer player,
-         * for external media the count-in is silent and playback starts instantly.
-         * @returns {boolean}
-         */
-        needsCustomCountIn() {
-            return (
-                this.currentAudio.startsWith("audio-") ||
-                this.currentAudio.startsWith("youtube-") ||
-                this.currentAudio === "backingTrack"
-            );
-        },
-
-        /**
-         * Apply the alphaTab count-in volume according to the current settings.
-         * Native count-in is only enabled on the synthesizer player, so external
-         * media doesn't trigger alphaTab's silent count-in.
-         */
-        applyCountInVolume() {
-            if (!this.api) {
-                return;
-            }
-            this.api.countInVolume = this.enableCountIn && this.currentAudio === "synth" ? 1 : 0;
-        },
-
-        /**
-         * Get the tempo and time signature at the current playback position,
-         * adjusted for the playback speed, to time the count-in beats.
-         * @returns {{ bpm: number, beats: number }}
-         */
-        getCountInInfo() {
-            const masterBars = this.api.score.masterBars;
-            const tick = this.api.tickPosition ?? 0;
-
-            let bar = masterBars[0];
-            for (const masterBar of masterBars) {
-                if (masterBar.start <= tick) {
-                    bar = masterBar;
-                } else {
-                    break;
-                }
-            }
-
-            let bpm = 120;
-            if (bar.tempoAutomations && bar.tempoAutomations.length > 0 && bar.tempoAutomations[0].value) {
-                bpm = bar.tempoAutomations[0].value;
-            }
-
-            const beats = bar.timeSignatureNumerator ?? 4;
-            const playbackSpeed = this.api.playbackSpeed ?? 1;
-            return { bpm: bpm * playbackSpeed, beats };
-        },
-
-        /**
-         * Play a count-in (one bar of metronome beats) via the Web Audio API,
-         * then start the actual playback. Used for external audio sources where
-         * alphaTab does not support count-in.
-         */
-        startExternalCountIn() {
-            countIn.cancel();
-            this.isCountingIn = true;
-
-            const { bpm, beats } = this.getCountInInfo();
-            countIn.start({
-                bpm,
-                beats,
-                onFinished: () => {
-                    this.isCountingIn = false;
-                    if (this.playing) {
-                        this.api.play();
-                    }
-                },
-            });
         },
 
         /**
@@ -761,11 +963,13 @@ export default defineComponent({
             }
 
             if (targetBar) {
-                const firstBeat = targetBar.voices[0].beats[0];
-                api.tickPosition = firstBeat.absoluteDisplayStart;
+                const start = this.getBarMap().first(targetBar.index)?.start;
+                if (start !== undefined) {
+                    this.api.tickPosition = start;
+                }
             }
 
-            this.startPlayback();
+            this.transport.restart();
         },
 
         getFileURL(tempToken) {
@@ -863,6 +1067,8 @@ export default defineComponent({
                         staveProfile: this.getStaveProfile(),
                         resources: displayResources,
                         layoutMode,
+                        // 0 means as many as fit
+                        barsPerRow: this.setting.barsPerRow || -1,
                         scale: this.setting.scale,
                     },
                 });
@@ -871,7 +1077,24 @@ export default defineComponent({
                 window.api = this.api;
 
                 // Custom selection handles + "click keeps the selection" behavior
-                this.selectionController = setupSelection(this.$refs.bassTabContainer, this.api);
+                this.selectionController = setupSelection(this.$refs.bassTabContainer, this.api, () => this.getBarMap());
+
+                this.transport = this.createTransport();
+                this.applyLatency();
+                this.isFollowing = true;
+                this.followCursor = setupFollowCursor(this.api, () => this.playing, (isFollowing) => {
+                    this.isFollowing = isFollowing;
+                });
+
+                this.api.playerPositionChanged.on((e) => this.updateCursorInfo(e.currentTick));
+
+                // When the pause is confirmed, alphaTab goes back to the last beat
+                this.api.playerStateChanged.on((e) => {
+                    if (e.state === PlayerState.Paused && this.seekAfterPause !== null) {
+                        this.api.tickPosition = this.seekAfterPause;
+                        this.seekAfterPause = null;
+                    }
+                });
 
                 // Used for showing/hiding the "Restart" button
                 this.api.playbackRangeChanged.on(() => {
@@ -884,6 +1107,20 @@ export default defineComponent({
                 // this right after a source switch (while the range is saved),
                 // and on a later tick once the re-initialized player settles.
                 this.api.playerReady.on(() => {
+                    const map = this.getBarMap();
+                    this.barCount = map.barCount;
+                    this.sections = map.sections();
+                    this.updateCursorInfo(this.api.tickPosition);
+
+                    // A new player starts with its own levels. alphaTab sets them
+                    // right after this event, so ours go later.
+                    setTimeout(() => {
+                        if (this.api?.score) {
+                            this.applyMix();
+                            this.applyTranspose();
+                        }
+                    }, 0);
+
                     this.restorePlaybackRange();
                     if (this.savedPlaybackRange) {
                         setTimeout(() => this.seekToHighlightedRangeStart(), 0);
@@ -891,7 +1128,8 @@ export default defineComponent({
                 });
 
                 // Clicking on the score seeks. When already playing with count-in
-                // enabled, restart from the clicked beat with a count-in.
+                // enabled, restart from the clicked beat with a count-in. A double
+                // click starts playing there.
                 this.api.beatMouseDown.on((beat) => {
                     this.seekDownBeat = this.getBeatKey(beat);
                 });
@@ -909,8 +1147,13 @@ export default defineComponent({
                         return;
                     }
 
-                    if (this.playing && this.enableCountIn) {
-                        this.startPlayback();
+                    const now = performance.now();
+                    const isDoubleClick = this.lastClick?.key === downKey && now - this.lastClick.time < DOUBLE_CLICK_MS;
+                    this.lastClick = { key: downKey, time: now };
+
+                    this.transport.moved();
+                    if (this.playing || isDoubleClick) {
+                        this.transport.restart();
                     }
                 });
 
@@ -965,14 +1208,21 @@ export default defineComponent({
                     this.enableMetronome = this.getConfig("enableMetronome", false);
 
                     // Count in
-                    this.enableCountIn = this.getConfig("enableCountIn", false);
+                    const savedCountIn = this.getConfig("countIn", {});
+                    this.countInSettings = {
+                        enabled: this.getConfig("enableCountIn", false),
+                        bars: clampCountInBars(savedCountIn.bars ?? 1),
+                        lapMode: ["none", "same", "custom"].includes(savedCountIn.lapMode) ? savedCountIn.lapMode : "same",
+                        lapBars: clampCountInBars(savedCountIn.lapBars ?? 1),
+                        subdivide: savedCountIn.subdivide === true,
+                    };
+                    this.transpose = this.getConfig("transpose", 0);
 
                     // Looping
                     this.isLooping = this.getConfig("isLooping", false);
 
                     // Speed
-                    this.speed = 100;
-                    this.speed = this.getConfig("speed", 100);
+                    this.setSpeed(this.getConfig("speed", NORMAL_SPEED));
 
                     // Scroll Mode
                     // Force Smooth from horizontal tab
@@ -1009,22 +1259,20 @@ export default defineComponent({
                 });
 
                 this.api.playerFinished.on(() => {
-                    if (!this.isLooping) {
-                        this.playing = false;
-                    } else if (this.enableCountIn) {
-                        // Looping a highlighted range wraps back to its start and
-                        // keeps playing; count in again before the next iteration.
-                        const range = this.api.playbackRange;
-                        if (range) {
-                            this.api.tickPosition = range.startTick;
-                        }
-                        this.startPlayback();
-                    }
+                    this.transport.finished(this.isLooping);
                 });
             });
         },
 
         destroyContainer() {
+            // Not through the transport: the player is going away
+            countIn.cancel();
+            this.transport = null;
+            this.undoCursorDelay?.();
+            this.undoCursorDelay = null;
+            this.followCursor?.dispose();
+            this.followCursor = null;
+
             this.api?.destroy();
             this.api = undefined;
 
@@ -1037,21 +1285,21 @@ export default defineComponent({
             this.playing = false;
             this.currentAudio = "synth";
             this.enableMetronome = false;
-            this.enableCountIn = false;
             this.isLooping = false;
-            this.speed = 100;
+            this.setSpeed(NORMAL_SPEED);
             this.scrollMode = ScrollMode.Continuous;
-            this.soloTrackID = -1;
             this.youtube = {};
             this.simpleSyncSecond = -1;
-            this.muteTrackList = {};
             this.playbackRange = null;
             this.savedPlaybackRange = null;
             clearTimeout(this.playbackRangeRestoreTimer);
             this.playbackRangeRestoreTimer = undefined;
-            countIn.cancel();
             this.isCountingIn = false;
+            this.countInProgress = null;
+            this.countInNotice = "";
             this.seekDownBeat = null;
+            this.lastClick = null;
+            this.seekAfterPause = null;
         },
 
         simpleSync(offset) {
@@ -1245,7 +1493,7 @@ export default defineComponent({
                 audioPlayer.addEventListener("seeked", onTimeUpdate);
                 audioPlayer.addEventListener("play", () => {
                     window.clearInterval(updateTimer);
-                    this.playing = true;
+                    this.transport?.mediaPlaying();
                     this.api?.play();
                     updateTimer = window.setInterval(onTimeUpdate, 50);
                 });
@@ -1258,6 +1506,11 @@ export default defineComponent({
                         return;
                     }
 
+                    // Already playing again when the event arrives
+                    if (!audioPlayer.paused) {
+                        return;
+                    }
+
                     // Ignore the pause caused by restarting with a count-in,
                     // otherwise it would cancel the pending count-in playback.
                     if (this.isCountingIn) {
@@ -1265,20 +1518,25 @@ export default defineComponent({
                     }
 
                     console.log("[audioPlayer] paused");
-                    this.playing = false;
-                    this.api.pause();
+                    this.transport?.mediaPaused();
+                    this.api?.pause();
                     window.clearInterval(updateTimer);
                 });
                 audioPlayer.addEventListener("ended", () => {
                     console.log("[audioPlayer] ended");
 
-                    // If isLooping is true, seek to the beginning and play again
-                    // Else just pause
-                    if (this.isLooping) {
-                        audioPlayer.currentTime = 0;
+                    if (!this.api || !this.transport) {
+                        return;
+                    }
+
+                    // The recording may end before the loop does
+                    if (this.isLooping && this.getCountInBars().lap === 0) {
+                        this.api.tickPosition = this.api.playbackRange?.startTick ?? 0;
                         audioPlayer.play();
-                    } else {
-                        this.playing = false;
+                        return;
+                    }
+                    this.transport.finished(this.isLooping);
+                    if (!this.isLooping) {
                         this.api.pause();
                         window.clearInterval(updateTimer);
                     }
@@ -1484,12 +1742,12 @@ export default defineComponent({
                                 currentTimeInterval = window.setInterval(() => {
                                     this.api?.player?.output?.updatePosition?.(player.getCurrentTime() * 1000);
                                 }, 50);
-                                this.playing = true;
+                                this.transport?.mediaPlaying();
                                 this.api?.play();
                                 break;
                             case YT.PlayerState.ENDED:
                                 window.clearInterval(currentTimeInterval);
-                                this.playing = false;
+                                this.transport?.finished(false);
                                 this.api?.stop();
                                 break;
                             case YT.PlayerState.PAUSED:
@@ -1499,7 +1757,7 @@ export default defineComponent({
                                 if (this.isCountingIn) {
                                     break;
                                 }
-                                this.playing = false;
+                                this.transport?.mediaPaused();
                                 this.api?.pause();
                                 break;
                             default:
@@ -1634,8 +1892,7 @@ export default defineComponent({
 
             // A practice range is tied to the previous instrument's bars, so it
             // must not carry over to the newly selected track.
-            this.api.playbackRange = null;
-            this.api.clearPlaybackRangeHighlight();
+            this.selectionController.clearBars();
 
             this.closeAllList();
         },
@@ -1644,15 +1901,22 @@ export default defineComponent({
             if (type === "track") {
                 this.showTrackList = !this.showTrackList;
                 this.showAudioList = false;
+                this.showPractice = false;
             } else if (type === "audio") {
                 this.showAudioList = !this.showAudioList;
                 this.showTrackList = false;
+                this.showPractice = false;
+            } else if (type === "practice") {
+                this.showPractice = !this.showPractice;
+                this.showTrackList = false;
+                this.showAudioList = false;
             }
         },
 
         closeAllList() {
             this.showTrackList = false;
             this.showAudioList = false;
+            this.showPractice = false;
         },
 
         toggleSolo(trackID) {
@@ -1660,49 +1924,18 @@ export default defineComponent({
                 return;
             }
 
-            if (this.soloTrackID === trackID) {
-                this.api.changeTrackMute(this.api.score.tracks, false);
-                this.soloTrackID = -1;
-                this.muteTrackList = {};
-            } else {
-                const muteList = [];
-                const soloList = [];
-
-                for (const track of this.api.score.tracks) {
-                    if (track.index !== trackID) {
-                        muteList.push(track);
-                        this.muteTrackList[track.index] = true;
-                    } else {
-                        soloList.push(track);
-                        this.muteTrackList[track.index] = false;
-                    }
-                }
-
-                this.api.changeTrackMute(muteList, true);
-                this.api.changeTrackMute(soloList, false);
-
-                this.soloTrackID = trackID;
-            }
+            this.mixer.toggleSolo(trackID, this.api.score.tracks.map(({ index }) => index));
+            this.applyMix();
         },
 
         toggleMute(trackID) {
-            this.soloTrackID = -1;
-
-            this.muteTrackList[trackID] = !this.muteTrackList[trackID];
-
-            const mute = this.muteTrackList[trackID];
-
-            this.api.changeTrackMute([
-                this.api.score.tracks[trackID],
-            ], mute);
+            this.mixer.toggleMute(trackID);
+            this.applyMix();
         },
 
-        toggleVolume(trackID, volume) {
-            if (!this.api) {
-                return;
-            }
-            const track = this.api.score.tracks.find(({ index }) => index === trackID);
-            this.api.changeTrackVolume(track, volume / 100);
+        setTrackVolume(trackID, volume) {
+            this.mixer.setVolume(trackID, volume);
+            this.applyMix();
         },
 
         edit() {
@@ -1775,28 +2008,10 @@ export default defineComponent({
          */
         moveToBar(steps) {
             try {
-                if (!this.api || !this.api.score || !this.api.score.masterBars || this.api.score.masterBars.length === 0) {
-                    return;
+                const bar = this.api && this.getBarMap().step(this.api.tickPosition ?? 0, steps);
+                if (bar) {
+                    this.seek(bar.start);
                 }
-
-                const masterBars = this.api.score.masterBars;
-                const currentTick = Number(this.api.tickPosition ?? 0);
-                let index = 0;
-                for (let i = 0; i < masterBars.length; i++) {
-                    const masterBarStart = masterBars[i].start ?? 0;
-                    if (masterBarStart <= currentTick) {
-                        index = i;
-                    } else {
-                        break;
-                    }
-                }
-
-                let target = index + steps;
-                if (target < 0) target = 0;
-                if (target >= masterBars.length) target = masterBars.length - 1;
-
-                const targetTick = masterBars[target].start ?? 0;
-                this.api.tickPosition = targetTick;
             } catch (err) {
                 console.error("moveToBar error:", err);
             }
@@ -1817,52 +2032,105 @@ export default defineComponent({
         <!-- Just add a margin, don't let youtube player overlay the tab -->
         <div :class='{ "yt-margin": currentAudio.startsWith(`youtube-`) }'></div>
 
-        <div class="toolbar" :class='{ "auto-hide": setting.toolbarAutoHide }'>
+        <div class="count-in-display" v-if="countInProgress">
+            <span class="visually-hidden" role="status">Lead-in: {{ countInProgress.bars }} bars</span>
+            <div aria-hidden="true">
+                <span class="beat" :class="{ accent: countInProgress.beat === 1 }">{{ countInProgress.beat }}</span>
+                <span>of {{ countInProgress.beatsPerBar }}</span>
+                <span class="bar">Bar {{ countInProgress.bar }} of {{ countInProgress.bars }}</span>
+                <span class="duration">{{ (countInProgress.durationMs / 1000).toFixed(1) }} s</span>
+            </div>
+            <div class="notice" role="status">{{ countInNotice }}</div>
+        </div>
+
+        <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
+
+        <div class="toolbar" @mousedown="keepFocus" :class='{ "auto-hide": setting.toolbarAutoHide }'>
             <div class="scroll">
                 <div class="track-selector selector" ref="trackSelector">
-                    <div class="button" @click='showList("track")'>
+                    <button type="button" class="button" :aria-expanded="showTrackList" @click='showList("track")'>
                         <span v-if="tracks.length > 0">{{ tracks[selectedTrack].name }}</span>
                         <span v-else>Loading...</span>
-                    </div>
+                    </button>
                 </div>
 
                 <div class="audio-selector selector" ref="audioSelector">
-                    <div class="button" @click='showList("audio")'>
+                    <button type="button" class="button" :aria-expanded="showAudioList" @click='showList("audio")'>
                         Audio
-                    </div>
+                    </button>
                 </div>
+
+                <select v-if="sections.length > 0" class="form-select section-select" aria-label="Go to section" :value="currentSection"
+                    @change="goToSection(Number($event.target.value)); $event.target.value = currentSection; $event.target.blur()">
+                    <option value="" disabled>Section</option>
+                    <option v-for="section in sections" :key="section.index" :value="section.index">{{ section.name }}</option>
+                </select>
+
+                <button type="button" class="btn btn-secondary" aria-label="Return to the start" title="Return to the start (Backspace)" @click="returnToStart()">
+                    <font-awesome-icon :icon='["fas", "backward-step"]' />
+                </button>
 
                 <button class="btn btn-warning" @click="playFromHighlightedRange()" v-if="playbackRange">
                     <font-awesome-icon :icon='["fas", "play"]' />
                     Restart
                 </button>
 
-                <button class="btn btn-primary" @click="playPause" :class="{ active: playing }">
+                <button class="btn btn-primary" title="Space" @click="playPause" :class="{ active: playing }">
                     <span v-if="!playing">
                         <font-awesome-icon :icon='["fas", "play"]' />
                         Play
+                    </span>
+                    <span v-else-if="isCountingIn">
+                        <font-awesome-icon :icon='["fas", "xmark"]' />
+                        Cancel
                     </span>
                     <span v-else>
                         <font-awesome-icon :icon='["fas", "pause"]' />
                         Pause
                     </span>
                 </button>
-                <button class="btn btn-secondary" @click="loop()" :class="{ active: isLooping }">
+                <button class="btn btn-secondary" title="L" :aria-pressed="isLooping" @click="toggleLoop()" :class="{ active: isLooping }">
                     <font-awesome-icon :icon='["fas", "check"]' v-if="isLooping" />
                     Loop
                 </button>
-                <button class="btn btn-secondary" @click="countIn()" :class='{ active: enableCountIn }'>
-                    <font-awesome-icon :icon='["fas", "check"]' v-if="enableCountIn" />
+                <div class="loop-bars" v-if="loopBars" role="group" aria-label="Selected bars">
+                    <NumberField class="form-control" aria-label="First bar" min="1" :max="loopBars.to + 1" step="1" :value="loopBars.from + 1" @commit='setLoopEdge("from", $event - 1)' />
+                    –
+                    <NumberField class="form-control" aria-label="Last bar" :min="loopBars.from + 1" :max="barCount" step="1" :value="loopBars.to + 1" @commit='setLoopEdge("to", $event - 1)' />
+                </div>
+                <button class="btn btn-secondary" title="C" :aria-pressed="countInSettings.enabled" @click="toggleCountIn()" :class="{ active: countInSettings.enabled }">
+                    <font-awesome-icon :icon='["fas", "check"]' v-if="countInSettings.enabled" />
                     Count in
                 </button>
-                <button class="btn btn-secondary" @click="metronome()" :class='{ active: enableMetronome, disabled: currentAudio !== "synth" }'>
+                <button
+                    class="btn btn-secondary metronome"
+                    :title='synthOnlyReason || "N"'
+                    :aria-pressed="enableMetronome"
+                    :aria-disabled="!!synthOnlyReason"
+                    @click="toggleMetronome()"
+                    :class="{ active: enableMetronome, disabled: !!synthOnlyReason }"
+                >
                     <font-awesome-icon :icon='["fas", "check"]' v-if="enableMetronome" />
                     Metronome
                 </button>
 
                 <div class="select-percentage">
-                    Speed: <input type="number" class="form-control" min="0" max="1000" step="1" v-model="speed" /> (%)
+                    <label for="speed">Speed:</label>
+                    <input id="speed" type="number" class="form-control" min="20" max="1000" step="any" v-model="speedText" @change="tidySpeedText()" /> %
                 </div>
+                <div class="tempo" role="group" aria-label="Tempo">
+                    <button type="button" class="btn btn-secondary" aria-label="One BPM slower" title="−" @click="stepTempo(-1)">−</button>
+                    <span class="tempo-value" :title="`Written: ${writtenTempo} BPM`">
+                        <strong>{{ practiceTempo }}</strong> BPM
+                        <small>written {{ writtenTempo }}</small>
+                    </span>
+                    <button type="button" class="btn btn-secondary" aria-label="One BPM faster" title="+" @click="stepTempo(1)">+</button>
+                    <button type="button" class="btn btn-secondary" aria-label="Reset the tempo" title="Reset the tempo" :disabled="speed === 100" @click="setSpeed(100)">
+                        <font-awesome-icon :icon='["fas", "rotate-left"]' />
+                    </button>
+                </div>
+
+                <button type="button" class="btn btn-secondary practice-button" :aria-expanded="showPractice" @click='showList("practice")'>Options</button>
 
                 <div class="btn-edit" v-if="isLoggedIn">
                     <button class="btn btn-secondary" @click="edit()">
@@ -1871,6 +2139,17 @@ export default defineComponent({
                 </div>
             </div>
 
+            <PracticePanel
+                v-if="showPractice"
+                v-model:count-in="countInSettings"
+                v-model:transpose="transpose"
+                :plan="countInPreview"
+                :transpose-blocked="synthOnlyReason"
+                :latency="audioLatency"
+                @update:latency="setLatency"
+                @close="showPractice = false"
+            />
+
             <div class="track-list list" v-if="showTrackList" ref="trackList">
                 <div class="p-2 text-end list-header">
                     <font-awesome-icon :icon='["fas", "xmark"]' class="me-2 close" @click="showTrackList = false" />
@@ -1878,10 +2157,19 @@ export default defineComponent({
 
                 <div class="track item" v-for="track in tracks" :key="track.id" :class="{ active: selectedTrack === track.id }">
                     <div class="name" @click="changeTrack(track.id)">{{ track.name }}</div>
-                    <div class="list-button solo" @click="toggleSolo(track.id)" :class="{ active: soloTrackID === track.id }">Solo</div>
-                    <div class="list-button mute" @click="toggleMute(track.id)" :class="{ active: muteTrackList[track.id] }">Mute</div>
+                    <button type="button" class="list-button solo" :aria-pressed="mixer.soloTrackID === track.id" @click="toggleSolo(track.id)"
+                        :class="{ active: mixer.soloTrackID === track.id }">Solo</button>
+                    <button type="button" class="list-button mute" :aria-pressed="mixer.isMuted(track.id)" @click="toggleMute(track.id)" :class="{ active: mixer.isMuted(track.id) }">Mute</button>
                     <div class="list-button select-percentage">
-                        Volume: <input type="number" min="0" max="1000" step="1" value="100" @change="toggleVolume(track.id, $event.target.value)" /> (%)
+                        Volume:
+                        <NumberField
+                            min="0"
+                            max="1000"
+                            step="1"
+                            :aria-label="`Volume of ${track.name}`"
+                            :value="mixer.volumeOf(track.id)"
+                            @commit="setTrackVolume(track.id, $event)"
+                        /> (%)
                     </div>
                 </div>
             </div>
@@ -1970,6 +2258,45 @@ $youtube-height: 200px;
     height: $youtube-height !important;
 }
 
+.count-in-display {
+    position: fixed;
+    bottom: $toolbar-height + 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1002;
+    padding: 10px 22px;
+    border-radius: 6px;
+    background-color: rgba(50, 57, 62, 0.95);
+    color: white;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+
+    .beat {
+        display: inline-block;
+        min-width: 1.4em;
+        font-size: 44px;
+        font-weight: bold;
+        line-height: 1;
+
+        &.accent {
+            text-decoration: underline;
+        }
+    }
+
+    .bar,
+    .duration {
+        margin-left: 18px;
+    }
+}
+
+.follow-button {
+    position: fixed;
+    bottom: $toolbar-height + 20px;
+    right: 20px;
+    z-index: 1001;
+}
+
 .toolbar {
     backdrop-filter: blur(10px);
     border-bottom: 1px solid #3c3b40;
@@ -1977,7 +2304,8 @@ $youtube-height: 200px;
     bottom: 0;
     left: 0;
     width: 100%;
-    z-index: 1000;
+    // Above the cursor and the selection handles, for the lists and the panel
+    z-index: 1003;
 
     .light & {
         background-color: rgba(33, 37, 41, 0.8);
@@ -1999,6 +2327,56 @@ $youtube-height: 200px;
         align-items: center;
         flex-grow: 4;
         column-gap: 10px;
+        // The lists open outside this row, so scrolling it does not cut them
+        overflow-x: auto;
+        scrollbar-width: thin;
+
+        > * {
+            flex-shrink: 0;
+        }
+
+        .metronome.disabled {
+            // It explains why when pressed
+            pointer-events: auto;
+        }
+
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible {
+            outline: 3px solid #7cb9ff;
+            outline-offset: 1px;
+        }
+
+        .section-select {
+            width: auto;
+            max-width: 150px;
+        }
+
+        #speed {
+            width: 84px;
+        }
+
+        .loop-bars,
+        .tempo {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+
+            input {
+                width: 68px;
+            }
+        }
+
+        .tempo-value {
+            min-width: 92px;
+            text-align: center;
+            line-height: 1.1;
+
+            small {
+                display: block;
+                color: #b4babf;
+            }
+        }
 
         .btn-edit {
             flex-grow: 1;
@@ -2079,6 +2457,8 @@ $padding: 20px;
 .selector {
     .button {
         cursor: pointer;
+        border: 0;
+        color: inherit;
         padding: 10px 15px;
         border-radius: 3px;
         background-color: $color;
@@ -2104,7 +2484,6 @@ $padding: 20px;
     overflow: scroll;
     max-height: calc(100vh - 90px);
 
-    // TODO: No matter how big it is, the tab cursor (z-index: 1000) is always on top of it for unknown reason.
     z-index: 1;
 
     .list-header {
@@ -2141,6 +2520,8 @@ $padding: 20px;
 .track-list {
     .track {
         .list-button {
+            color: inherit;
+            border: 0;
             background-color: lighten($color, 10%);
             border-right: 1px solid darken($color, 5%);
             padding: $padding;

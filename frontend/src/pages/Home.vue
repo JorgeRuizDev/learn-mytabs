@@ -143,6 +143,10 @@ export default defineComponent({
 
 <template>
     <div class="container-fluid home-container">
+        <router-link to="/new-tab" class="drop-hint" v-if="ready">
+            Drop a Guitar Pro or MusicXML file anywhere to open it, or click to choose one
+        </router-link>
+
         <div class="row" v-if="ready">
             <!-- Column 1: Tab List with search -->
             <div class="col-md-12 col-lg-4 order-3 order-lg-0 home-col-tablist">
@@ -263,6 +267,16 @@ export default defineComponent({
 
 <style scoped lang="scss">
 @import "../styles/vars.scss";
+
+.drop-hint {
+    display: block;
+    margin: 0 12px 20px;
+    padding: 20px;
+    text-align: center;
+    border: 2px dashed currentColor;
+    border-radius: 25px;
+    color: $color2-dark;
+}
 
 .artist-group {
     h3 {

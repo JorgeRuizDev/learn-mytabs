@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { supportedFormatCommaString } from "../../../backend/common.ts";
+import { importTabs } from "../import-tab.ts";
+
+/** Drop a tab file anywhere in the window to add it to the library and open it. */
+const route = useRoute();
+const router = useRouter();
+const isDragging = ref(false);
+const isImporting = ref(false);
+
+// The edit pages have their own drop areas, to replace the tab or add audio
+function accepts(e: DragEvent): boolean {
+    return !window.isDemo && !route.path.includes("/edit/") && !!e.dataTransfer?.types.includes("Files");
+}
+
+function onDragOver(e: DragEvent) {
+    if (!accepts(e)) {
+        return;
+    }
+    // Without this the browser opens the file itself
+    e.preventDefault();
+    e.stopPropagation();
+    isDragging.value = true;
+}
+
+function onDragLeave(e: DragEvent) {
+    // Moving between elements also fires it. Only leaving the window has no target.
+    if (!e.relatedTarget) {
+        isDragging.value = false;
+    }
+}
+
+async function onDrop(e: DragEvent) {
+    isDragging.value = false;
+    if (!accepts(e)) {
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+
+    const files = [...e.dataTransfer!.files];
+    if (files.length === 0 || isImporting.value) {
+        return;
+    }
+
+    isImporting.value = true;
+    try {
+        const id = await importTabs(files);
+        if (id) {
+            await router.push(`/tab/${id}`);
+        }
+    } finally {
+        isImporting.value = false;
+    }
+}
+
+// Capture, to go before the drop area of the New Tab page
+onMounted(() => {
+    window.addEventListener("dragover", onDragOver, true);
+    window.addEventListener("dragleave", onDragLeave, true);
+    window.addEventListener("drop", onDrop, true);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener("dragover", onDragOver, true);
+    window.removeEventListener("dragleave", onDragLeave, true);
+    window.removeEventListener("drop", onDrop, true);
+});
+</script>
+
+<template>
+    <div v-if="isDragging || isImporting" class="tab-drop-zone" role="status">
+        <div class="message">
+            <div class="fs-3">{{ isImporting ? "Opening..." : "Drop to open the tab" }}</div>
+            <div v-if="!isImporting">{{ supportedFormatCommaString }}</div>
+        </div>
+    </div>
+</template>
+
+<style lang="scss" scoped>
+.tab-drop-zone {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    padding: 20px;
+    background-color: rgba(0, 0, 0, 0.75);
+    color: white;
+    // The page below keeps getting the drag events
+    pointer-events: none;
+}
+
+.message {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    border: 3px dashed currentColor;
+    border-radius: 25px;
+}
+</style>

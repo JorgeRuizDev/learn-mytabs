@@ -1,0 +1,137 @@
+/**
+ * Keyboard shortcuts of the player (N04). A focused field gets the keys first,
+ * then a focused control, then the player.
+ */
+export type ShortcutAction =
+    | "playPause"
+    | "returnToStart"
+    | "previousBar"
+    | "nextBar"
+    | "playSelection"
+    | "playFirstNotes"
+    | "toggleLoop"
+    | "extendLoop"
+    | "shortenLoop"
+    | "extendLoopStart"
+    | "shortenLoopStart"
+    | "toggleCountIn"
+    | "toggleMetronome"
+    | "faster"
+    | "slower"
+    | "follow"
+    | "escape"
+    | "leaveField";
+
+/** Shown in the practice panel. */
+export const SHORTCUT_HELP: { keys: string; label: string }[] = [
+    { keys: "Space", label: "Play, pause or cancel the count" },
+    { keys: "Backspace", label: "Return to the start" },
+    { keys: "← →", label: "Previous or next bar" },
+    { keys: "↑", label: "Play the selected bars" },
+    { keys: "S", label: "Play from the first notes" },
+    { keys: "L", label: "Loop" },
+    { keys: "Shift + ← →", label: "Move the end of the loop" },
+    { keys: "Ctrl + Shift + ← →", label: "Move the start of the loop" },
+    { keys: "C", label: "Count-in" },
+    { keys: "N", label: "Metronome" },
+    { keys: "+ −", label: "One BPM faster or slower" },
+    { keys: "F", label: "Go to the cursor and follow it" },
+    { keys: "Esc", label: "Cancel the count or close the panel" },
+];
+
+interface TargetLike {
+    tagName?: string;
+    type?: string;
+    isContentEditable?: boolean;
+    getAttribute?(name: string): string | null;
+}
+
+export interface KeyLike {
+    code: string;
+    key: string;
+    ctrlKey?: boolean;
+    metaKey?: boolean;
+    altKey?: boolean;
+    shiftKey?: boolean;
+    repeat?: boolean;
+    target?: unknown;
+}
+
+const NON_TEXT_INPUTS = ["button", "checkbox", "radio", "submit", "reset", "file", "color", "image"];
+
+export function isTextField(target: unknown): boolean {
+    const el = target as TargetLike | null;
+    const tag = el?.tagName?.toUpperCase();
+    return !!el?.isContentEditable || tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && !NON_TEXT_INPUTS.includes(el?.type ?? "text"));
+}
+
+function isControl(target: unknown): boolean {
+    const el = target as TargetLike | null;
+    const tag = el?.tagName?.toUpperCase() ?? "";
+    return ["BUTTON", "A", "SUMMARY", "INPUT", "AUDIO", "VIDEO"].includes(tag) || el?.getAttribute?.("role") === "button";
+}
+
+export function resolveShortcut(e: KeyLike): ShortcutAction | null {
+    if (isTextField(e.target)) {
+        const isSelect = (e.target as TargetLike).tagName?.toUpperCase() === "SELECT";
+        return !isSelect && (e.key === "Enter" || e.key === "Escape") ? "leaveField" : null;
+    }
+    if ((e.key === " " || e.key === "Enter") && isControl(e.target)) {
+        return null;
+    }
+    if (e.metaKey || e.altKey) {
+        return null;
+    }
+    if (e.ctrlKey) {
+        if (e.shiftKey && e.code === "ArrowLeft") {
+            return "extendLoopStart";
+        }
+        return e.shiftKey && e.code === "ArrowRight" ? "shortenLoopStart" : null;
+    }
+    if (e.shiftKey && e.code === "ArrowRight") {
+        return "extendLoop";
+    }
+    if (e.shiftKey && e.code === "ArrowLeft") {
+        return "shortenLoop";
+    }
+
+    // Keys that may be held down
+    switch (e.code) {
+        case "ArrowLeft":
+            return "previousBar";
+        case "ArrowRight":
+            return "nextBar";
+    }
+    switch (e.key) {
+        case "+":
+            return "faster";
+        case "-":
+            return "slower";
+    }
+
+    if (e.repeat) {
+        return null;
+    }
+    switch (e.code) {
+        case "Space":
+            return "playPause";
+        case "Backspace":
+            return "returnToStart";
+        case "ArrowUp":
+            return "playSelection";
+        case "Escape":
+            return "escape";
+        case "KeyS":
+            return "playFirstNotes";
+        case "KeyL":
+            return "toggleLoop";
+        case "KeyC":
+            return "toggleCountIn";
+        case "KeyN":
+            return "toggleMetronome";
+        case "KeyF":
+            return "follow";
+        default:
+            return null;
+    }
+}

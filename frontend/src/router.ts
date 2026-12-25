@@ -8,6 +8,7 @@ import Login from "./pages/Login.vue";
 import TabConfig from "./pages/TabConfig.vue";
 import Settings from "./pages/Settings.vue";
 import TabNew from "./pages/TabNew.vue";
+import { getLoginStatus } from "./auth-client.ts";
 
 const Tab = () => import("./pages/Tab.vue");
 
@@ -73,6 +74,13 @@ export const router = createRouter({
     linkActiveClass: "active",
     history: createWebHistory(),
     routes,
+});
+
+// The login pages lead nowhere when the login is disabled
+router.beforeEach(async (to) => {
+    if ((to.name === "login" || to.name === "register") && !(await getLoginStatus()).loginEnabled) {
+        return "/";
+    }
 });
 
 // Demo mode navigation guard

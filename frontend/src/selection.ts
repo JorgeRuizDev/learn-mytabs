@@ -1,5 +1,6 @@
 import * as alphaTab from "@coderline/alphatab";
 import { play } from "@foleyjs/core";
+import { type BarMap, type BarRange, moveLoopEdge } from "./practice/bar-map.ts";
 
 type Beat = alphaTab.model.Beat;
 type AlphaTabApi = alphaTab.AlphaTabApi;
@@ -23,7 +24,12 @@ interface SelectionInternals {
 }
 
 export interface SelectionController {
+    /** Undo everything this module did to the player */
     clear(): void;
+    /** Select whole bars, both ends included. By default playback goes on if it is already inside. */
+    setBars(range: BarRange, keepPosition?: boolean): void;
+    /** Remove the selection. Playback goes on from where it is. */
+    clearBars(): void;
     /** Whether the beat is inside the locked selection (all beats when unlocked). */
     isWithinSelection(beat: Beat): boolean;
 }
@@ -73,144 +79,130 @@ function getBeatTick(api: AlphaTabApi, beat: Beat): number {
     return beat.absolutePlaybackStart;
 }
 
-/** Whether `beat` falls within the selection [startTick, endTick). */
-function isInsideSelection(api: AlphaTabApi, start: Beat, end: Beat, beat: Beat): boolean {
-    const tick = getBeatTick(api, beat);
-    const startTick = getBeatTick(api, start);
-    const endTick = getBeatTick(api, end) + end.playbackDuration;
-    return tick >= startTick && tick < endTick;
-}
-
 /**
- * Selection UI for the AlphaTab score:
+ * Selection UI for the AlphaTab score. A selection is made of whole bars (R13):
  * - Once a range is selected it is locked: dragging the score can no longer
  *   replace it, and a plain click only seeks the cursor without clearing it.
- * - Start/end drag handles at the highlight edges expand the locked range.
- * - A close button (top-right of the last bar) is the only way to clear it.
+ * - Start/end drag handles at the highlight edges move the locked range.
+ * - A close button (top-right of the last bar) clears it.
  */
-export function setupSelection(container: HTMLElement, api: AlphaTabApi): SelectionController {
+export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarMap: () => BarMap): SelectionController {
+    const internals = api as unknown as SelectionInternals;
+
     const wrapper = document.createElement("div");
     wrapper.className = "at-selection-handles";
 
-    const startHandle = document.createElement("div");
-    startHandle.className = "at-selection-handle at-selection-handle-start";
-    wrapper.appendChild(startHandle);
+    function addElement(className: string): HTMLElement {
+        const element = document.createElement("div");
+        element.className = className;
+        wrapper.appendChild(element);
+        return element;
+    }
 
-    const endHandle = document.createElement("div");
-    endHandle.className = "at-selection-handle at-selection-handle-end";
-    wrapper.appendChild(endHandle);
-
-    const closeButton = document.createElement("div");
-    closeButton.className = "at-selection-close";
-    wrapper.appendChild(closeButton);
+    // alphaTab draws no highlight when the bar has a single beat, so this one covers it
+    const singleBeatHighlight = addElement("at-selection-single");
+    const startHandle = addElement("at-selection-handle at-selection-handle-start");
+    const endHandle = addElement("at-selection-handle at-selection-handle-end");
+    const closeButton = addElement("at-selection-close");
 
     container.appendChild(wrapper);
 
-    const originalApply = api.applyPlaybackRangeFromHighlight.bind(api);
+    const originalApply = api.applyPlaybackRangeFromHighlight;
 
     /** The locked selection that must not be replaced by a new score drag. */
-    let lockedStart: Beat | undefined;
-    let lockedEnd: Beat | undefined;
-    let isLocked = false;
+    let locked: BarRange | null = null;
+    /** What a handle drag would select if released now */
+    let preview: BarRange | null = null;
+    let dragging: DragType | undefined;
     /** True while a mouse gesture on the score (down..up) is in progress. */
     let isScoreDrag = false;
-    let dragging: DragType | undefined;
 
-    function sameBeat(a: Beat, b: Beat): boolean {
-        return (
-            a === b ||
-            (a.voice?.bar?.index === b.voice?.bar?.index &&
-                a.index === b.index &&
-                a.absolutePlaybackStart === b.absolutePlaybackStart)
-        );
+    function barIndexOf(beat: Beat): number {
+        return beat.voice.bar.index;
     }
 
-    function lockSelection(start: Beat, end: Beat) {
-        lockedStart = start;
-        lockedEnd = end;
-        isLocked = true;
+    /** First and last beat of the range, in the displayed track. */
+    function edgeBeats(range: BarRange): [Beat, Beat] | null {
+        const bars = api.tracks[0]?.staves[0]?.bars;
+        const first = bars?.[range.from]?.voices[0].beats[0];
+        const last = bars?.[range.to]?.voices[0].beats.at(-1);
+        return first && last ? [first, last] : null;
     }
 
-    function unlockSelection() {
-        lockedStart = undefined;
-        lockedEnd = undefined;
-        isLocked = false;
+    function highlightBars(range: BarRange) {
+        const beats = edgeBeats(range);
+        if (beats) {
+            api.highlightPlaybackRange(beats[0], beats[1]);
+        }
     }
 
     function hideHandles() {
-        startHandle.classList.remove("active");
-        endHandle.classList.remove("active");
-        closeButton.classList.remove("active");
+        for (const element of [singleBeatHighlight, startHandle, endHandle, closeButton]) {
+            element.classList.remove("active");
+        }
     }
 
-    function positionHandles(e: PlaybackHighlightChangeEventArgs) {
-        if (!e.startBeat || !e.endBeat || !e.startBeatBounds || !e.endBeatBounds) {
+    function place(element: HTMLElement, x: number, y: number, w?: number, h?: number) {
+        element.classList.add("active");
+        element.style.left = `${x}px`;
+        element.style.top = `${y}px`;
+        if (w !== undefined) {
+            element.style.width = `${w}px`;
+        }
+        if (h !== undefined) {
+            element.style.height = `${h}px`;
+        }
+    }
+
+    function showHandles(range: BarRange) {
+        const first = api.boundsLookup?.findMasterBarByIndex(range.from);
+        const last = api.boundsLookup?.findMasterBarByIndex(range.to);
+        if (!first || !last) {
             hideHandles();
             return;
         }
 
-        const startBounds = e.startBeatBounds;
-        const endBounds = e.endBeatBounds;
+        const endX = last.realBounds.x + last.realBounds.w;
+        place(startHandle, first.realBounds.x, first.visualBounds.y, undefined, first.visualBounds.h);
+        place(endHandle, endX, last.visualBounds.y, undefined, last.visualBounds.h);
+        place(closeButton, endX - 26, last.visualBounds.y - 28);
 
-        // Replicate alphaTab's own start/end X logic so the handles line up
-        // exactly with the edges of the rendered highlight (bar-edge for the
-        // first/last beat of a bar, beat-edge otherwise).
-        const startX = startBounds.beat.index === 0 ? startBounds.barBounds.masterBarBounds.realBounds.x : startBounds.realBounds.x;
-        const endX = endBounds.beat.index === endBounds.beat.voice.beats.length - 1
-            ? endBounds.barBounds.masterBarBounds.realBounds.x + endBounds.barBounds.masterBarBounds.realBounds.w
-            : endBounds.realBounds.x + endBounds.realBounds.w;
-        const barTop = endBounds.barBounds.masterBarBounds.visualBounds.y;
-        const barHeight = endBounds.barBounds.masterBarBounds.visualBounds.h;
-
-        startHandle.classList.add("active");
-        startHandle.style.left = `${startX}px`;
-        startHandle.style.top = `${startBounds.barBounds.masterBarBounds.visualBounds.y}px`;
-        startHandle.style.height = `${startBounds.barBounds.masterBarBounds.visualBounds.h}px`;
-
-        endHandle.classList.add("active");
-        endHandle.style.left = `${endX}px`;
-        endHandle.style.top = `${barTop}px`;
-        endHandle.style.height = `${barHeight}px`;
-
-        closeButton.classList.add("active");
-        closeButton.style.left = `${endX - 26}px`;
-        closeButton.style.top = `${barTop - 28}px`;
+        const beats = edgeBeats(range);
+        if (beats && beats[0] === beats[1]) {
+            place(singleBeatHighlight, first.realBounds.x, first.visualBounds.y, first.realBounds.w, first.visualBounds.h);
+        } else {
+            singleBeatHighlight.classList.remove("active");
+        }
     }
 
     function onHighlightChanged(e: PlaybackHighlightChangeEventArgs) {
-        const hasSelection = !!e.startBeat && !!e.endBeat;
-
-        if (isScoreDrag) {
-            if (isLocked) {
-                // A locked selection is frozen: cancel any drag preview so the
-                // committed highlight stays put while dragging over the score.
-                if (!hasSelection || !sameBeat(e.startBeat!, lockedStart!) || !sameBeat(e.endBeat!, lockedEnd!)) {
-                    api.highlightPlaybackRange(lockedStart!, lockedEnd!);
-                }
-                return;
-            }
-            // Fresh (not yet committed) selection preview from a score drag
-            if (hasSelection) {
-                lockedStart = e.startBeat;
-                lockedEnd = e.endBeat;
-            }
-            positionHandles(e);
+        if (dragging && preview) {
+            showHandles(preview);
             return;
         }
 
-        // Handle drags, programmatic ranges and commits
-        if (hasSelection) {
-            lockSelection(e.startBeat!, e.endBeat!);
-        } else {
-            // A zero-width highlight (e.g. a handle dragged onto the other
-            // handle) would otherwise unlock and leave the player range
-            // invisible; during a handle drag keep the last valid selection.
-            if (dragging !== undefined) {
-                return;
+        if (isScoreDrag) {
+            if (locked) {
+                // A locked selection is frozen: cancel any drag preview so the
+                // committed highlight stays put while dragging over the score.
+                const beats = edgeBeats(locked);
+                const isUnchanged = !beats || beats[0] === beats[1] ? !e.startBeat : e.startBeat === beats[0] && e.endBeat === beats[1];
+                if (!isUnchanged) {
+                    highlightBars(locked);
+                }
+            } else {
+                hideHandles();
             }
-            unlockSelection();
+            return;
         }
-        positionHandles(e);
+
+        // Commits, ranges set from outside and redraws: the player knows the range
+        locked = api.playbackRange ? getBarMap().barsOf(api.playbackRange) : null;
+        if (locked) {
+            showHandles(locked);
+        } else {
+            hideHandles();
+        }
     }
 
     api.playbackRangeHighlightChanged.on(onHighlightChanged);
@@ -224,111 +216,111 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi): Select
     api.beatMouseDown.on(onBeatMouseDown);
     api.beatMouseUp.on(onBeatMouseUp);
 
-    /**
-     * Wrap alphaTab's selection commit:
-     * - A locked selection can never be replaced by dragging the score.
-     * - Dragging the handles still expands the locked range.
-     * - A plain click only seeks and keeps the locked selection.
-     */
-    api.applyPlaybackRangeFromHighlight = function (this: AlphaTabApi) {
-        const internal = this as unknown as SelectionInternals;
-        const start = internal._selectionStart;
-        const end = internal._selectionEnd;
-        const isDrag = !!start && !!end && start.beat !== end.beat;
+    function setBars(range: BarRange, keepPosition = true) {
+        const ticks = getBarMap().ticksOf(range);
+        if (!ticks) {
+            return;
+        }
+        const position = api.tickPosition;
+        isScoreDrag = false;
+        // This also moves the player to the start of the range
+        api.playbackRange = ticks;
+        if (keepPosition && position > ticks.startTick && position < ticks.endTick) {
+            api.tickPosition = position;
+        }
+        // alphaTab only repeats after a redraw what was highlighted explicitly
+        highlightBars(range);
+    }
 
-        if (isDrag) {
-            if (dragging !== undefined) {
-                // Handle drag: commit the expanded range and keep it locked
-                originalApply();
-                lockSelection(internal._selectionStart!.beat, internal._selectionEnd!.beat);
-                return;
+    function clearBars() {
+        isScoreDrag = false;
+        api.playbackRange = null;
+        internals._selectionStart = undefined;
+        internals._selectionEnd = undefined;
+        api.clearPlaybackRangeHighlight();
+    }
+
+    /** Wrap alphaTab's selection commit, called when a mouse gesture on the score ends. */
+    api.applyPlaybackRangeFromHighlight = function (this: AlphaTabApi) {
+        const start = internals._selectionStart?.beat;
+        const end = internals._selectionEnd?.beat;
+
+        if (start && end && start !== end) {
+            if (locked) {
+                highlightBars(locked);
+            } else {
+                const bars = [barIndexOf(start), barIndexOf(end)];
+                setBars({ from: Math.min(...bars), to: Math.max(...bars) }, false);
             }
-            if (isLocked) {
-                // Score drag with a locked selection: keep the range, only make
-                // sure the highlight is still the locked one.
-                this.highlightPlaybackRange(lockedStart!, lockedEnd!);
-                return;
-            }
-            // Fresh selection from a score drag
-            originalApply();
-            lockSelection(internal._selectionStart!.beat, internal._selectionEnd!.beat);
             return;
         }
 
         // Plain click (or zero-length drag): seek only, never clear.
-        if (start?.beat) {
-            if (isLocked && lockedStart && lockedEnd && !isInsideSelection(this, lockedStart, lockedEnd, start.beat)) {
+        if (start) {
+            if (!isWithinSelection(start)) {
                 // Clicked outside the locked range: ignore it, keep the
                 // selection, and give audible feedback that it's blocked.
                 play("error");
-                this.highlightPlaybackRange(lockedStart, lockedEnd);
+                highlightBars(locked!);
                 return;
             }
-            internal._currentBeat = null;
-            const tickCache = internal._tickCache;
-            if (internal._player?.state === PlayerState.Paused && tickCache) {
+            internals._currentBeat = null;
+            const tickCache = internals._tickCache;
+            if (internals._player?.state === PlayerState.Paused && tickCache) {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (internal as any)._cursorUpdateTick?.(tickCache.getBeatStart(start.beat), false, 1);
+                (api as any)._cursorUpdateTick?.(tickCache.getBeatStart(start), false, 1);
             }
-            this.tickPosition = getBeatTick(this, start.beat);
+            api.tickPosition = getBeatTick(api, start);
         }
-        if (isLocked && lockedStart && lockedEnd) {
-            this.highlightPlaybackRange(lockedStart, lockedEnd);
+        if (locked) {
+            highlightBars(locked);
         }
     };
 
+    function isWithinSelection(beat: Beat): boolean {
+        return !locked || (barIndexOf(beat) >= locked.from && barIndexOf(beat) <= locked.to);
+    }
+
     function onPointerDown(type: DragType, e: PointerEvent) {
         e.preventDefault();
+        if (!locked) {
+            return;
+        }
         dragging = type;
+        preview = locked;
         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         document.body.classList.add("at-selection-handle-drag");
     }
 
     function onPointerMove(e: PointerEvent) {
-        if (!dragging) {
+        if (!dragging || !preview) {
             return;
         }
         e.preventDefault();
-        if (!isLocked || !lockedStart || !lockedEnd) {
-            return;
-        }
         const beat = getBeatFromEvent(container, api, e);
         if (!beat) {
             return;
         }
-        if (dragging === "start") {
-            // The start handle must never reach or pass the end handle
-            if (getBeatTick(api, beat) >= getBeatTick(api, lockedEnd)) {
-                const prev = lockedEnd.previousBeat;
-                if (prev) {
-                    api.highlightPlaybackRange(prev, lockedEnd);
-                }
-                return;
-            }
-            api.highlightPlaybackRange(beat, lockedEnd);
-        } else {
-            // The end handle must never reach or pass the start handle
-            if (getBeatTick(api, beat) <= getBeatTick(api, lockedStart)) {
-                const next = lockedStart.nextBeat;
-                if (next) {
-                    api.highlightPlaybackRange(lockedStart, next);
-                }
-                return;
-            }
-            api.highlightPlaybackRange(lockedStart, beat);
+        const edge = dragging === "start" ? "from" : "to";
+        const next = moveLoopEdge(preview, edge, barIndexOf(beat), getBarMap().barCount);
+        if (next[edge] !== preview[edge]) {
+            preview = next;
+            highlightBars(preview);
         }
     }
 
     function onPointerUp(e: PointerEvent) {
-        if (!dragging) {
+        if (!dragging || !preview) {
             return;
         }
         e.preventDefault();
-        // Commit before clearing the drag flag so the wrapped
-        // applyPlaybackRangeFromHighlight still sees it as a handle drag.
-        api.applyPlaybackRangeFromHighlight();
+        const range = preview;
         dragging = undefined;
+        preview = null;
         document.body.classList.remove("at-selection-handle-drag");
+        if (range.from !== locked?.from || range.to !== locked?.to) {
+            setBars(range);
+        }
     }
 
     for (
@@ -344,19 +336,12 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi): Select
     }
 
     closeButton.addEventListener("pointerdown", (e) => e.preventDefault());
-    closeButton.addEventListener("click", () => {
-        unlockSelection();
-        api.playbackRange = null;
-        api.clearPlaybackRangeHighlight();
-    });
+    closeButton.addEventListener("click", clearBars);
 
     return {
-        isWithinSelection(beat: Beat): boolean {
-            if (!isLocked || !lockedStart || !lockedEnd) {
-                return true;
-            }
-            return isInsideSelection(api, lockedStart, lockedEnd, beat);
-        },
+        isWithinSelection,
+        setBars,
+        clearBars,
         clear() {
             api.playbackRangeHighlightChanged.off(onHighlightChanged);
             api.beatMouseDown.off(onBeatMouseDown);

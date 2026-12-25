@@ -1,3 +1,5 @@
+// First, so the constants below also see the .env file
+import "@std/dotenv/load";
 import * as fs from "@std/fs";
 import * as path from "@std/path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +12,12 @@ import { supportedAudioFormatList } from "./common.ts";
 const denoJSONCPath = path.join(getSourceDir(), "./deno.jsonc");
 export const denoJSONC = jsonc.parse(await Deno.readTextFile(denoJSONCPath));
 export const isDemoMode = Deno.env.get("MYTABS_DEMO_MODE") === "true";
+
+/**
+ * Off by default: whoever can reach the server can open and edit everything.
+ * The public demo always keeps it, since that is what makes it read-only.
+ */
+export const isLoginEnabled = isDemoMode || Deno.env.get("MYTABS_LOGIN") === "true";
 
 let version = "unknown";
 if (denoJSONC && typeof denoJSONC === "object" && !Array.isArray(denoJSONC) && typeof denoJSONC.version === "string") {
@@ -50,6 +58,14 @@ export const devOriginList = [
     "http://localhost:5174",
     "http://localhost:5175",
 ];
+
+/**
+ * Whether a browser reports that a request comes from another website, based on
+ * the Sec-Fetch-Site header. Pages cannot forge it, and other clients omit it.
+ */
+export function isCrossSite(secFetchSite: string | undefined): boolean {
+    return secFetchSite === "cross-site";
+}
 
 export function getFrontendDir(): string {
     return path.join(getSourceDir(), "./dist");

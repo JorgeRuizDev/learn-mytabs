@@ -1,7 +1,7 @@
 <script>
 import { defineComponent } from "vue";
 import { BButton, BButtonGroup, BFormInput, BSpinner } from "bootstrap-vue-next";
-import { authClient, isLoggedIn } from "../auth-client.ts";
+import { authClient, getLoginStatus } from "../auth-client.ts";
 import { notify } from "@kyvg/vue3-notification";
 import Logo from "../components/Logo.vue";
 
@@ -16,12 +16,15 @@ export default defineComponent({
     data() {
         return {
             isLoggedIn: false,
+            loginEnabled: false,
             ready: false,
             fixedNavbar: false,
         };
     },
     async mounted() {
-        this.isLoggedIn = await isLoggedIn();
+        const status = await getLoginStatus();
+        this.isLoggedIn = status.loggedIn;
+        this.loginEnabled = status.loginEnabled;
         this.ready = true;
     },
     watch: {
@@ -68,7 +71,7 @@ export default defineComponent({
                     </router-link>
                 </div>
 
-                <div class="right" v-show="ready">
+                <div class="right" v-show="ready" v-if="loginEnabled">
                     <a href="#" @click.prevent="signOut()" v-if="isLoggedIn">
                         <font-awesome-icon :icon='["fas", "arrow-right-from-bracket"]' />
                         Log out

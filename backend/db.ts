@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as path from "@std/path";
 import { dataDir, getSourceDir, isDemoMode, tabDir } from "./util.ts";
 import { getNextTabID } from "./tab.ts";
+import { writeTextFileAtomic } from "./atomic.ts";
 import { AudioDataSchema, ConfigJSONSchema, TabInfoSchema, YoutubeSchema } from "./zod.ts";
 
 let dbPath = path.join(dataDir, "config.db");
@@ -41,6 +42,11 @@ export function hasUser() {
     return row.count > 0;
 }
 
+export function getFirstUserID(): string | null {
+    const row = db.prepare("SELECT id FROM user LIMIT 1").get();
+    return typeof row?.id === "string" ? row.id : null;
+}
+
 export async function addDemoTab() {
     try {
         const demoTabPath = path.join(getSourceDir(), "./extra/demo-tab.gp");
@@ -75,7 +81,7 @@ export async function addDemoTab() {
         });
 
         const configPath = path.join(dir, "config.json");
-        await Deno.writeTextFile(configPath, JSON.stringify(configJson, null, 2));
+        await writeTextFileAtomic(configPath, JSON.stringify(configJson, null, 2));
     } catch (e) {
         console.log("Skip: Failed to add demo tab:", e);
     }
@@ -158,7 +164,7 @@ export async function migrate() {
                 youtube: youtubeList,
             });
 
-            await Deno.writeTextFile(configPath, JSON.stringify(configJson, null, 2));
+            await writeTextFileAtomic(configPath, JSON.stringify(configJson, null, 2));
             console.log(`Migrated tab ${id}: ${tab.title} (${youtubeList.length} youtube, ${audioList.length} audio)`);
 
             // Delete old KV records

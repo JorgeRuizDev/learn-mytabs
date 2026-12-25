@@ -1,12 +1,12 @@
 import { serve, ServerType } from "@hono/node-server";
 import { Context, Hono } from "@hono/hono";
 import * as fs from "@std/fs";
-import { auth, checkLogin, getCurrentSession, isFinishSetup, isLoggedIn } from "./auth.ts";
+import { auth, checkLogin, getSettingOwner, isFinishSetup, isLoggedIn } from "./auth.ts";
 import { SignUpSchema, SyncRequestSchema, UpdateTabFavSchema, UpdateTabInfoSchema, YoutubeAddDataSchema } from "./zod.ts";
 import { db, hasUser, isInitDB, kv, migrate } from "./db.ts";
 import { cors } from "@hono/hono/cors";
 import { serveStatic } from "@hono/hono/deno";
-import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isDemoMode, isDev, port, start, tabDir } from "./util.ts";
+import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isCrossSite, isDemoMode, isDev, isLoginEnabled, port, start, tabDir } from "./util.ts";
 import * as path from "@std/path";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
 import {
@@ -24,6 +24,7 @@ import {
     getTabFullFilePath,
     recordTabAccess,
     removeAudio,
+    removeInterruptedWrites,
     removeYoutube,
     replaceTab,
     updateAudio,
@@ -49,6 +50,7 @@ export async function main() {
     }
 
     await migrate();
+    await removeInterruptedWrites();
 
     const frontendDir = getFrontendDir();
 
@@ -119,6 +121,31 @@ export async function main() {
             }),
         );
     }
+
+    // The session cookie is what keeps other websites the user has open from
+    // changing data. Without a login, refuse their requests here.
+    if (!isLoginEnabled) {
+        app.use("/api/*", async (c, next) => {
+            const isWrite = c.req.method !== "GET" && c.req.method !== "HEAD";
+            if (isWrite && isCrossSite(c.req.header("sec-fetch-site"))) {
+                return c.json({ ok: false, msg: "Cross-site request refused" }, 403);
+            }
+            await next();
+        });
+
+        // Nobody should be able to create the account while the login is off
+        const loginDisabled = (c: Context) => c.json({ ok: false, msg: "Login is disabled" }, 404);
+        app.all("/api/auth/*", loginDisabled);
+        app.post("/register", loginDisabled);
+    }
+
+    // Whether the login is enabled, and whether this user can edit
+    app.get("/api/login-status", async (c) => {
+        return c.json({
+            loginEnabled: isLoginEnabled,
+            loggedIn: await isLoggedIn(c),
+        });
+    });
 
     // Better-Auth routes
     app.all("/api/auth/*", (c) => {
@@ -770,8 +797,8 @@ export async function main() {
 
     app.get("/api/settings", async (c) => {
         try {
-            const session = await getCurrentSession(c);
-            const entry = await kv.get(["user_setting", session.user.id]);
+            const owner = await getSettingOwner(c);
+            const entry = await kv.get(["user_setting", owner]);
             const setting = entry.value;
             if (!setting) {
                 throw new Error("Settings not found on server");
@@ -787,9 +814,9 @@ export async function main() {
 
     app.post("/api/settings", async (c) => {
         try {
-            const session = await getCurrentSession(c);
+            const owner = await getSettingOwner(c);
             const body = await c.req.json();
-            await kv.set(["user_setting", session.user.id], body);
+            await kv.set(["user_setting", owner], body);
             return c.json({ ok: true });
         } catch (e) {
             return generalError(c, e);

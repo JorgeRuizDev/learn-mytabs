@@ -1,116 +1,75 @@
-// Regression tests for the count-in: cancelling a running count-in must also
-// clear the already-scheduled pings, otherwise a quick re-click while counting
-// in plays two count-ins on top of each other.
-import { createCountIn } from "../frontend/src/count-in.ts";
+// CA-R14: count-in rules, without audio or a browser.
+import { assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
+import { type ClickClock, CountIn, planCountIn, resolveCountInBars } from "../frontend/src/count-in.ts";
 
-function assert(condition: unknown, message: string): asserts condition {
-    if (!condition) {
-        throw new Error(message);
-    }
-}
+const settings = { enabled: true, bars: 2, lapMode: "same" as const, lapBars: 1, subdivide: false };
 
-// bpm 6000 => 10ms per beat, so the tests run fast without waiting a real bar
-const FAST_BPM = 6000;
-
-interface BeatCall {
-    beatIndex: number;
-    totalBeats: number;
-}
-
-async function settle(ms = 100): Promise<void> {
-    await new Promise((r) => setTimeout(r, ms));
-}
-
-Deno.test("schedules one ping per beat in order", async () => {
-    const calls: BeatCall[] = [];
-    const countIn = createCountIn((beatIndex, totalBeats) =>
-        calls.push({
-            beatIndex,
-            totalBeats,
-        })
-    );
-
-    await countIn.start({
-        bpm: FAST_BPM,
-        beats: 4,
-        onFinished: () => {},
-    });
-    await settle();
-
-    assert(calls.length === 4, `expected 4 pings, got ${calls.length}`);
-    assert(calls.map((c) => c.beatIndex).join(",") === "0,1,2,3", "pings must play in order");
-    assert(calls.every((c) => c.totalBeats === 4), "total beat count must be passed through");
-
-    countIn.cancel();
+Deno.test("CA-R14 bars before the start and between laps", () => {
+    assertEquals(resolveCountInBars(settings), { initial: 2, lap: 2 });
+    assertEquals(resolveCountInBars({ ...settings, lapMode: "custom" }), { initial: 2, lap: 1 });
+    assertEquals(resolveCountInBars({ ...settings, lapMode: "none" }), { initial: 2, lap: 0 });
+    assertEquals(resolveCountInBars({ ...settings, enabled: false }), { initial: 0, lap: 0 });
 });
 
-Deno.test("cancel() clears the scheduled pings", async () => {
-    const calls: BeatCall[] = [];
-    const countIn = createCountIn((beatIndex, totalBeats) =>
-        calls.push({
-            beatIndex,
-            totalBeats,
-        })
-    );
-
-    await countIn.start({
-        bpm: FAST_BPM,
-        beats: 4,
-        onFinished: () => {},
-    });
-    countIn.cancel();
-    await settle();
-
-    assert(calls.length === 0, `cancelled pings must not fire, got ${calls.length}`);
+Deno.test("CA-R14 two bars of 3/4 at 90 are 6 clicks in 4 s, accents on 1 and 4", () => {
+    const plan = planCountIn(2, { numerator: 3, denominator: 4, bpm: 90, speed: 1 });
+    assertEquals(plan.beats.length, 6);
+    assertAlmostEquals(plan.durationMs, 4000);
+    assertEquals(plan.beats.flatMap((b, i) => b.accent ? [i + 1] : []), [1, 4]);
 });
 
-Deno.test("cancel() then restart does not play the cancelled pings", async () => {
-    const calls: BeatCall[] = [];
-    const countIn = createCountIn((beatIndex, totalBeats) =>
-        calls.push({
-            beatIndex,
-            totalBeats,
-        })
-    );
-
-    await countIn.start({
-        bpm: FAST_BPM,
-        beats: 4,
-        onFinished: () => {},
-    });
-    countIn.cancel();
-    await countIn.start({
-        bpm: FAST_BPM,
-        beats: 4,
-        onFinished: () => {},
-    });
-    countIn.cancel();
-    await settle();
-
-    assert(calls.length === 0, `no pings may play after cancel, got ${calls.length}`);
+Deno.test("CA-R14 the count follows the practice speed", () => {
+    assertAlmostEquals(planCountIn(1, { numerator: 4, denominator: 4, bpm: 120, speed: 0.75 }).durationMs, 8000 / 3);
 });
 
-Deno.test("start() is a no-op while a count-in is already running", async () => {
-    const calls: BeatCall[] = [];
-    const countIn = createCountIn((beatIndex, totalBeats) =>
-        calls.push({
-            beatIndex,
-            totalBeats,
-        })
-    );
+Deno.test("B1 6/8 counts dotted quarters, or eighths if asked, and lasts one bar", () => {
+    const meter = { numerator: 6, denominator: 8, bpm: 120, speed: 1 };
+    const dotted = planCountIn(1, meter);
+    const eighths = planCountIn(1, meter, true);
+    assertEquals([dotted.beats.length, eighths.beats.length], [2, 6]);
+    assertAlmostEquals(dotted.durationMs, 1500);
+    assertAlmostEquals(eighths.durationMs, 1500);
+    assertEquals(planCountIn(1, { ...meter, numerator: 3 }).beats.length, 3);
+});
 
-    await countIn.start({
-        bpm: FAST_BPM,
-        beats: 4,
-        onFinished: () => {},
-    });
-    await countIn.start({
-        bpm: FAST_BPM,
-        beats: 4,
-        onFinished: () => {},
-    });
-    await settle();
+function fakeClock() {
+    const pending = new Set<number>();
+    const clock: ClickClock = {
+        ready: () => Promise.resolve(),
+        now: () => performance.now(),
+        click(at) {
+            pending.add(at);
+            return () => pending.delete(at);
+        },
+    };
+    return { clock, pending };
+}
+const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// 10 ms per beat
+const fast = planCountIn(1, { numerator: 4, denominator: 4, bpm: 6000, speed: 1 });
 
-    assert(calls.length === 4, `second start() must not add more pings, got ${calls.length}`);
+Deno.test("counts every beat in order and then starts once", async () => {
+    const { clock, pending } = fakeClock();
+    const log: (number | string)[] = [];
+    const countIn = new CountIn(clock);
+    await countIn.start(fast, { onBeat: (b) => log.push(b.beat), onFinished: () => log.push("go") });
+    await countIn.start(fast, { onBeat: () => log.push("second"), onFinished: () => log.push("second") });
+    await settle(200);
+    assertEquals(log, [1, 2, 3, 4, "go"]);
+    assertEquals(pending.size, 4);
+});
+
+Deno.test("cancelling removes the pending clicks and never starts the music", async () => {
+    const { clock, pending } = fakeClock();
+    let calls = 0;
+    const countIn = new CountIn(clock);
+    const callbacks = { onBeat: () => calls++, onFinished: () => calls++ };
+    await countIn.start(fast, callbacks);
     countIn.cancel();
+    // Also before the audio device is ready
+    const starting = countIn.start(fast, callbacks);
+    countIn.cancel();
+    await starting;
+    await settle(150);
+    assertEquals([calls, pending.size, countIn.isCountingIn], [0, 0, false]);
 });

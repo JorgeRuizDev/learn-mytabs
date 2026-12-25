@@ -1,102 +1,200 @@
 /// <reference lib="dom" />
 /**
- * Custom count-in.
+ * Count-in (R14).
  *
- * alphaTab only implements count-in natively for the synthesizer (MIDI) player.
- * For external audio sources (audio files, YouTube, backing tracks) the count-in
- * is silent and playback starts immediately, so we play our own metronome
- * count-in here, synthesized live with the Foley sound library.
+ * alphaTab only counts one bar, and only with the synthesizer, so every source
+ * uses this one. The clicks are scheduled on the audio clock, not with timers.
  */
-import { play as foleyPlay } from "@foleyjs/core";
+export const MAX_COUNT_IN_BARS = 8;
 
-export interface CountInOptions {
-    /** Beats per minute of the count-in (already adjusted for playback speed) */
+export type LapCountIn = "none" | "same" | "custom";
+
+export interface CountInSettings {
+    enabled: boolean;
+    /** Last positive value, 1 to 8 */
+    bars: number;
+    lapMode: LapCountIn;
+    /** For the custom mode, 1 to 8 */
+    lapBars: number;
+    /** Count every eighth in 6/8, 9/8 and 12/8 instead of the dotted pulses */
+    subdivide: boolean;
+}
+
+export function clampCountInBars(value: unknown): number {
+    const bars = Math.round(Number(value));
+    return Number.isFinite(bars) ? Math.min(MAX_COUNT_IN_BARS, Math.max(1, bars)) : 1;
+}
+
+/** Resolve the settings to bars. Without an initial count-in there is none between laps. */
+export function resolveCountInBars(settings: CountInSettings): { initial: number; lap: number } {
+    if (!settings.enabled) {
+        return { initial: 0, lap: 0 };
+    }
+    const lap = { none: 0, same: settings.bars, custom: settings.lapBars }[settings.lapMode];
+    return { initial: settings.bars, lap };
+}
+
+export interface CountInBeat {
+    /** Milliseconds from the first click */
+    at: number;
+    /** One-based */
+    bar: number;
+    /** One-based */
+    beat: number;
+    accent: boolean;
+}
+
+export interface CountInPlan {
+    bars: number;
+    beatsPerBar: number;
+    beats: CountInBeat[];
+    durationMs: number;
+}
+
+export interface CountInMeter {
+    numerator: number;
+    denominator: number;
+    /** Written tempo at the destination, in quarter notes per minute */
     bpm: number;
-    /** Number of beats to play (usually the time signature numerator) */
-    beats: number;
-    /** Called once the count-in finished and playback should start */
+    /** Playback speed, 1 is normal */
+    speed: number;
+}
+
+export function planCountIn(bars: number, meter: CountInMeter, subdivide = false): CountInPlan {
+    const { numerator, denominator } = meter;
+    const isCompound = denominator >= 8 && numerator > 3 && numerator % 3 === 0;
+    const unitsPerBeat = isCompound && !subdivide ? 3 : 1;
+    const beatsPerBar = numerator / unitsPerBeat;
+    const beatMs = (60000 / (meter.bpm * meter.speed)) * (4 / denominator) * unitsPerBeat;
+
+    const beats: CountInBeat[] = [];
+    for (let i = 0; i < bars * beatsPerBar; i++) {
+        const beat = i % beatsPerBar;
+        beats.push({ at: i * beatMs, bar: Math.floor(i / beatsPerBar) + 1, beat: beat + 1, accent: beat === 0 });
+    }
+    return { bars, beatsPerBar, beats, durationMs: bars * beatsPerBar * beatMs };
+}
+
+/** Where the clicks sound and what time it is there, in milliseconds. */
+export interface ClickClock {
+    ready(): Promise<void>;
+    now(): number;
+    /** Schedule a click. Returns a function that cancels it. */
+    click(at: number, accent: boolean): () => void;
+}
+
+export interface CountInCallbacks {
+    onBeat?: (beat: CountInBeat) => void;
+    /** The last beat is over: the music starts now */
     onFinished: () => void;
 }
 
-type PlayFn = (beatIndex: number, totalBeats: number) => void;
+/** Room for the first click to be scheduled in time */
+const LEAD_MS = 40;
 
-/**
- * Create a count-in engine. The play function is injectable so tests can
- * substitute a fake instead of the Foley Web Audio library.
- */
-export function createCountIn(
-    playFn: PlayFn = (beatIndex, totalBeats) => {
-        // "C C C G" count-in: every beat on the root, the final pickup a
-        // perfect fifth up so you can hear the downbeat coming.
-        foleyPlay("ping", { pitch: beatIndex === totalBeats - 1 ? 7 : 0 });
-    },
-) {
-    return new CountIn(playFn);
-}
+export class CountIn {
+    private run = 0;
+    private timers = new Set<ReturnType<typeof setTimeout>>();
+    private clicks: (() => void)[] = [];
+    private active = false;
 
-class CountIn {
-    private timer: ReturnType<typeof setTimeout> | null = null;
-    private beatTimers: ReturnType<typeof setTimeout>[] = [];
-    private countingIn = false;
-    private playFn: PlayFn;
-
-    constructor(playFn: PlayFn) {
-        this.playFn = playFn;
-    }
+    constructor(private clock: ClickClock) {}
 
     get isCountingIn(): boolean {
-        return this.countingIn;
+        return this.active;
     }
 
-    /**
-     * Play one bar of count-in beats, then invoke `onFinished`.
-     */
-    async start(options: CountInOptions): Promise<void> {
-        if (this.countingIn) {
+    /** Does nothing while another count-in is running: cancel that one first. */
+    async start(plan: CountInPlan, callbacks: CountInCallbacks): Promise<void> {
+        if (this.active) {
+            return;
+        }
+        this.active = true;
+        const run = ++this.run;
+
+        await this.clock.ready();
+        if (run !== this.run) {
             return;
         }
 
-        const beatMs = 60000 / options.bpm;
-
-        this.countingIn = true;
-        this.beatTimers = [];
-
-        for (let i = 0; i < options.beats; i++) {
-            this.beatTimers.push(
-                setTimeout(() => {
-                    try {
-                        this.playFn(i, options.beats);
-                    } catch {
-                        // audio errors must not break the count-in timing
-                    }
-                }, i * beatMs),
-            );
+        const start = this.clock.now() + LEAD_MS;
+        for (const beat of plan.beats) {
+            this.clicks.push(this.clock.click(start + beat.at, beat.accent));
+            this.at(start + beat.at, () => callbacks.onBeat?.(beat));
         }
-
-        this.timer = setTimeout(() => {
-            this.timer = null;
-            this.countingIn = false;
-            this.beatTimers = [];
-            options.onFinished();
-        }, options.beats * beatMs);
+        this.at(start + plan.durationMs, () => {
+            this.reset();
+            callbacks.onFinished();
+        });
     }
 
-    /**
-     * Cancel a pending count-in (e.g. the user paused before it finished).
-     * The already-scheduled pings are cleared too so a quick restart does not
-     * leave the previous count-in sounding on top of the new one.
-     */
+    /** Stop counting. Clicks that have not sounded yet never will. */
     cancel(): void {
-        if (this.timer !== null) {
-            clearTimeout(this.timer);
-            this.timer = null;
-        }
-        for (const timer of this.beatTimers) {
-            clearTimeout(timer);
-        }
-        this.beatTimers = [];
-        this.countingIn = false;
+        this.run++;
+        this.clicks.forEach((cancelClick) => cancelClick());
+        this.reset();
+    }
+
+    private reset(): void {
+        this.timers.forEach(clearTimeout);
+        this.timers.clear();
+        this.clicks = [];
+        this.active = false;
+    }
+
+    /** Run at a time of the clock. Timers can fire early, so check and wait for the rest. */
+    private at(time: number, action: () => void): void {
+        const timer = setTimeout(() => {
+            this.timers.delete(timer);
+            if (time - this.clock.now() > 1) {
+                this.at(time, action);
+            } else {
+                action();
+            }
+        }, Math.max(0, time - this.clock.now()));
+        this.timers.add(timer);
     }
 }
 
-export const countIn = createCountIn();
+class WebAudioClock implements ClickClock {
+    private context: AudioContext | null = null;
+    private isRunning = false;
+
+    async ready(): Promise<void> {
+        try {
+            this.context ??= new AudioContext();
+            // Without a user gesture yet, resume() may never settle
+            await Promise.race([this.context.resume(), new Promise((resolve) => setTimeout(resolve, 300))]);
+        } catch (e) {
+            console.error("The count-in has no sound", e);
+        }
+        this.isRunning = this.context?.state === "running";
+    }
+
+    now(): number {
+        return this.isRunning ? this.context!.currentTime * 1000 : performance.now();
+    }
+
+    click(at: number, accent: boolean): () => void {
+        if (!this.isRunning) {
+            return () => {};
+        }
+        const context = this.context!;
+        const time = at / 1000;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.frequency.value = accent ? 1760 : 1175;
+        gain.gain.setValueAtTime(0, time);
+        gain.gain.linearRampToValueAtTime(accent ? 0.6 : 0.35, time + 0.002);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(time);
+        oscillator.stop(time + 0.07);
+        return () => {
+            oscillator.stop();
+            oscillator.disconnect();
+        };
+    }
+}
+
+export const countIn = new CountIn(new WebAudioClock());

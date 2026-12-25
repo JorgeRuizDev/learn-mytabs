@@ -22,6 +22,7 @@ export default defineComponent({
                 showSyncOffset: true,
                 scrollMode: "",
                 scale: 1,
+                barsPerRow: 0,
                 toolbarAutoHide: false,
                 preferredInstrument: "none",
             },
@@ -169,6 +170,15 @@ export default defineComponent({
                 <option :value="1.5">150%</option>
                 <option :value="2">200%</option>
                 <option :value="3">300%</option>
+            </select>
+        </div>
+
+        <!-- Bars per line -->
+        <div class="mb-3">
+            <label for="barsPerRow" class="form-label">Bars per Line</label>
+            <select id="barsPerRow" class="form-select" v-model.number="setting.barsPerRow" :disabled='setting.scoreStyle === "horizontal-tab"'>
+                <option :value="0">As many as fit</option>
+                <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
             </select>
         </div>
 

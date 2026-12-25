@@ -5,7 +5,25 @@ export const authClient = createAuthClient({
     baseURL: baseURL,
 });
 
+interface LoginStatus {
+    /** Whether the server asks for a login at all (MYTABS_LOGIN) */
+    loginEnabled: boolean;
+    /** Always true when the login is disabled */
+    loggedIn: boolean;
+}
+
+export async function getLoginStatus(): Promise<LoginStatus> {
+    try {
+        const res = await fetch(baseURL + "/api/login-status", { credentials: "include" });
+        if (res.ok) {
+            return await res.json();
+        }
+    } catch (e) {
+        console.error("Failed to get the login status", e);
+    }
+    return { loginEnabled: true, loggedIn: false };
+}
+
 export async function isLoggedIn() {
-    const session = await authClient.getSession();
-    return session.data !== null;
+    return (await getLoginStatus()).loggedIn;
 }

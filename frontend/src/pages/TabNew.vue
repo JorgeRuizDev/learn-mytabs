@@ -4,9 +4,8 @@ import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
 import "@jaxtheprime/vue3-dropzone/dist/style.css";
 import { notify } from "@kyvg/vue3-notification";
 import { baseURL } from "../app.js";
+import { importTabs } from "../import-tab.ts";
 import { supportedFormatCommaString } from "../../../backend/common.js";
-
-const alphaTab = await import("@coderline/alphatab");
 
 export default defineComponent({
     components: { Vue3Dropzone },
@@ -26,46 +25,7 @@ export default defineComponent({
 
             this.isUploading = true;
 
-            const uploadPromises = this.files.map(async (f) => {
-                try {
-                    const file = f.file;
-                    // Try to parse the file with AlphaTab to ensure it's valid
-                    const data = await file.arrayBuffer();
-
-                    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
-                        new Uint8Array(data),
-                        new alphaTab.Settings(),
-                    );
-
-                    // Upload to /api/new-tab
-                    const formData = new FormData();
-                    formData.append("file", file);
-                    formData.append("title", score.title);
-                    formData.append("artist", score.artist);
-
-                    const res = await fetch(baseURL + "/api/new-tab", {
-                        method: "POST",
-                        credentials: "include",
-                        body: formData,
-                    });
-
-                    if (!res.ok) {
-                        const errorData = await res.json();
-                        throw new Error(errorData.msg || "Upload failed");
-                    }
-
-                    const respData = await res.json();
-                    notify({ text: `Uploaded: ${score.artist} - ${score.title}`, type: "success" });
-                    return respData.id;
-                } catch (err) {
-                    notify({ text: `Error with ${f.name}: ${err.message}`, type: "error" });
-                    return null;
-                }
-            });
-
-            const results = await Promise.all(uploadPromises);
-
-            const firstId = results.find((id) => id !== null);
+            const firstId = await importTabs(this.files.map((f) => f.file));
             if (firstId) {
                 this.$router.push(`/tab/${firstId}`);
             }
