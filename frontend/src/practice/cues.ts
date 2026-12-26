@@ -34,6 +34,8 @@ export interface Cue {
     tone: boolean;
     voice: boolean;
     lead: { value: number; unit: LeadUnit };
+    /** Beats that are clicked right before it, 0 for none */
+    clicks: number;
     /** 0 to 100 */
     volume: number;
     enabled: boolean;
@@ -48,6 +50,7 @@ export interface Cue {
 }
 
 export const MAX_CUES = 1000;
+export const MAX_CLICKS = 16;
 
 export function newCue(bar: number, label: string, more: Partial<Cue> = {}): Cue {
     return {
@@ -61,6 +64,7 @@ export function newCue(bar: number, label: string, more: Partial<Cue> = {}): Cue
         tone: false,
         voice: true,
         lead: { value: 2, unit: "beats" },
+        clicks: 0,
         volume: 100,
         enabled: true,
         passes: [],
@@ -68,6 +72,16 @@ export function newCue(bar: number, label: string, more: Partial<Cue> = {}): Cue
         status: "ok",
         ...more,
     };
+}
+
+/** One bar of clicks, and room to say the cue before them. */
+export function withClicks(clicks: number): Pick<Cue, "clicks" | "lead"> {
+    return { clicks, lead: { value: clicks + 2, unit: "beats" } };
+}
+
+/** Beats of a bar, up to four, for the clicks of a new cue. */
+export function usualClicks(bar: Pick<PlayedBar, "numerator" | "denominator"> | undefined): number {
+    return bar ? Math.max(1, Math.min(4, Math.round((bar.numerator * TICKS_PER_WHOLE) / bar.denominator / beatLength(bar)))) : 4;
 }
 
 export function speechOf(cue: Cue): string {
@@ -136,6 +150,7 @@ export function cueText(cue: Cue, trackName = ""): string {
         `${CUE_PREFIX} ${cue.label.replaceAll("·", "-").replace(/\s+/g, " ").trim()}`,
         trackName && `for ${trackName.replaceAll("·", "-").replace(/\s+/g, " ").trim()}`,
         value > 0 && `${value} ${value === 1 ? unit.slice(0, -1) : unit} before`,
+        cue.clicks > 0 && `${cue.clicks} ${cue.clicks === 1 ? "click" : "clicks"}`,
         cue.passes.length && `pass ${cue.passes.join(", ")}`,
         cue.laps.length && `lap ${cue.laps.join(", ")}`,
         !cue.enabled && "off",
@@ -143,7 +158,7 @@ export function cueText(cue: Cue, trackName = ""): string {
 }
 
 /** Reads one line written by `cueText`, or typed by hand with the prefix. Null for any other text. */
-export function parseCueText(line: string): { label: string; trackName: string; lead?: Cue["lead"]; passes: number[]; laps: number[]; enabled: boolean } | null {
+export function parseCueText(line: string): { label: string; trackName: string; lead?: Cue["lead"]; clicks?: number; passes: number[]; laps: number[]; enabled: boolean } | null {
     const match = /^\s*\[cue\]\s*(.+)$/i.exec(line);
     if (!match) {
         return null;
@@ -158,6 +173,8 @@ export function parseCueText(line: string): { label: string; trackName: string; 
         const lead = /^(\d+(?:\.\d+)?) (beat|bar|second)s? before$/.exec(detail);
         if (lead) {
             result.lead = { value: Number(lead[1]), unit: `${lead[2]}s` as LeadUnit };
+        } else if (/^\d+ clicks?$/.test(detail)) {
+            result.clicks = Math.min(MAX_CLICKS, parseInt(detail));
         } else if (detail.startsWith("for ")) {
             result.trackName = detail.slice(4);
         } else if (detail.startsWith("pass ")) {
@@ -184,7 +201,8 @@ export function cueFromCandidate({ text, bar, position, track }: CueCandidate): 
     return newCue(bar, read.label, {
         position,
         track,
-        lead: read.lead ?? { value: 0, unit: "beats" },
+        // Typed by hand, it is a new cue
+        ...(read.lead || read.clicks !== undefined ? { lead: read.lead ?? { value: 0, unit: "beats" }, clicks: read.clicks ?? 0 } : withClicks(usualClicks(undefined))),
         passes: read.passes,
         laps: read.laps,
         enabled: read.enabled,

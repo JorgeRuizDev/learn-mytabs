@@ -186,7 +186,7 @@ Implementado en la fase 6. Todo va en el mismo registro de la canción y en el m
 
 | Dato | Dónde | Contenido |
 |---|---|---|
-| Cue | `cues` | Compás, posición como fracción de redonda, pista opcional, rótulo, texto hablado, voz, clip, modos, antelación con unidad, volumen, activación, pasadas, vueltas, estado y procedencia. |
+| Cue | `cues` | Compás, posición como fracción de redonda, pista opcional, rótulo, texto hablado, voz, clip, modos, antelación con unidad, clics previos, volumen, activación, pasadas, vueltas, estado y procedencia. |
 | Clip propio | `clips` y `files/` | Audio de hasta 10 MiB. Se guardan solo los que usa algún cue. |
 | Patrones | `practice.strum` | Patrones con métrica, subdivisión y golpes, y asignaciones por pista y compás. |
 | Nivel de guía | `practice.mix.cues` | De 0 a 100, 100 por defecto. |

@@ -82,6 +82,10 @@ Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo
 
 **Decisiones** · En grabaciones y vídeo, la voz y el tono exigen marcas confirmadas, como el metrónomo. Sin ellas el aviso solo se ve. En el primer inicio sin margen, un aviso con antelación también se ve sin sonar. La digitación nunca se inventa.
 
+**Clics antes del cambio** · Cada aviso puede contar los pulsos anteriores a su destino. Uno nuevo cuenta un compás, hasta cuatro pulsos, y dice la frase dos pulsos antes. Usan el volumen de la guía y no se suman a la cuenta de entrada. Los avisos hablados que ya existían reciben cuatro clics.
+
+**Panel de cues** · A la vista quedan el texto, el compás, los clics y la voz. Lo demás está en «More options». Los avisos se ven sobre la tablatura desde el principio.
+
 **Defecto corregido** · El volumen maestro viajaba dentro del GPC. Ahora se queda en el dispositivo.
 
 **Pruebas** · [cues.spec.ts](../frontend/e2e/cues.spec.ts) y [strum.spec.ts](../frontend/e2e/strum.spec.ts) en Chromium, y `cue-player_test.ts`, `cue-score_test.ts`, `gpc_test.ts`, `strum_test.ts` y `voice-text_test.ts` en `test`. CA-N15 sigue en unos 144 KiB.
@@ -222,7 +226,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R48 | ❌ Falta | — | Todo. |
 | R49 | ❌ Falta | — | Todo. |
 | R50 | ❌ Falta | — | Todo. |
-| R51 | ✅ Hecho | Panel de cues con línea de tiempo, edición, duplicado, escucha previa y deshacer. Banda y marcas opcionales. [CuePanel.vue](../frontend/src/components/CuePanel.vue). | — |
+| R51 | ✅ Hecho | Panel de cues con edición, duplicado, escucha previa y deshacer. Marcas sobre la tablatura y banda opcional. [CuePanel.vue](../frontend/src/components/CuePanel.vue). | — |
 | R52 | ✅ Hecho | Antelación en pulsos, compases o segundos, pasadas y vueltas. Pausar, saltar o cambiar de velocidad cancela lo pendiente. Si los compases cambian al sustituir el archivo, el aviso queda pendiente. [cue-player.ts](../frontend/src/practice/cue-player.ts). | — |
 | R53 | 🟡 Parcial | Lee los textos con `[cue]` de la partitura abierta o de otro archivo, a elegir y sin duplicar. | Convertir secciones y textos ordinarios, fase 13. |
 | R54 | 🟡 Parcial | Varios vídeos por tablatura, reproductor oficial, marcas sobre la marcha, tramos de tempo variable y rechazo de tiempos no crecientes. Las marcas valen solo para el recorrido con el que se confirmaron. CA-R54 pasa con un reproductor simulado. | CA-R54 con el vídeo V real. Guardar por versión, cuando existan. |

@@ -37,6 +37,16 @@ export interface PlannedCue {
     targetMs: number;
     /** Real time from the cue to its target */
     leadMs: number;
+    clicks: CueClick[];
+}
+
+export interface CueClick {
+    /** On the timeline */
+    ms: number;
+    /** First beat of a bar */
+    accent: boolean;
+    /** Before the first selected bar: at the end of a lap, or with the count-in */
+    isBefore: boolean;
 }
 
 export interface Plan {
@@ -95,6 +105,22 @@ export function leadOf(cue: Cue, targetTick: number, { map, timeline, range, spe
     return before + inside;
 }
 
+/** The beats right before the target, the last one first. */
+export function clicksOf(cue: Cue, targetTick: number, { map, timeline, range }: Pick<PlanContext, "map" | "timeline" | "range">): CueClick[] {
+    const startTick = range?.startTick ?? map.bars[0]?.start ?? 0;
+    const first = map.at(startTick)!;
+    const clicks: CueClick[] = [];
+    for (let i = 1; i <= cue.clicks; i++) {
+        const { tick, missing } = stepBack(map, targetTick, i, beatLength, startTick);
+        const ms = timeline.msAt(tick);
+        if (ms !== null) {
+            const before = missing ? leadTicksMs(missing * beatLength(first), map.tempoAt(startTick), 1) : 0;
+            clicks.push({ ms: ms - before, accent: !missing && tick === map.at(tick)!.start, isBefore: missing > 0 });
+        }
+    }
+    return clicks;
+}
+
 function applies(filter: number[], value: number): boolean {
     return filter.length === 0 || filter.includes(value);
 }
@@ -120,7 +146,7 @@ export function planCues(cues: Cue[], context: PlanContext): Plan {
                 continue;
             }
             const leadMs = leadOf(cue, targetTick, context);
-            planned.push({ key: `${cue.id}|${order}|${lap}`, cue, lap, pass, targetTick, targetMs, leadMs, fireMs: targetMs - leadMs * speed });
+            planned.push({ key: `${cue.id}|${order}|${lap}`, cue, lap, pass, targetTick, targetMs, leadMs, fireMs: targetMs - leadMs * speed, clicks: clicksOf(cue, targetTick, context) });
         }
     });
     const place = new Map(cues.map((cue, i) => [cue, i]));
@@ -130,7 +156,7 @@ export function planCues(cues: Cue[], context: PlanContext): Plan {
 
 export type CueSound = "voice" | "tone" | "none";
 
-/** A voice may start a little late if it still ends before the target. */
+/** A tone later than this would say another moment. */
 export const MAX_LATE_MS = 300;
 export const TONE_MS = 120;
 
@@ -141,7 +167,8 @@ export interface SoundChoice {
 }
 
 /**
- * How a cue sounds. A voice never starts after its target, goes past it or speaks over another one.
+ * How a cue sounds. A voice never goes past its target or speaks over another one. It may start late when there is
+ * still room for it, as when the music starts a few beats before.
  * @param room Real time left to the target
  * @param late Real time since the cue should have started
  * @param voiceMs Null when the voice is not ready
@@ -150,7 +177,7 @@ export interface SoundChoice {
 export function chooseSound(cue: Pick<Cue, "voice" | "tone">, { room, late, voiceMs, isBusy }: { room: number; late: number; voiceMs: number | null; isBusy: boolean }): SoundChoice {
     const isLate = late > MAX_LATE_MS;
     // Not worth a millisecond of rounding
-    const reason = !cue.voice ? "" : isLate ? "too late" : voiceMs === null ? "no voice" : voiceMs > room + 1 ? "too long" : isBusy ? "overlap" : "";
+    const reason = !cue.voice ? "" : isLate && (voiceMs === null || voiceMs > room + 1) ? "too late" : voiceMs === null ? "no voice" : voiceMs > room + 1 ? "too long" : isBusy ? "overlap" : "";
     if (cue.voice && !reason) {
         return { sound: "voice", reason };
     }

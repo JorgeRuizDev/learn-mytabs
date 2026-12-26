@@ -212,6 +212,17 @@ class WebAudioClock implements ClickClock {
         return this.playGuide(oscillator, at, 0.12, 0.5 * level);
     }
 
+    /** A beat before a cue: drier than the tone, lower than the metronome. */
+    beat(at: number, level: number, accent: boolean): () => void {
+        if (!this.isRunning) {
+            return () => {};
+        }
+        const oscillator = this.context!.createOscillator();
+        oscillator.type = "square";
+        oscillator.frequency.value = accent ? 1000 : 750;
+        return this.playGuide(oscillator, at, 0.04, 0.4 * level);
+    }
+
     voice(buffer: unknown, at: number, level: number): () => void {
         if (!this.isRunning) {
             return () => {};

@@ -10,7 +10,8 @@ const { scoreA } = await import("./study.ts");
 
 declare global {
     interface Window {
-        cuePlayer: { log: EmittedCue[]; lap: number; clock: { now(): number } };
+        cuePlayer: { log: EmittedCue[]; lap: number; clock: { now(): number; beat(at: number, level: number, accent: boolean): () => void } };
+        beats: number[];
     }
 }
 
@@ -64,6 +65,24 @@ const banner = (page: Page) => page.getByRole("status", { name: "Cues" });
 const log = (page: Page) => page.evaluate(() => window.cuePlayer.log);
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+/** The page writes the cues a moment after they change. */
+const saved = (page: Page, count: number) =>
+    expect.poll(() =>
+        page.evaluate(() =>
+            new Promise<number>((resolve) => {
+                const opening = indexedDB.open("mytabs-library");
+                opening.onsuccess = () => {
+                    const db = opening.result;
+                    const all = db.transaction("songs").objectStore("songs").getAll();
+                    all.onsuccess = () => {
+                        db.close();
+                        resolve(all.result[0].data.cues.length);
+                    };
+                };
+            })
+        )
+    ).toBe(count);
+
 async function openCues(page: Page) {
     if (!await panel(page).isVisible()) {
         await button(page, "Cues").click();
@@ -72,10 +91,12 @@ async function openCues(page: Page) {
 
 async function addCue(page: Page, bar: number, label: string) {
     await openCues(page);
-    await panel(page).getByRole("button", { name: new RegExp(`^Bar ${bar},`) }).click();
+    // First bars of 4/4, and 3/4 from bar 5
+    await page.evaluate((tick) => window.api.tickPosition = tick, Math.min(bar - 1, 4) * 3840 + Math.max(0, bar - 5) * 2880);
     await panel(page).getByLabel("New cue").fill(label);
     await panel(page).getByRole("button", { name: `Add at bar ${bar}` }).click();
     await expect(panel(page).getByRole("group", { name: `Edit ${label}` })).toBeVisible();
+    await panel(page).getByText("More options").click();
 }
 
 const field = (page: Page, name: string) => panel(page).getByRole("group", { name: /^Edit / }).getByLabel(name, { exact: true });
@@ -109,6 +130,9 @@ test("CA-R63 a clip of 0.7 s starts 1 s before bar 5, and 1.333 s at 75 % @timin
     await browserLibrary(page);
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 5, "Entra el bajo");
+    await expect(field(page, "Clicks before")).toHaveValue("4");
+    await expect(field(page, "Before")).toHaveValue("6");
+    await setField(page, "Before", "2");
     await panel(page).getByLabel("Your own recording").setInputFiles({ name: "voz.wav", mimeType: "audio/wav", buffer: clip(0.7) });
     await expect(panel(page)).toContainText("From bar 4, beat 3 · 1.0 s before · voice of 0.7 s · 0.3 s free");
 
@@ -116,13 +140,27 @@ test("CA-R63 a clip of 0.7 s starts 1 s before bar 5, and 1.333 s at 75 % @timin
         await page.locator("#speed").fill(String(speed));
         await page.waitForFunction((speed) => window.api.playbackSpeed === speed / 100, speed);
         await button(page, "Return to the start").click();
-        await page.evaluate(() => window.cuePlayer.log.length = 0);
+        await page.evaluate(() => {
+            const { log, clock } = window.cuePlayer;
+            log.length = 0;
+            window.beats = [];
+            const beat = Object.getPrototypeOf(clock).beat;
+            clock.beat = function (at, ...more) {
+                window.beats.push(at);
+                return beat.call(this, at, ...more);
+            };
+        });
         await button(page, "Play").click();
         const target = await musicReaches(page, 15400, 8000);
         const [cue, ...others] = await log(page);
         await button(page, "Pause").click();
         console.log(`CA-R63 at ${speed} %: ${(target - cue.at).toFixed(0)} ms before, voice of ${cue.durationMs.toFixed(0)} ms`);
         expect(others).toEqual([]);
+        // Four clicks, one per beat up to the change
+        const beats = await page.evaluate(() => window.beats);
+        console.log(`Clicks: ${beats.map((at) => (target - at).toFixed(0)).join(", ")} ms before`);
+        expect(beats).toHaveLength(4);
+        beats.forEach((at, i) => expect(Math.abs(target - at - (4 - i) * 50000 / speed)).toBeLessThan(60));
         expect(cue.sound).toBe("voice");
         expect(Math.abs(target - cue.at - lead)).toBeLessThan(60);
         expect(Math.abs(cue.durationMs - 700)).toBeLessThan(5);
@@ -135,7 +173,7 @@ test("CA-R51 the guide, its text and its editor", async ({ page }) => {
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 1, "Respira");
     await setField(page, "Before", "0");
-    await field(page, "Tone").check();
+    await field(page, "Tone if there is no voice").check();
     await addCue(page, 5, "Entra el bajo");
     await field(page, "For").selectOption("Bajo");
     // Nothing is downloaded until it is asked for
@@ -151,12 +189,14 @@ test("CA-R51 the guide, its text and its editor", async ({ page }) => {
     await panel(page).getByRole("button", { name: "Duplicate" }).click();
     const rows = panel(page).locator("li", { hasText: "Entra el bajo" });
     await expect(rows).toHaveCount(2);
-    await panel(page).getByRole("button", { name: "Turn off Entra el bajo" }).last().click();
+    await panel(page).getByText("More options").click();
+    await field(page, "On").uncheck();
     await expect(rows.last()).toContainText("off");
     await panel(page).getByRole("button", { name: "Delete" }).click();
     await expect(rows).toHaveCount(1);
     await panel(page).getByRole("button", { name: "Undo" }).click();
     await expect(rows).toHaveCount(2);
+    await saved(page, 3);
     await page.reload();
     await ready(page);
     await openCues(page);
@@ -169,7 +209,6 @@ test("CA-R51 the guide, its text and its editor", async ({ page }) => {
     const guide = page.getByRole("group", { name: "Guide", exact: true });
     await page.getByRole("group", { name: "Bajo", exact: true }).getByRole("button", { name: "Mute" }).click();
     await guide.getByRole("button", { name: "Show" }).click();
-    await guide.getByRole("button", { name: "Marks on the tab" }).click();
     await expect(page.locator(".cue-mark")).toHaveText(["Respira"]);
     await guide.getByRole("button", { name: "Mute" }).click();
     await expect(guide.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
@@ -185,11 +224,13 @@ test("CA-R52 CA-R56 laps, a pause and the count-in", async ({ page }) => {
     await browserLibrary(page);
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 1, "Vuelta");
-    await field(page, "Voice").uncheck();
-    await field(page, "Tone").check();
+    await setField(page, "Before", "2");
+    await field(page, "Say it aloud").uncheck();
+    await field(page, "Tone if there is no voice").check();
     await addCue(page, 2, "Segunda");
-    await field(page, "Voice").uncheck();
-    await field(page, "Tone").check();
+    await setField(page, "Before", "2");
+    await field(page, "Say it aloud").uncheck();
+    await field(page, "Tone if there is no voice").check();
     await setField(page, "Laps", "2");
     await panel(page).getByRole("button", { name: "Close" }).click();
     await button(page, "Return to the start").click();
@@ -227,7 +268,7 @@ test("CA-R60 CA-R65 a project keeps its cues and a mix travels alone", async ({ 
     await panel(page).getByLabel("Your own recording").setInputFiles({ name: "voz.wav", mimeType: "audio/wav", buffer: clip(0.7) });
     await expect(panel(page)).toContainText("Your recording: voz.wav");
     await addCue(page, 2, "Respira");
-    await panel(page).getByRole("button", { name: "Turn off Respira" }).click();
+    await field(page, "On").uncheck();
     await panel(page).getByRole("button", { name: "Close" }).click();
 
     await page.locator(".track-selector button").click();
@@ -256,6 +297,7 @@ test("CA-R60 CA-R65 a project keeps its cues and a mix travels alone", async ({ 
     await openCues(page);
     await expect(panel(page).locator("li")).toHaveCount(2);
     await panel(page).getByRole("button", { name: /^5\.1/ }).click();
+    await panel(page).getByText("More options").click();
     await expect(field(page, "Laps")).toHaveValue("2");
     await expect(field(page, "Volume (%)")).toHaveValue("60");
     await expect(panel(page)).toContainText("voice of 0.7 s");
@@ -268,7 +310,7 @@ test("CA-R63 a phrase that does not fit, and two at once", async ({ page }) => {
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 3, "Una frase muy larga");
     await panel(page).getByRole("button", { name: /Download voice/ }).click();
-    await expect(panel(page)).toContainText("The voice does not fit before its place. It will only be shown.");
+    await expect(panel(page)).toContainText("The voice does not fit before its place. Only the clicks will sound.");
     await panel(page).getByRole("button", { name: "Start earlier" }).click();
     await expect(field(page, "Before")).toHaveValue("10");
     await expect(field(page, "Unit")).toHaveValue("beats");

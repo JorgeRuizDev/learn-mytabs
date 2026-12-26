@@ -19,6 +19,10 @@ const HANDOVER_MS = 1500;
 /** The synthesizer tells its position in steps, and starts them again on each lap. It goes on meanwhile. */
 const BRIDGE_MS = 1000;
 const LOG_SIZE = 500;
+/** A click later than this is off the beat */
+const LATE_CLICK_MS = 30;
+/** Clicks of two cues on the same beat are one */
+const SAME_BEAT_MS = 20;
 
 /** Where the sounds go. Times in milliseconds of the audio clock. */
 export interface CueClock {
@@ -26,6 +30,8 @@ export interface CueClock {
     /** @returns A function that cancels it, or silences it when it already sounds */
     tone(at: number, level: number): () => void;
     voice(buffer: unknown, at: number, level: number): () => void;
+    /** One of the beats before a cue */
+    beat(at: number, level: number, accent: boolean): () => void;
 }
 
 export interface CueVoice {
@@ -89,6 +95,8 @@ export class CuePlayer {
     private speed = 1;
     private plans: Plan[] | null = null;
     private emitted = new Map<string, Emitted>();
+    /** Beats clicked before the cues, by cue, pass, lap and beat */
+    private clicks = new Map<string, { at: number; cancel: () => void }>();
     private shown: { item: ShownCue; until: number }[] = [];
     /** The music starts at a known time */
     private start: { at: number; ms: number; isExact: boolean } | null = null;
@@ -176,6 +184,7 @@ export class CuePlayer {
         this.start = null;
         this.lastMs = null;
         const now = this.clock.now();
+        this.cancelClicks(now);
         for (const [key, item] of this.emitted) {
             item.cancel();
             if (item.at > now) {
@@ -188,6 +197,7 @@ export class CuePlayer {
     moved(resetLap = true): void {
         this.pause();
         this.emitted.clear();
+        this.clicks.clear();
         this.shown = [];
         this.tellShown();
         if (resetLap) {
@@ -217,14 +227,20 @@ export class CuePlayer {
             for (const plan of this.getPlans()) {
                 for (const planned of plan.cues) {
                     this.consider(planned, position.ms, now);
+                    this.considerClicks(planned, position.ms, now);
                 }
+            }
+        }
+        for (const [key, { at }] of this.clicks) {
+            if (at < now - 1000) {
+                this.clicks.delete(key);
             }
         }
         let hasChanged = false;
         for (const item of this.emitted.values()) {
             if (!item.isShown && item.at <= now) {
                 item.isShown = true;
-                const isFallback = item.sound === "none" && (item.cue.voice || item.cue.tone);
+                const isFallback = item.sound === "none" && (item.cue.voice || item.cue.tone || item.reason === "no clock");
                 if (item.cue.visual || isFallback) {
                     this.shown.push({ item: { key: item.key, cue: item.cue, isFallback }, until: Math.max(item.at + SHOWN_MS, item.targetAt + SHOWN_AFTER_MS) });
                     hasChanged = true;
@@ -287,7 +303,7 @@ export class CuePlayer {
         const at = Math.max(now, due);
         const voice = cue.voice && !this.score!.silent ? this.voiceOf(cue) : null;
         const choice: SoundChoice = this.score!.silent
-            ? { sound: "none", reason: cue.voice || cue.tone ? "no clock" : "" }
+            ? { sound: "none", reason: cue.voice || cue.tone || cue.clicks ? "no clock" : "" }
             : chooseSound(cue, { room: targetAt - at, late: at - due, voiceMs: voice?.durationMs ?? null, isBusy: this.isSpeaking(at) });
         const level = cue.volume / 100;
         const cancel = choice.sound === "voice" ? this.clock.voice(voice!.buffer, at, level) : choice.sound === "tone" ? this.clock.tone(at, level) : () => {};
@@ -308,6 +324,33 @@ export class CuePlayer {
         this.log.splice(0, this.log.length - LOG_SIZE);
     }
 
+    private considerClicks({ key, cue, clicks }: PlannedCue, ms: number, now: number): void {
+        if (this.score!.silent) {
+            return;
+        }
+        const isCounting = this.start !== null && now < this.start.at;
+        clicks.forEach((click, i) => {
+            const at = now + (click.ms - ms) / this.speed - this.score!.latency();
+            const id = `${key}|${i}`;
+            // The count-in already clicks those beats
+            if (this.clicks.has(id) || at < now - LATE_CLICK_MS || at > now + LOOKAHEAD_MS || (isCounting && click.isBefore)) {
+                return;
+            }
+            const isRepeated = [...this.clicks.values()].some((other) => Math.abs(other.at - at) < SAME_BEAT_MS);
+            this.clicks.set(id, { at, cancel: isRepeated ? () => {} : this.clock.beat(Math.max(now, at), cue.volume / 100, click.accent) });
+        });
+    }
+
+    /** Those that did not sound yet */
+    private cancelClicks(now: number): void {
+        for (const [key, { at, cancel }] of this.clicks) {
+            if (at > now) {
+                cancel();
+                this.clicks.delete(key);
+            }
+        }
+    }
+
     private isSpeaking(at: number): boolean {
         return [...this.emitted.values()].some((item) => item.sound === "voice" && item.at + item.durationMs > at);
     }
@@ -321,7 +364,15 @@ export class CuePlayer {
                 // The cues at the start of the next lap may begin at the end of this one
                 const next = planCues(this.cues, { ...context, lap: this.currentLap + 1 });
                 const length = plan.endMs - plan.startMs;
-                this.plans.push({ ...next, cues: next.cues.map((planned) => ({ ...planned, fireMs: planned.fireMs + length, targetMs: planned.targetMs + length })) });
+                this.plans.push({
+                    ...next,
+                    cues: next.cues.map((planned) => ({
+                        ...planned,
+                        fireMs: planned.fireMs + length,
+                        targetMs: planned.targetMs + length,
+                        clicks: planned.clicks.map((click) => ({ ...click, ms: click.ms + length })),
+                    })),
+                });
             }
         }
         return this.plans;
@@ -331,6 +382,7 @@ export class CuePlayer {
     private replan(): void {
         this.plans = null;
         const now = this.clock.now();
+        this.cancelClicks(now);
         for (const [key, item] of this.emitted) {
             if (item.at > now) {
                 item.cancel();

@@ -169,7 +169,7 @@ export default defineComponent({
             isExporting: false,
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
-            areMarksVisible: false,
+            areMarksVisible: true,
             shownCues: [],
             canUndoCues: false,
             // Counts the voices that become ready
@@ -736,7 +736,9 @@ export default defineComponent({
             this.showCueMarks();
             const copy = JSON.parse(JSON.stringify(cues));
             // In order, so that the last one is what stays
-            this._cueSave = (this._cueSave ?? Promise.resolve()).then(() => saveCues(this.tabID, copy, this.clips)).catch(generalError);
+            // Each one has them all: those left behind are not worth writing
+            this._newestCues = copy;
+            this._cueSave = (this._cueSave ?? Promise.resolve()).then(() => this._newestCues === copy && saveCues(this.tabID, copy, this.clips)).catch(generalError);
         },
 
         undoCues() {
@@ -1773,6 +1775,7 @@ export default defineComponent({
                     this.guide = this.createGuide();
                     this.guide.setCues(this.tab.cues);
                     this.cueMarks = setupCueMarks(this.$refs.bassTabContainer, this.api);
+                    this.showCueMarks();
                 }
                 this.applyLatency();
                 this.isFollowing = true;
@@ -2733,7 +2736,6 @@ export default defineComponent({
                 :version="`${voiceChanges} ${speed} ${syncReason} ${barCount}`"
                 @change="setCues"
                 @undo="undoCues()"
-                @seek="goToSection"
                 @installed="prepareVoices()"
                 :find-cues="findCues"
                 @export="openExport()"

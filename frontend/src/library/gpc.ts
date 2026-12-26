@@ -2,7 +2,7 @@ import type { FileEntry } from "@zip.js/zip.js";
 import * as z from "zod";
 import { checkConfirmedSync, type StoredSync } from "../../../backend/sync-map.ts";
 import { maxTabBytes, supportedAudioFormatList, supportedFormatList } from "../../../backend/common.ts";
-import { leadUnits, MAX_CUES } from "../practice/cues.ts";
+import { leadUnits, MAX_CLICKS, MAX_CUES, usualClicks, withClicks } from "../practice/cues.ts";
 import { FULL_VOLUME } from "../practice/mixer.ts";
 import { MAX_PATTERNS, MAX_STEPS, stepCount, strokes } from "../practice/strum.ts";
 import { levels } from "./catalog.ts";
@@ -68,6 +68,8 @@ const cue = z.object({
     tone: z.boolean().default(false),
     voice: z.boolean().default(false),
     lead: z.object({ value: z.number().min(0).max(64), unit: z.enum(leadUnits) }).default({ value: 0, unit: "beats" }),
+    /** Missing in the cues saved before there were clicks */
+    clicks: z.int().min(0).max(MAX_CLICKS).optional(),
     volume: level.default(FULL_VOLUME),
     enabled: z.boolean().default(true),
     passes: times,
@@ -75,6 +77,14 @@ const cue = z.object({
     status: z.enum(["ok", "pending"]).default("ok"),
     source: z.string().max(1024).optional(),
 });
+
+/** Spoken cues saved before there were clicks get them, and the voice moves before them if it had the usual lead. */
+function clicksOf({ clicks, voice, lead }: z.infer<typeof cue>) {
+    if (clicks !== undefined || !voice) {
+        return { clicks: clicks ?? 0 };
+    }
+    return lead.value === 2 && lead.unit === "beats" ? withClicks(usualClicks(undefined)) : { clicks: usualClicks(undefined) };
+}
 
 const strum = z.object({
     patterns: z.array(
@@ -155,7 +165,7 @@ export const manifest = z.object({
     score: file.refine((f) => f.size <= maxTabBytes && supportedFormatList.includes(f.filename.split(".").pop()!.toLowerCase())),
     media: z.array(file.extend(sync).refine((f) => supportedAudioFormatList.includes(f.filename.split(".").pop()!.toLowerCase()))).max(64),
     youtube: z.array(z.object({ videoID: z.string().regex(/^[\w-]{11}$/), ...sync })).max(64),
-    cues: z.array(cue).max(MAX_CUES).transform((cues) => cues.map((cue, i) => ({ ...cue, id: cue.id ?? `legacy-${i}-${cue.bar}` }))),
+    cues: z.array(cue).max(MAX_CUES).transform((cues) => cues.map((cue, i) => ({ ...cue, ...clicksOf(cue), id: cue.id ?? `legacy-${i}-${cue.bar}` }))),
     /** The musician's own recordings for the cues */
     clips: z.array(file.extend({ size: z.int().positive().max(maxClipBytes) }).refine((f) => clipFormats.includes(f.filename.split(".").pop()!.toLowerCase()))).max(256).default([]),
     practice,

@@ -58,6 +58,14 @@ Deno.test("CA-R60 a cue saved before phase 6 opens as a visual one, with an iden
     assertEquals(manifest.parse(JSON.parse(JSON.stringify(data))), data);
 });
 
+Deno.test("a spoken cue saved before there were clicks gets them, and one without clicks keeps none", () => {
+    const { clicks: _, ...old } = newCue(4, "a");
+    const [first, second, third] = manifest.parse(song({ cues: [old, { ...old, id: "b", lead: { value: 1, unit: "bars" } }, { ...old, id: "c", clicks: 0 }] })).cues;
+    assertEquals([first.clicks, first.lead.value], [4, 6]);
+    assertEquals([second.clicks, second.lead], [4, { value: 1, unit: "bars" }]);
+    assertEquals([third.clicks, third.lead.value], [0, 2]);
+});
+
 Deno.test("CA-R58 the master volume does not travel, and an older mix opens with the guide at 100", () => {
     const data = manifest.parse(song({ practice: { masterVolume: 20, mix: { metronome: 50, tracks: [] } } as ManifestInput["practice"] }));
     assertEquals(data.practice, { mix: { metronome: 50, cues: 100, tracks: [] } });

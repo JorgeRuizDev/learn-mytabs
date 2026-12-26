@@ -4,7 +4,7 @@
  */
 import { clickClock } from "../count-in.ts";
 import type { BarMap, TickRange } from "./bar-map.ts";
-import { chooseSound, leadOf, type SoundChoice } from "./cue-plan.ts";
+import { chooseSound, clicksOf, leadOf, type SoundChoice } from "./cue-plan.ts";
 import { CuePlayer, type ShownCue } from "./cue-player.ts";
 import { beatLength, type Cue, placeProblem, positionTicks } from "./cues.ts";
 import { MediaClick } from "./media-click.ts";
@@ -166,18 +166,39 @@ export class CueGuide {
         };
     }
 
+    /** Real time from the cue and from each click to its place, at the present speed. */
+    private shape(cue: Cue): { leadMs: number; clicks: { before: number; accent: boolean }[] } {
+        const { map, media } = this.score!;
+        const bar = map.first(cue.bar);
+        if (!bar) {
+            return { leadMs: 0, clicks: [] };
+        }
+        const context = { map, timeline: media?.map ?? { msAt: this.written! }, range: null, speed: this.driver.speed() };
+        const target = bar.start + positionTicks(cue.position);
+        const targetMs = context.timeline.msAt(target);
+        return {
+            leadMs: leadOf(cue, target, context),
+            clicks: targetMs === null ? [] : clicksOf(cue, target, context).map(({ ms, accent }) => ({ before: (targetMs - ms) / context.speed, accent })),
+        };
+    }
+
     /** Hear a cue now. @returns Why it cannot be heard as asked, empty when it can */
     async preview(cue: Cue): Promise<string> {
         this.stopPreview();
         await this.wake();
         await this.voices.prepare([cue]);
         const voice = cue.voice ? this.voices.get(cue) : null;
-        const at = clickClock.now() + 20;
+        const level = cue.volume / 100;
+        const { leadMs, clicks } = this.shape(cue);
+        // As in the music: the clicks count to the place of the cue
+        const target = clickClock.now() + 20 + Math.max(leadMs, ...clicks.map(({ before }) => before));
+        const stops = clicks.map(({ before, accent }) => clickClock.beat(target - before, level, accent));
         if (voice) {
-            this.stopPreview = clickClock.voice(voice.buffer, at, cue.volume / 100);
+            stops.push(clickClock.voice(voice.buffer, target - leadMs, level));
         } else if (cue.tone) {
-            this.stopPreview = clickClock.tone(at, cue.volume / 100);
+            stops.push(clickClock.tone(target - leadMs, level));
         }
-        return cue.voice && !voice ? this.voices.statusOf(cue).error || "The voice is not ready" : !cue.voice && !cue.tone ? "This cue is only shown" : "";
+        this.stopPreview = () => stops.forEach((stop) => stop());
+        return cue.voice && !voice ? this.voices.statusOf(cue).error || "The voice is not ready" : !cue.voice && !cue.tone && !cue.clicks ? "This cue is only shown" : "";
     }
 }

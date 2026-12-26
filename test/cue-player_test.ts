@@ -3,7 +3,7 @@ import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.1
 import { BarMap, type TickRange } from "../frontend/src/practice/bar-map.ts";
 import { chooseSound, planCues } from "../frontend/src/practice/cue-plan.ts";
 import { CuePlayer, type CuePosition, type ShownCue } from "../frontend/src/practice/cue-player.ts";
-import { type Cue, newCue } from "../frontend/src/practice/cues.ts";
+import { type Cue, newCue, withClicks } from "../frontend/src/practice/cues.ts";
 import { writtenClock } from "../frontend/src/practice/media-map.ts";
 
 const QUARTER = 960;
@@ -71,7 +71,9 @@ Deno.test("CA-R63 a voice that does not fit gives way to the tone, and then to t
     assertEquals(chooseSound(cue, { ...room, voiceMs: 1200 }), { sound: "tone", reason: "too long" });
     assertEquals(chooseSound(cue, { ...room, voiceMs: null }), { sound: "tone", reason: "no voice" });
     assertEquals(chooseSound(cue, { ...room, isBusy: true }), { sound: "tone", reason: "overlap" });
-    assertEquals(chooseSound({ ...cue, tone: false }, { ...room, late: 900, room: 800 }), { sound: "none", reason: "too late" });
+    assertEquals(chooseSound({ ...cue, tone: false }, { ...room, late: 900, room: 0 }), { sound: "none", reason: "too late" });
+    // The music starts a few beats before: there is still room to say it
+    assertEquals(chooseSound(cue, { ...room, late: 900, room: 800 }), { sound: "voice", reason: "" });
     assertEquals(chooseSound({ voice: false, tone: true }, { ...room, room: 0 }), { sound: "tone", reason: "" });
 });
 
@@ -93,7 +95,7 @@ class Rehearsal {
             };
         };
         this.player = new CuePlayer(
-            { now: () => this.now, tone: (at) => sound("tone", at), voice: (_, at) => sound("voice", at) },
+            { now: () => this.now, tone: (at) => sound("tone", at), voice: (_, at) => sound("voice", at), beat: (at, _, accent) => sound(accent ? "accent" : "beat", at) },
             (): CuePosition | null => this.pos === null ? null : { ms: this.pos, speed: this.speed },
             () => voiceMs === null ? null : { durationMs: voiceMs, buffer: null },
             (shown) => this.shown = shown,
@@ -222,4 +224,50 @@ Deno.test("R51 without a known position of the beats the cue is only shown", () 
     music.pos = 6500;
     music.advance(700);
     assertEquals([music.sounds.length, music.shown.length, music.player.log[0].reason], [0, 1, "no clock"]);
+});
+
+Deno.test("clicks count the beats right before the cue, at any speed", () => {
+    for (const speed of [1, 0.75]) {
+        const music = new Rehearsal([newCue(4, "a", withClicks(4))]);
+        music.speed = speed;
+        music.pos = 4000;
+        const target = music.now + 4000 / speed;
+        music.advance(5000 / speed);
+        assertEquals(music.heard.map(({ kind }) => kind), ["voice", "accent", "beat", "beat", "beat"]);
+        music.heard.forEach(({ at }, i) => assertAlmostEquals(target - at, [3000, 2000, 1500, 1000, 500][i] / speed, 1));
+    }
+});
+
+Deno.test("clicks stop with the music, go on after a pause and are not doubled by two cues", () => {
+    const music = new Rehearsal([newCue(4, "a", withClicks(4)), newCue(4, "b", { ...withClicks(4), voice: false })]);
+    music.pos = 5900;
+    music.advance(850);
+    const at = music.pos;
+    music.pos = null;
+    music.player.pause();
+    assertEquals(music.heard.filter(({ kind }) => kind !== "voice").length, 2);
+    music.advance(500);
+    music.pos = at;
+    music.advance(2000);
+    assertEquals(music.heard.filter(({ kind }) => kind !== "voice").length, 4);
+});
+
+Deno.test("clicks of a cue on the first bar of a loop sound at the end of the lap, and leave the count-in alone", () => {
+    const range = { startTick: 0, endTick: 4 * QUARTER - 1 };
+    const music = new Rehearsal([newCue(0, "a", { ...withClicks(2), voice: false })], { range });
+    music.pos = 0;
+    music.advance(1900, { start: 0, end: 2000 });
+    assertEquals(music.heard.length, 2);
+
+    const counted = new Rehearsal([newCue(0, "a", { ...withClicks(2), voice: false })], { range });
+    counted.player.starting(0, counted.now + 2000, true);
+    counted.advance(1950);
+    assertEquals(counted.heard.length, 0);
+});
+
+Deno.test("without sync marks there are no clicks and the cue is shown", () => {
+    const music = new Rehearsal([newCue(4, "a", { ...withClicks(4), voice: false, visual: false })], { silent: "No sync marks" });
+    music.pos = 6000;
+    music.advance(1900);
+    assertEquals([music.heard.length, music.shown.length], [0, 1]);
 });
