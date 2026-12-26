@@ -1,6 +1,6 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
-import { clampCountInBars, type CountInPlan, type CountInSettings, MAX_COUNT_IN_BARS } from "../count-in.ts";
+import { clampCountInBars, COUNT_IN_CLICKS, type CountInPlan, type CountInSettings, MAX_COUNT_IN_BARS, readCountInClicks } from "../count-in.ts";
 import { MAX_LATENCY_MS } from "../practice/cursor-delay.ts";
 import { formatNumber } from "../practice/speed.ts";
 import { SHORTCUT_HELP } from "../practice/shortcuts.ts";
@@ -22,7 +22,7 @@ export default defineComponent({
     },
     emits: ["update:countIn", "update:transpose", "update:latency", "close"],
     data() {
-        return { MAX_COUNT_IN_BARS, MAX_LATENCY_MS, MAX_TRANSPOSE, SHORTCUT_HELP };
+        return { COUNT_IN_CLICKS, MAX_COUNT_IN_BARS, MAX_LATENCY_MS, MAX_TRANSPOSE, SHORTCUT_HELP };
     },
     computed: {
         preview(): string {
@@ -41,6 +41,9 @@ export default defineComponent({
         /** Zero turns it off and keeps the last value for the quick toggle */
         setBars(value: string) {
             this.updateCountIn(Number(value) <= 0 ? { enabled: false } : { enabled: true, bars: clampCountInBars(value) });
+        },
+        setClicks(event: Event) {
+            this.updateCountIn({ clicks: readCountInClicks((event.target as HTMLSelectElement).value) });
         },
         setLapBars(value: string) {
             this.updateCountIn({ lapBars: clampCountInBars(value) });
@@ -66,12 +69,19 @@ export default defineComponent({
                 <NumberField id="countInBars" class="form-control" min="0" :max="MAX_COUNT_IN_BARS" step="1" :value="countIn.enabled ? countIn.bars : 0" @commit="setBars" />
             </div>
             <div class="field">
-                <label for="lapMode">Between laps</label>
+                <label for="countInClicks">Clicks per bar</label>
+                <select id="countInClicks" class="form-select" :value="countIn.clicks" @change="setClicks">
+                    <option :value="0">One per beat</option>
+                    <option v-for="n in COUNT_IN_CLICKS" :key="n" :value="n">{{ n }}</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="lapMode">On every lap of the loop</label>
                 <select id="lapMode" class="form-select" :value="countIn.lapMode" :disabled="!countIn.enabled"
                     @change="updateCountIn({ lapMode: ($event.target as HTMLSelectElement).value as CountInSettings['lapMode'] })">
-                    <option value="none">None</option>
+                    <option value="none">Do not count again</option>
                     <option value="same">Same as the start</option>
-                    <option value="custom">Other</option>
+                    <option value="custom">Count other bars</option>
                 </select>
             </div>
             <div class="field" v-if='countIn.lapMode === "custom"'>
@@ -79,7 +89,7 @@ export default defineComponent({
                 <NumberField id="lapBars" class="form-control" min="1" :max="MAX_COUNT_IN_BARS" step="1" :value="countIn.lapBars" :disabled="!countIn.enabled" @commit="setLapBars" />
             </div>
             <div class="form-check">
-                <input id="countInSubdivide" type="checkbox" class="form-check-input" :checked="countIn.subdivide"
+                <input id="countInSubdivide" type="checkbox" class="form-check-input" :checked="countIn.subdivide" :disabled="countIn.clicks > 0"
                     @change="updateCountIn({ subdivide: ($event.target as HTMLInputElement).checked })" />
                 <label for="countInSubdivide" class="form-check-label">Count every eighth in 6/8, 9/8 and 12/8</label>
             </div>

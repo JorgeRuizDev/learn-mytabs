@@ -1,6 +1,6 @@
 import * as alphaTab from "@coderline/alphatab";
 import { play } from "@foleyjs/core";
-import { type BarMap, type BarRange, moveLoopEdge } from "./practice/bar-map.ts";
+import { type BarMap, type LoopRange, moveLoopEdgeToNote, type NoteSpan } from "./practice/bar-map.ts";
 
 type Beat = alphaTab.model.Beat;
 type AlphaTabApi = alphaTab.AlphaTabApi;
@@ -26,10 +26,12 @@ interface SelectionInternals {
 export interface SelectionController {
     /** Undo everything this module did to the player */
     clear(): void;
-    /** Select whole bars, both ends included. By default playback goes on if it is already inside. */
-    setBars(range: BarRange, keepPosition?: boolean): void;
+    /** Select from a note or bar to another, both included. By default playback goes on if it is already inside. */
+    setLoop(range: LoopRange, keepPosition?: boolean): void;
+    /** Move an end to the next note of the displayed track (1) or to the previous one (-1). */
+    stepNote(edge: "from" | "to", delta: 1 | -1, keepPosition?: boolean): void;
     /** Remove the selection. Playback goes on from where it is. */
-    clearBars(): void;
+    clearLoop(): void;
     prepareTrackChange(): void;
     /** Whether the beat is inside the locked selection (all beats when unlocked). */
     isWithinSelection(beat: Beat): boolean;
@@ -47,12 +49,13 @@ function getRelativePosition(parent: HTMLElement, e: MouseEvent | PointerEvent) 
     };
 }
 
-/**
- * Find the beat under the pointer. Mirrors the alphaTab playground example:
- * only snap to a beat when the pointer is over its whitespace area so the
- * handles feel like they grab the beat boundary.
- */
-function getBeatFromEvent(container: HTMLElement, api: AlphaTabApi, e: MouseEvent | PointerEvent): Beat | undefined {
+/** Pixels next to the edge between two notes that still belong to the other one */
+const EDGE_PX = 12;
+/** A handle held still trembles less than this */
+const DRAG_START_PX = 6;
+
+/** The note that a handle would take in: the one under the pointer, unless it is on the far edge of it. */
+function getBeatFromEvent(container: HTMLElement, api: AlphaTabApi, type: DragType, e: MouseEvent | PointerEvent): Beat | undefined {
     const { relX, relY } = getRelativePosition(container, e);
     const beat = api.boundsLookup?.getBeatAtPos(relX, relY);
     if (!beat) {
@@ -62,12 +65,21 @@ function getBeatFromEvent(container: HTMLElement, api: AlphaTabApi, e: MouseEven
     if (!bounds) {
         return undefined;
     }
-    const visualBoundsEnd = bounds.visualBounds.x + bounds.visualBounds.w;
-    const realBoundsEnd = bounds.realBounds.x + bounds.realBounds.w;
-    if (relX < visualBoundsEnd || relX > realBoundsEnd) {
-        return undefined;
+    const { realBounds, visualBounds } = bounds;
+    const barBounds = bounds.barBounds.masterBarBounds.realBounds;
+    if (type === "start") {
+        const isLast = beat.index === beat.voice.beats.length - 1;
+        const end = isLast ? barBounds.x + barBounds.w : realBounds.x + realBounds.w;
+        const gap = end - (visualBounds.x + visualBounds.w);
+        return relX > end - Math.min(EDGE_PX, gap / 2) ? beat.nextBeat ?? beat : beat;
     }
-    return beat;
+    const start = beat.index === 0 ? barBounds.x : realBounds.x;
+    const gap = visualBounds.x - start;
+    return relX < start + Math.min(EDGE_PX, gap / 2) ? beat.previousBeat ?? beat : beat;
+}
+
+function isSameLoop(a: LoopRange, b: LoopRange): boolean {
+    return a.from === b.from && a.to === b.to && a.start === b.start && a.end === b.end;
 }
 
 function getBeatTick(api: AlphaTabApi, beat: Beat): number {
@@ -81,10 +93,10 @@ function getBeatTick(api: AlphaTabApi, beat: Beat): number {
 }
 
 /**
- * Selection UI for the AlphaTab score. A selection is made of whole bars (R13):
+ * Selection UI for the AlphaTab score. A selection goes from a note to another (R13):
  * - Once a range is selected it is locked: dragging the score can no longer
  *   replace it, and a plain click only seeks the cursor without clearing it.
- * - Start/end drag handles at the highlight edges move the locked range.
+ * - Start/end drag handles at the highlight edges move the locked range by notes.
  * - A close button (top-right of the last bar) clears it.
  */
 export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarMap: () => BarMap): SelectionController {
@@ -100,7 +112,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
         return element;
     }
 
-    // alphaTab draws no highlight when the bar has a single beat, so this one covers it
+    // alphaTab draws no highlight for a single beat, so this one covers it
     const singleBeatHighlight = addElement("at-selection-single");
     const startHandle = addElement("at-selection-handle at-selection-handle-start");
     const endHandle = addElement("at-selection-handle at-selection-handle-end");
@@ -111,26 +123,36 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
     const originalApply = api.applyPlaybackRangeFromHighlight;
 
     /** The locked selection that must not be replaced by a new score drag. */
-    let locked: BarRange | null = null;
+    let locked: LoopRange | null = null;
     /** What a handle drag would select if released now */
-    let preview: BarRange | null = null;
+    let preview: LoopRange | null = null;
     let dragging: DragType | undefined;
+    /** Where a handle was grabbed, until it really moves */
+    let grabbedAt: { x: number; y: number } | null = null;
     /** True while a mouse gesture on the score (down..up) is in progress. */
     let isScoreDrag = false;
 
-    function barIndexOf(beat: Beat): number {
-        return beat.voice.bar.index;
+    function spanOf(beat: Beat): NoteSpan {
+        const played = api.tickCache?.getRelativeBeatPlaybackRange(beat);
+        const barLength = beat.voice.bar.masterBar.calculateDuration();
+        const start = Math.max(0, played?.startTick ?? beat.playbackStart);
+        const end = played?.endTick ?? beat.playbackStart + beat.playbackDuration;
+        return { bar: beat.voice.bar.index, start, end: Math.min(barLength, Math.max(end, start + 1)), barLength };
     }
 
     /** First and last beat of the range, in the displayed track. */
-    function edgeBeats(range: BarRange): [Beat, Beat] | null {
+    function edgeBeats(range: LoopRange): [Beat, Beat] | null {
         const bars = api.tracks[0]?.staves[0]?.bars;
-        const first = bars?.[range.from]?.voices[0].beats[0];
-        const last = bars?.[range.to]?.voices[0].beats.at(-1);
+        const { start, end } = range;
+        const firstBeats = bars?.[range.from]?.voices[0].beats;
+        const lastBeats = bars?.[range.to]?.voices[0].beats;
+        // Another track may have no note right there
+        const first = start === undefined ? firstBeats?.[0] : firstBeats?.find((beat) => spanOf(beat).end > start);
+        const last = end === undefined ? lastBeats?.at(-1) : lastBeats?.findLast((beat) => spanOf(beat).start < end);
         return first && last ? [first, last] : null;
     }
 
-    function highlightBars(range: BarRange) {
+    function highlight(range: LoopRange) {
         const beats = edgeBeats(range);
         if (beats) {
             api.highlightPlaybackRange(beats[0], beats[1]);
@@ -155,7 +177,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
         }
     }
 
-    function showHandles(range: BarRange) {
+    function showHandles(range: LoopRange) {
         const first = api.boundsLookup?.findMasterBarByIndex(range.from);
         const last = api.boundsLookup?.findMasterBarByIndex(range.to);
         if (!first || !last) {
@@ -163,14 +185,18 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             return;
         }
 
-        const endX = last.realBounds.x + last.realBounds.w;
-        place(startHandle, first.realBounds.x, first.visualBounds.y, undefined, first.visualBounds.h);
+        const beats = edgeBeats(range);
+        const firstNote = range.start !== undefined && beats ? api.boundsLookup!.findBeat(beats[0]) : null;
+        const lastNote = range.end !== undefined && beats ? api.boundsLookup!.findBeat(beats[1]) : null;
+        const startX = (firstNote ?? first).realBounds.x;
+        const endBounds = (lastNote ?? last).realBounds;
+        const endX = endBounds.x + endBounds.w;
+        place(startHandle, startX, first.visualBounds.y, undefined, first.visualBounds.h);
         place(endHandle, endX, last.visualBounds.y, undefined, last.visualBounds.h);
         place(closeButton, endX - 26, last.visualBounds.y - 28);
 
-        const beats = edgeBeats(range);
         if (beats && beats[0] === beats[1]) {
-            place(singleBeatHighlight, first.realBounds.x, first.visualBounds.y, first.realBounds.w, first.visualBounds.h);
+            place(singleBeatHighlight, startX, first.visualBounds.y, endX - startX, first.visualBounds.h);
         } else {
             singleBeatHighlight.classList.remove("active");
         }
@@ -189,7 +215,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
                 const beats = edgeBeats(locked);
                 const isUnchanged = !beats || beats[0] === beats[1] ? !e.startBeat : e.startBeat === beats[0] && e.endBeat === beats[1];
                 if (!isUnchanged) {
-                    highlightBars(locked);
+                    highlight(locked);
                 }
             } else {
                 hideHandles();
@@ -198,7 +224,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
         }
 
         // Commits, ranges set from outside and redraws: the player knows the range
-        locked = api.playbackRange ? getBarMap().barsOf(api.playbackRange) : null;
+        locked = api.playbackRange ? getBarMap().loopOf(api.playbackRange) : null;
         if (locked) {
             showHandles(locked);
         } else {
@@ -217,7 +243,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
     api.beatMouseDown.on(onBeatMouseDown);
     api.beatMouseUp.on(onBeatMouseUp);
 
-    function setBars(range: BarRange, keepPosition = true) {
+    function setLoop(range: LoopRange, keepPosition = true) {
         const ticks = getBarMap().ticksOf(range);
         if (!ticks) {
             return;
@@ -230,10 +256,10 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             api.tickPosition = position;
         }
         // alphaTab only repeats after a redraw what was highlighted explicitly
-        highlightBars(range);
+        highlight(range);
     }
 
-    function clearBars() {
+    function clearLoop() {
         isScoreDrag = false;
         api.playbackRange = null;
         internals._selectionStart = undefined;
@@ -248,10 +274,15 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
 
         if (start && end && start !== end) {
             if (locked) {
-                highlightBars(locked);
+                highlight(locked);
             } else {
-                const bars = [barIndexOf(start), barIndexOf(end)];
-                setBars({ from: Math.min(...bars), to: Math.max(...bars) }, false);
+                const [first, last] = getBeatTick(api, start) <= getBeatTick(api, end) ? [start, end] : [end, start];
+                const bars = { from: spanOf(first).bar, to: spanOf(last).bar };
+                const from = moveLoopEdgeToNote(bars, "from", spanOf(first));
+                const range = from && moveLoopEdgeToNote(from, "to", spanOf(last));
+                if (range) {
+                    setLoop(range, false);
+                }
             }
             return;
         }
@@ -262,7 +293,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
                 // Clicked outside the locked range: ignore it, keep the
                 // selection, and give audible feedback that it's blocked.
                 play("error");
-                highlightBars(locked!);
+                highlight(locked!);
                 return;
             }
             internals._currentBeat = null;
@@ -274,12 +305,34 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             api.tickPosition = getBeatTick(api, start);
         }
         if (locked) {
-            highlightBars(locked);
+            highlight(locked);
         }
     };
 
     function isWithinSelection(beat: Beat): boolean {
-        return !locked || (barIndexOf(beat) >= locked.from && barIndexOf(beat) <= locked.to);
+        if (!locked) {
+            return true;
+        }
+        const { bar, start, end } = spanOf(beat);
+        return bar >= locked.from && bar <= locked.to && (bar > locked.from || end > (locked.start ?? 0)) && (bar < locked.to || start < (locked.end ?? Infinity));
+    }
+
+    /** With the end on a note, or on the last one left if it would cross the other end. */
+    function withNote(range: LoopRange, edge: "from" | "to", beat: Beat): LoopRange {
+        const next = moveLoopEdgeToNote(range, edge, spanOf(beat));
+        if (next) {
+            return next;
+        }
+        const limit = edgeBeats(range)?.[edge === "from" ? 1 : 0];
+        return limit && moveLoopEdgeToNote(range, edge, spanOf(limit)) || range;
+    }
+
+    function stepNote(edge: "from" | "to", delta: 1 | -1, keepPosition = true) {
+        const current = locked && edgeBeats(locked)?.[edge === "from" ? 0 : 1];
+        const beat = delta > 0 ? current?.nextBeat : current?.previousBeat;
+        if (locked && beat) {
+            setLoop(withNote(locked, edge, beat), keepPosition);
+        }
     }
 
     function onPointerDown(type: DragType, e: PointerEvent) {
@@ -288,6 +341,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             return;
         }
         dragging = type;
+        grabbedAt = { x: e.clientX, y: e.clientY };
         preview = locked;
         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         document.body.classList.add("at-selection-handle-drag");
@@ -298,15 +352,19 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             return;
         }
         e.preventDefault();
-        const beat = getBeatFromEvent(container, api, e);
+        if (grabbedAt && Math.hypot(e.clientX - grabbedAt.x, e.clientY - grabbedAt.y) < DRAG_START_PX) {
+            return;
+        }
+        grabbedAt = null;
+        const beat = getBeatFromEvent(container, api, dragging, e);
         if (!beat) {
             return;
         }
         const edge = dragging === "start" ? "from" : "to";
-        const next = moveLoopEdge(preview, edge, barIndexOf(beat), getBarMap().barCount);
-        if (next[edge] !== preview[edge]) {
+        const next = withNote(preview, edge, beat);
+        if (!isSameLoop(next, preview)) {
             preview = next;
-            highlightBars(preview);
+            highlight(preview);
         }
     }
 
@@ -319,8 +377,8 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
         dragging = undefined;
         preview = null;
         document.body.classList.remove("at-selection-handle-drag");
-        if (range.from !== locked?.from || range.to !== locked?.to) {
-            setBars(range);
+        if (!locked || !isSameLoop(range, locked)) {
+            setLoop(range);
         }
     }
 
@@ -337,13 +395,13 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
     }
 
     closeButton.addEventListener("pointerdown", (e) => e.preventDefault());
-    closeButton.addEventListener("click", clearBars);
+    closeButton.addEventListener("click", clearLoop);
 
     // The renderer reuses its previous beat objects on redraw. Those objects
     // belong to the old track, so rebind only the highlight after layout.
     function restoreHighlight() {
         api.postRenderFinished.off(restoreHighlight);
-        if (locked) highlightBars(locked);
+        if (locked) highlight(locked);
     }
 
     return {
@@ -356,8 +414,9 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             api.postRenderFinished.on(restoreHighlight);
         },
         isWithinSelection,
-        setBars,
-        clearBars,
+        setLoop,
+        stepNote,
+        clearLoop,
         clear() {
             api.postRenderFinished.off(restoreHighlight);
             api.playbackRangeHighlightChanged.off(onHighlightChanged);

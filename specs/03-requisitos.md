@@ -36,8 +36,8 @@ La columna **Fork** compara cada requisito con el código de partida (It's MyTab
 |---|---|---|---|---|
 | R11 | Imprescindible | ✅ Hecho | Situar el cursor por pulso, compás y sección. Iniciar desde la selección, pausar, reanudar, volver al comienzo pertinente y detenerse al final. | F06 · O08, D01 |
 | R12 | Imprescindible | ✅ Hecho | Seguir el pulso visible y permitir desplazamiento manual sin interrumpir la reproducción. Volver a centrar a petición. | F04, F06 · D01 |
-| R13 | Imprescindible | ✅ Hecho | Activar un bucle de uno o más compases, ajustar ambos extremos con puntero o teclado, repetir, pausar y salir sin modificar la escritura. | F07 · O09, D01 |
-| R14 | Imprescindible | ✅ Hecho | Configurar entre 0 y 8 compases de entrada. Dar a las vueltas modos sin cuenta, heredada o personalizada. Mostrar compás, total, pulso y duración, adaptar métrica y velocidad al destino y admitir cancelación. | F08, F25 · O08–O09 y ampliación propia |
+| R13 | Imprescindible | ✅ Hecho | Activar un bucle entre dos notas cualesquiera o de compases enteros, ajustar ambos extremos con puntero o teclado, repetir, pausar y salir sin modificar la escritura. | F07 · O09, D01 |
+| R14 | Imprescindible | ✅ Hecho | Configurar entre 0 y 8 compases de entrada y los clics por compás. Contar otra vez al volver al inicio durante la reproducción. Dar a las vueltas modos sin cuenta, heredada o personalizada. Mostrar compás, total, pulso y duración, adaptar métrica y velocidad al destino y admitir cancelación. | F08, F25 · O08–O09 y ampliación propia |
 | R15 | Imprescindible | ✅ Hecho | Dar un clic continuo opcional y acentuar el primer pulso. Respetar tempo y métrica y explicar incompatibilidades de fuente. | F08 · O08 |
 | R16 | Imprescindible | ✅ Hecho | Modificar la velocidad de práctica con porcentaje, pasos de un BPM y restablecimiento. Conservar altura sintetizada, mapa de tempo y partitura. | F09 · O07, D06 |
 | R17 | Deseable | 🟡 Parcial | Transponer escucha o presentación por semitonos. Comprobar digitaciones y permitir volver al original. | F09 · O11, D06 |

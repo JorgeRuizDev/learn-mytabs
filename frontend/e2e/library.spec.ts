@@ -151,3 +151,28 @@ test("selective account sync and playback while Supabase is unavailable", async 
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.waitForFunction(() => window.api.tickPosition > 0);
 });
+
+test("R13 a loop between notes and the clicks per bar are kept, and travel with the song", async ({ page }) => {
+    await browserLibrary(page);
+    await page.goto("/new-tab");
+    await page.locator('input[type="file"]').setInputFiles({ name: "demo.gp", mimeType: "application/octet-stream", buffer: readFileSync("../extra/demo-tab.gp") });
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.waitForURL(/\/tab\/[\w-]+$/);
+    const ready = () => page.waitForFunction(() => window.api?.isReadyForPlayback && window.api.boundsLookup?.isFinished);
+    await ready();
+    const loop = { startTick: 3840 + 960, endTick: 2 * 3840 + 1919 };
+    await page.evaluate((loop) => (window.api.playbackRange = loop), loop);
+    await page.keyboard.press("l");
+    await page.locator(".practice-button").click();
+    await page.getByLabel("Clicks per bar").selectOption("8");
+    await page.waitForTimeout(500);
+    await page.reload();
+    await ready();
+    await expect.poll(() => page.evaluate(() => window.api.playbackRange && { startTick: window.api.playbackRange.startTick, endTick: window.api.playbackRange.endTick })).toEqual(loop);
+    await expect(page.locator(".loop-bars")).toContainText("from beat 2");
+    await expect(page.locator(".loop-bars")).toContainText("until beat 3");
+    await page.locator(".toolbar, .bottom-bar, .player-toolbar").first().screenshot({ path: test.info().outputPath("toolbar.png") }).catch(() => {});
+    await page.locator(".practice-button").click();
+    await expect(page.getByLabel("Clicks per bar")).toHaveValue("8");
+    await page.screenshot({ path: test.info().outputPath("page.png") });
+});

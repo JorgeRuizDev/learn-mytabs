@@ -32,6 +32,23 @@ export interface BarRange {
     to: number;
 }
 
+/** A stretch between two notes. Without offsets it is made of whole bars. */
+export interface LoopRange extends BarRange {
+    /** Ticks from the start of the first bar, when it does not start with the bar */
+    start?: number;
+    /** Ticks from the start of the last bar, exclusive, when it ends before the bar does */
+    end?: number;
+}
+
+/** Where a note is: its written bar, and its ticks inside it. */
+export interface NoteSpan {
+    bar: number;
+    start: number;
+    /** Exclusive */
+    end: number;
+    barLength: number;
+}
+
 const DEFAULT_BPM = 120;
 
 export class BarMap {
@@ -81,21 +98,40 @@ export class BarMap {
         return this.bars[target];
     }
 
-    /** Written bars covered by a tick range. */
-    barsOf(range: TickRange): BarRange | null {
+    /** Written bars covered by a tick range, and where it starts and ends inside them. */
+    loopOf(range: TickRange): LoopRange | null {
         const from = this.at(range.startTick);
         const to = this.at(Math.max(range.startTick, range.endTick - 1));
-        return from && to ? { from: Math.min(from.index, to.index), to: Math.max(from.index, to.index) } : null;
+        if (!from || !to) {
+            return null;
+        }
+        if (from.index > to.index) {
+            return { from: to.index, to: from.index };
+        }
+        const loop: LoopRange = { from: from.index, to: to.index };
+        if (range.startTick > from.start) {
+            loop.start = range.startTick - from.start;
+        }
+        if (range.endTick + 1 < to.end) {
+            loop.end = range.endTick + 1 - to.start;
+        }
+        return loop;
     }
 
     /**
-     * Ticks of a bar range. The end stays one tick short of the next bar,
+     * Ticks of a loop. The end stays one tick short of the next note,
      * because alphaTab looks the last beat up by the end tick.
      */
-    ticksOf(range: BarRange): TickRange | null {
+    ticksOf(range: LoopRange): TickRange | null {
         const from = this.first(range.from);
         const to = this.first(range.to);
-        return from && to && to.end > from.start ? { startTick: from.start, endTick: to.end - 1 } : null;
+        if (!from || !to) {
+            return null;
+        }
+        // An offset past its bar comes from another score
+        const start = from.start + (range.start ?? 0);
+        const end = Math.min(to.end, to.start + (range.end ?? Infinity));
+        return start < from.end && end > start ? { startTick: start, endTick: end - 1 } : null;
     }
 
     sections(): { index: number; name: string }[] {
@@ -112,12 +148,26 @@ export class BarMap {
 }
 
 /** Keep a loop inside the score and never empty or inverted: the edited end gives way. */
-export function moveLoopEdge(range: BarRange, edge: "from" | "to", value: number, barCount: number): BarRange {
+export function moveLoopEdge(range: LoopRange, edge: "from" | "to", value: number, barCount: number): LoopRange {
     if (!Number.isFinite(value)) {
         return range;
     }
     value = Math.round(value);
-    return edge === "from" ? { from: Math.max(0, Math.min(value, range.to)), to: range.to } : { from: range.from, to: Math.min(barCount - 1, Math.max(value, range.from)) };
+    // The edited end takes the whole bar and the other one stays on its note
+    const { start, end, ...bars } = range;
+    return edge === "from"
+        ? { ...bars, from: Math.max(0, Math.min(value, range.to)), ...(end !== undefined && { end }) }
+        : { ...bars, to: Math.min(barCount - 1, Math.max(value, range.from)), ...(start !== undefined && { start }) };
+}
+
+/** Put an end of the loop on a note, which stays inside. Null if nothing would be left. */
+export function moveLoopEdgeToNote(range: LoopRange, edge: "from" | "to", note: NoteSpan): LoopRange | null {
+    const { start, end, ...bars } = range;
+    const next: LoopRange = edge === "from"
+        ? { ...bars, from: note.bar, ...(note.start > 0 && { start: note.start }), ...(end !== undefined && { end }) }
+        : { ...bars, to: note.bar, ...(start !== undefined && { start }), ...(note.end < note.barLength && { end: note.end }) };
+    const isEmpty = next.from > next.to || (next.from === next.to && (next.start ?? 0) >= (next.end ?? Infinity));
+    return isEmpty ? null : next;
 }
 
 /** The parts of the alphaTab API used to build the map. */

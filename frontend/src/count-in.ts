@@ -18,6 +18,15 @@ export interface CountInSettings {
     lapBars: number;
     /** Count every eighth in 6/8, 9/8 and 12/8 instead of the dotted pulses */
     subdivide: boolean;
+    /** Evenly spaced clicks in each bar, 1 to 16. Zero follows the meter. */
+    clicks: number;
+}
+
+/** Choices of clicks per bar that split the usual meters */
+export const COUNT_IN_CLICKS = [1, 2, 3, 4, 6, 8, 12, 16];
+
+export function readCountInClicks(value: unknown): number {
+    return COUNT_IN_CLICKS.includes(Number(value)) ? Number(value) : 0;
 }
 
 export function clampCountInBars(value: unknown): number {
@@ -58,21 +67,34 @@ export interface CountInMeter {
     bpm: number;
     /** Playback speed, 1 is normal */
     speed: number;
+    /** Part of the bar, from 0 to 1, that is already over where the music starts */
+    into?: number;
 }
 
-export function planCountIn(bars: number, meter: CountInMeter, subdivide = false): CountInPlan {
-    const { numerator, denominator } = meter;
+/** A start this close to a click is on it, in clicks */
+const ON_CLICK = 0.05;
+
+/** It always lasts whole bars. Before a note in the middle of a bar, the accents stay on the first beat. */
+export function planCountIn(bars: number, meter: CountInMeter, subdivide = false, clicks = 0): CountInPlan {
+    const { numerator, denominator, into = 0 } = meter;
     const isCompound = denominator >= 8 && numerator > 3 && numerator % 3 === 0;
     const unitsPerBeat = isCompound && !subdivide ? 3 : 1;
-    const beatsPerBar = numerator / unitsPerBeat;
-    const beatMs = (60000 / (meter.bpm * meter.speed)) * (4 / denominator) * unitsPerBeat;
+    const beatsPerBar = clicks || numerator / unitsPerBeat;
+    const barMs = (60000 / (meter.bpm * meter.speed)) * (4 / denominator) * numerator;
+    const beatMs = barMs / beatsPerBar;
+    const total = bars * beatsPerBar;
+
+    const exact = into * beatsPerBar;
+    const nearest = Math.round(exact);
+    const target = Math.abs(exact - nearest) < ON_CLICK ? nearest : exact;
+    const first = Math.ceil(target);
 
     const beats: CountInBeat[] = [];
-    for (let i = 0; i < bars * beatsPerBar; i++) {
-        const beat = i % beatsPerBar;
-        beats.push({ at: i * beatMs, bar: Math.floor(i / beatsPerBar) + 1, beat: beat + 1, accent: beat === 0 });
+    for (let i = 0; i < total; i++) {
+        const beat = (first + i) % beatsPerBar;
+        beats.push({ at: (first - target + i) * beatMs, bar: Math.floor(i / beatsPerBar) + 1, beat: beat + 1, accent: beat === 0 });
     }
-    return { bars, beatsPerBar, beats, durationMs: bars * beatsPerBar * beatMs };
+    return { bars, beatsPerBar, beats, durationMs: bars * barMs };
 }
 
 /** Where the clicks sound and what time it is there, in milliseconds. */

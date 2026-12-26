@@ -2,7 +2,7 @@
 import { assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
 import { type ClickClock, CountIn, planCountIn, resolveCountInBars } from "../frontend/src/count-in.ts";
 
-const settings = { enabled: true, bars: 2, lapMode: "same" as const, lapBars: 1, subdivide: false };
+const settings = { enabled: true, bars: 2, lapMode: "same" as const, lapBars: 1, subdivide: false, clicks: 0 };
 
 Deno.test("CA-R14 bars before the start and between laps", () => {
     assertEquals(resolveCountInBars(settings), { initial: 2, lap: 2 });
@@ -30,6 +30,28 @@ Deno.test("B1 6/8 counts dotted quarters, or eighths if asked, and lasts one bar
     assertAlmostEquals(dotted.durationMs, 1500);
     assertAlmostEquals(eighths.durationMs, 1500);
     assertEquals(planCountIn(1, { ...meter, numerator: 3 }).beats.length, 3);
+});
+
+Deno.test("R14 the clicks per bar can be chosen and the count lasts the same", () => {
+    const meter = { numerator: 4, denominator: 4, bpm: 120, speed: 1 };
+    for (const clicks of [1, 2, 8]) {
+        const plan = planCountIn(2, meter, false, clicks);
+        assertEquals(plan.beats.length, 2 * clicks);
+        assertAlmostEquals(plan.durationMs, 4000);
+        assertEquals(plan.beats.flatMap((b, i) => b.accent ? [i] : []), [0, clicks]);
+    }
+});
+
+Deno.test("R14 before a note inside the bar the count leads to it with the accent on the first beat", () => {
+    const meter = { numerator: 4, denominator: 4, bpm: 120, speed: 1 };
+    const third = planCountIn(1, { ...meter, into: 0.5 });
+    assertEquals(third.beats.map((b) => b.beat), [3, 4, 1, 2]);
+    assertEquals(third.beats.map((b) => b.at), [0, 500, 1000, 1500]);
+    // The eighth after the second beat: the music comes half a beat after the last click
+    const offbeat = planCountIn(1, { ...meter, into: 3 / 8 });
+    assertEquals(offbeat.beats.map((b) => b.beat), [3, 4, 1, 2]);
+    assertEquals(offbeat.beats.map((b) => b.at), [250, 750, 1250, 1750]);
+    assertAlmostEquals(offbeat.durationMs, 2000);
 });
 
 function fakeClock() {

@@ -21,7 +21,7 @@ import { checkClip, openLocal, saveCues, saveFile, saveLocalSync } from "../libr
 import { isLoggedIn } from "../auth-client.js";
 import { connectSocketIO } from "../socket.ts";
 import { getKeySignature } from "../util.ts";
-import { clampCountInBars, clickClock, countIn, planCountIn, resolveCountInBars, setCountInLevel, setGuideLevel } from "../count-in.ts";
+import { clampCountInBars, clickClock, countIn, planCountIn, readCountInClicks, resolveCountInBars, setCountInLevel, setGuideLevel } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
 import { firstChangedBar, formatMarks, formatRoute, MIN_MARKS, parseMarks, resolveMarks } from "../../../backend/sync-map.ts";
 import { BarMap, moveLoopEdge, readBarMap, routeOf } from "../practice/bar-map.ts";
@@ -135,7 +135,7 @@ export default defineComponent({
             showAudioList: false,
             tab: {},
             playing: false,
-            countInSettings: { enabled: false, bars: 1, lapMode: "same", lapBars: 1, subdivide: false },
+            countInSettings: { enabled: false, bars: 1, lapMode: "same", lapBars: 1, subdivide: false, clicks: 0 },
             enableMetronome: false,
             isCountingIn: false,
             // The recording is not in place yet, so the count has not started
@@ -222,9 +222,26 @@ export default defineComponent({
             return this.setting.cursor === "animated" || this.setting.scrollMode === ScrollMode.Smooth;
         },
 
-        /** Selected bars, zero-based and both included */
+        /** Selected bars, zero-based and both included, with the notes where they start and end */
         loopBars() {
-            return this.playbackRange ? this.getBarMap().barsOf(this.playbackRange) : null;
+            return this.playbackRange ? this.getBarMap().loopOf(this.playbackRange) : null;
+        },
+
+        /** Where the loop starts and ends inside its bars, empty with whole bars */
+        loopNotes() {
+            const beatOf = (index, ticks) => {
+                const bar = ticks !== undefined && this.getBarMap().first(index);
+                return bar ? formatNumber(1 + ticks / ((bar.end - bar.start) / bar.numerator)) : "";
+            };
+            return { from: beatOf(this.loopBars?.from, this.loopBars?.start), to: beatOf(this.loopBars?.to, this.loopBars?.end) };
+        },
+
+        /** With a loop, whether the count comes back */
+        countInLaps() {
+            if (!this.countInSettings.enabled || !this.isLooping) {
+                return "";
+            }
+            return resolveCountInBars(this.countInSettings).lap > 0 ? "every lap" : "first lap only";
         },
 
         currentSection() {
@@ -240,8 +257,8 @@ export default defineComponent({
         },
 
         countInPreview() {
-            const { enabled, bars, subdivide } = this.countInSettings;
-            return enabled ? planCountIn(bars, { ...this.cursor, speed: clampSpeed(this.speed) / 100 }, subdivide) : null;
+            const { enabled, bars, subdivide, clicks } = this.countInSettings;
+            return enabled ? planCountIn(bars, { ...this.cursor, speed: clampSpeed(this.speed) / 100 }, subdivide, clicks) : null;
         },
 
         /** Why the synthesizer-only options are off, empty when they work */
@@ -683,11 +700,11 @@ export default defineComponent({
             }
             this.isLooping = !this.isLooping;
             if (!this.isLooping) {
-                this.selectionController.clearBars();
+                this.selectionController.clearLoop();
             } else if (!this.api.playbackRange) {
                 const bar = this.getBarMap().at(this.api.tickPosition);
                 if (bar) {
-                    this.selectionController.setBars({ from: bar.index, to: bar.index });
+                    this.selectionController.setLoop({ from: bar.index, to: bar.index });
                 }
             }
         },
@@ -695,7 +712,7 @@ export default defineComponent({
         /** Selected bars right now. `loopBars` is updated later, and keys can come faster. */
         currentLoopBars() {
             const range = this.api?.playbackRange;
-            return range ? this.getBarMap().barsOf(range) : null;
+            return range ? this.getBarMap().loopOf(range) : null;
         },
 
         /**
@@ -706,12 +723,16 @@ export default defineComponent({
             const bars = this.currentLoopBars();
             if (bars) {
                 // Before playing, the start follows the loop
-                this.selectionController.setBars(moveLoopEdge(bars, edge, bar, this.barCount), this.transport.state !== "ready");
+                this.selectionController.setLoop(moveLoopEdge(bars, edge, bar, this.barCount), this.transport.state !== "ready");
             }
         },
 
         stepLoopEdge(edge, delta) {
             this.setLoopEdge(edge, this.currentLoopBars()?.[edge] + delta);
+        },
+
+        stepLoopNote(edge, delta) {
+            this.selectionController?.stepNote(edge, delta, this.transport.state !== "ready");
         },
 
         updateSections(map) {
@@ -913,6 +934,10 @@ export default defineComponent({
                 shortenLoop: () => this.stepLoopEdge("to", -1),
                 extendLoopStart: () => this.stepLoopEdge("from", -1),
                 shortenLoopStart: () => this.stepLoopEdge("from", 1),
+                nextLoopNote: () => this.stepLoopNote("to", 1),
+                previousLoopNote: () => this.stepLoopNote("to", -1),
+                nextLoopStartNote: () => this.stepLoopNote("from", 1),
+                previousLoopStartNote: () => this.stepLoopNote("from", -1),
                 toggleCountIn: () => this.toggleCountIn(),
                 toggleMetronome: () => this.toggleMetronome(),
                 faster: () => this.stepTempo(1),
@@ -1070,15 +1095,18 @@ export default defineComponent({
         playCountIn(bars, from, onFinished) {
             const map = this.getBarMap();
             const bar = map.at(from);
+            const isLoopStart = Math.abs(from - (this.api.playbackRange?.startTick ?? -Infinity)) <= 10;
+            const into = bar && isLoopStart ? Math.max(0, from - bar.start) / (bar.end - bar.start) : 0;
             const plan = planCountIn(
                 bars,
-                { numerator: bar?.numerator ?? 4, denominator: bar?.denominator ?? 4, bpm: map.tempoAt(from), speed: clampSpeed(this.speed) / 100 },
+                { numerator: bar?.numerator ?? 4, denominator: bar?.denominator ?? 4, bpm: map.tempoAt(from), speed: clampSpeed(this.speed) / 100, into },
                 this.countInSettings.subdivide,
+                this.countInSettings.clicks,
             );
             const show = (bar, beat) => {
                 this.countInProgress = { bar, bars, beat, beatsPerBar: plan.beatsPerBar, durationMs: plan.durationMs };
             };
-            show(1, 1);
+            show(1, plan.beats[0].beat);
             countIn.cancel();
             countIn.start(plan, {
                 onScheduled: (musicAt) => this.guide?.startingAt(from, musicAt),
@@ -1107,7 +1135,7 @@ export default defineComponent({
                     if (linear) loadLinearMidi(this.api);
                     else this.api.loadMidiForScore();
                     const next = this.getBarMap().first(bar?.index);
-                    if (range) this.selectionController.setBars(range);
+                    if (range) this.selectionController.setLoop(range);
                     if (next) this.api.tickPosition = next.start + position - bar.start;
                 }
                 this.api.isLooping = this.isLooping && this.getCountInBars().lap === 0;
@@ -1412,7 +1440,7 @@ export default defineComponent({
             }
             this.stopPreview();
             this.pause();
-            this.selectionController.clearBars();
+            this.selectionController.clearLoop();
             this.isPreviewing = true;
             this.useMarks(marks);
             const bars = this.getBarMap();
@@ -1826,6 +1854,10 @@ export default defineComponent({
                     notify({ type: "error", text: "Cannot load Sonivox. Choose another audio source." });
                 });
                 this.api.playerReady.on(() => {
+                    // It may come after leaving the page
+                    if (!this.api) {
+                        return;
+                    }
                     const map = this.getBarMap();
                     if (!this.linearMidi) {
                         this.writtenRoute = map.bars.some((bar, i) => bar.index !== i) ?
@@ -1849,7 +1881,7 @@ export default defineComponent({
                     if (this.pendingRange && this.pendingRange.to < map.barCount) {
                         const range = this.pendingRange;
                         this.pendingRange = null;
-                        this.selectionController.setBars(range);
+                        this.selectionController.setLoop(range);
                     }
                     this.pendingRange = null;
                     this.restorePlaybackRange();
@@ -1958,6 +1990,7 @@ export default defineComponent({
                         lapMode: ["none", "same", "custom"].includes(savedCountIn.lapMode) ? savedCountIn.lapMode : "same",
                         lapBars: clampCountInBars(savedCountIn.lapBars ?? 1),
                         subdivide: savedCountIn.subdivide === true,
+                        clicks: readCountInClicks(savedCountIn.clicks),
                     };
                     this.transpose = this.getConfig("transpose", 0);
 
@@ -2611,7 +2644,7 @@ export default defineComponent({
                     <th scope="row">{{ name }}</th><td>{{ sound }}</td>
                 </tr></tbody></table>
             </details>
-            <p v-if="linearMidi">Rehearsal loop · straight through the selected bars</p>
+            <p v-if="linearMidi">Rehearsal loop · straight through the selection</p>
         </dialog>
         <div class="toolbar" @mousedown="keepFocus" :class='{ "auto-hide": setting.toolbarAutoHide }'>
             <div class="scroll">
@@ -2664,13 +2697,16 @@ export default defineComponent({
                 </button>
                 <div class="loop-bars" v-if="loopBars" role="group" aria-label="Selected bars">
                     <NumberField class="form-control" aria-label="First bar" min="1" :max="loopBars.to + 1" step="1" :value="loopBars.from + 1" @commit='setLoopEdge("from", $event - 1)' />
+                    <small v-if="loopNotes.from">from beat {{ loopNotes.from }}</small>
                     –
                     <NumberField class="form-control" aria-label="Last bar" :min="loopBars.from + 1" :max="barCount" step="1" :value="loopBars.to + 1" @commit='setLoopEdge("to", $event - 1)' />
+                    <small v-if="loopNotes.to">until beat {{ loopNotes.to }}</small>
                 </div>
                 <button class="btn btn-secondary" title="C" :aria-pressed="countInSettings.enabled" @click="toggleCountIn()" :class="{ active: countInSettings.enabled }">
                     <font-awesome-icon :icon='["fas", "check"]' v-if="countInSettings.enabled" />
                     Count in
                 </button>
+                <small v-if="countInLaps">{{ countInLaps }}</small>
                 <button
                     class="btn btn-secondary metronome"
                     :title='metronomeReason || "N"'

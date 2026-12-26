@@ -99,10 +99,15 @@ export class Transport {
         }
     }
 
+    /** While playing with a count-in it is another try: it counts and plays again. */
     returnToStart(): void {
+        const bars = this.isActive ? this.countInBars().initial : 0;
         this.pause();
         this.set("ready");
         this.driver.seekToStart();
+        if (bars > 0) {
+            this.begin(bars);
+        }
     }
 
     /** The musician chose another position. The next start is a new one, not a resume. */

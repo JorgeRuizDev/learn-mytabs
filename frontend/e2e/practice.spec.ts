@@ -142,7 +142,7 @@ test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", as
     const target = await beatPosition(page, 2, 0);
     await page.mouse.move(handle!.x + 2, handle!.y + 10);
     await page.mouse.down();
-    await page.mouse.move(target.x + 30, target.y, { steps: 8 });
+    await page.mouse.move(target.x + 10, target.y, { steps: 8 });
     await page.mouse.up();
     await expect.poll(() => range(page)).toEqual([3, 4]);
 
@@ -168,6 +168,100 @@ test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", as
     expect(await tickPosition(page)).toBeGreaterThanOrEqual(before);
     await expect.poll(() => currentBarIndex(page)).toBe(4);
     expect(await range(page)).toBeNull();
+});
+
+/** Where a note of the displayed track starts and ends, in ticks. */
+const noteTicks = (page: Page, bar: number, beat: number) =>
+    page.evaluate(([bar, beat]) => {
+        const found = window.api.tracks[0].staves[0].bars[bar].voices[0].beats[beat];
+        return [found.absolutePlaybackStart, found.absolutePlaybackStart + found.playbackDuration];
+    }, [bar, beat]);
+const loopTicks = (page: Page) => page.evaluate(() => window.api.playbackRange && [window.api.playbackRange.startTick, window.api.playbackRange.endTick + 1]);
+async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await page.mouse.up();
+}
+
+test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, request }) => {
+    await openA(page, request);
+    const [from] = await noteTicks(page, 0, 2);
+    const [, to] = await noteTicks(page, 1, 1);
+    expect(from % 3840).toBeGreaterThan(0);
+    await dragTo(page, await beatPosition(page, 0, 2), await beatPosition(page, 1, 1));
+    await expect.poll(() => loopTicks(page)).toEqual([from, to]);
+    await expect(page.locator(".loop-bars")).toContainText("from beat");
+    await expect(page.locator(".loop-bars")).toContainText("until beat");
+
+    // It repeats from the note, without the start of its bar
+    await page.keyboard.press("l");
+    await expect.poll(() => loopTicks(page)).toEqual([from, to]);
+    await page.keyboard.press("Space");
+    let lowest = Infinity;
+    const until = Date.now() + 6000;
+    while (Date.now() < until && (await page.evaluate(() => window.events.filter((e) => e.finished).length)) < 2) {
+        lowest = Math.min(lowest, await tickPosition(page));
+    }
+    expect(await page.evaluate(() => window.events.filter((e) => e.finished).length)).toBeGreaterThanOrEqual(2);
+    expect(lowest).toBeGreaterThanOrEqual(from - 1);
+    await page.keyboard.press("Space");
+
+    // One note at a time, and never empty
+    await page.keyboard.press("Alt+Shift+ArrowLeft");
+    await expect.poll(() => loopTicks(page)).toEqual([from, (await noteTicks(page, 1, 0))[1]]);
+    await page.keyboard.press("Control+Alt+Shift+ArrowLeft");
+    await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 1, 0))[1]]);
+    for (let i = 0; i < 8; i++) await page.keyboard.press("Alt+Shift+ArrowLeft");
+    await expect.poll(() => loopTicks(page)).toEqual(await noteTicks(page, 0, 1));
+    await expect(page.locator(".at-selection-single")).toBeVisible();
+
+    // The handles go to notes, and holding one still does not move it
+    const handle = async (name: string) => {
+        const box = (await page.locator(".at-selection-handle-" + name).boundingBox())!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const end = await handle("end");
+    await dragTo(page, end, { x: end.x + 3, y: end.y });
+    expect(await loopTicks(page)).toEqual(await noteTicks(page, 0, 1));
+    await dragTo(page, await handle("end"), await beatPosition(page, 1, 2));
+    await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 1, 2))[1]]);
+
+    // The number fields still take whole bars
+    await page.getByLabel("Last bar").fill("3");
+    await page.getByLabel("Last bar").press("Enter");
+    await expect.poll(async () => (await loopTicks(page))![1]).toBe(await barStartTick(page, 3));
+});
+
+test("R14 returning to the start while playing counts and plays again, with the chosen clicks", async ({ page, request }) => {
+    await openA(page, request);
+    await goToBar(page, 2);
+    await page.keyboard.press("l");
+    await page.getByRole("button", { name: "Count in" }).click();
+    await expect(page.getByText("every lap", { exact: true })).toBeVisible();
+    await page.locator(".practice-button").click();
+    await page.getByLabel("Clicks per bar").selectOption("2");
+    await expect(page.locator(".count-in-preview")).toContainText("2 clicks · 2 s");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Space");
+    await expect.poll(() => tickPosition(page)).toBeGreaterThan(3840 + 700);
+    await page.keyboard.press("Backspace");
+    await page.waitForFunction(() => window.clicks.length === 4);
+    const all = await clicks(page);
+    expect(Math.abs(all[3].at - all[2].at - 1000)).toBeLessThan(15);
+    expect(all.map((c) => c.accent)).toEqual([true, false, true, false]);
+    await expect.poll(() => playerState(page)).toBe(1);
+    expect(await currentBarIndex(page)).toBe(1);
+    // And the next lap counts too
+    await expect.poll(async () => (await clicks(page)).length).toBe(6);
+
+    // Stopped, it only goes back
+    await page.keyboard.press("Space");
+    await expect.poll(() => playerState(page)).toBe(0);
+    const before = (await clicks(page)).length;
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(500);
+    expect((await clicks(page)).length).toBe(before);
 });
 
 for (

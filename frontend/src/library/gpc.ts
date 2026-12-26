@@ -112,13 +112,15 @@ const strum = z.object({
 
 const practice = z.object({
     isLooping: z.boolean().optional(),
-    range: z.object({ from: bar, to: bar }).refine((r) => r.from <= r.to).nullable().optional(),
+    range: z.object({ from: bar, to: bar, start: z.int().positive().optional(), end: z.int().positive().optional() })
+        .refine((r) => r.from < r.to || (r.from === r.to && (r.start ?? 0) < (r.end ?? Infinity))).nullable().optional(),
     enableCountIn: z.boolean().optional(),
     countIn: z.object({
         bars: z.int().min(0).max(32),
         lapBars: z.int().min(0).max(32),
         lapMode: z.enum(["same", "none", "custom"]),
         subdivide: z.boolean(),
+        clicks: z.int().min(0).max(16).optional(),
     }).optional(),
     enableMetronome: z.boolean().optional(),
     speed: z.number().min(20).max(1000).optional(),

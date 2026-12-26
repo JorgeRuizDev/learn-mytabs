@@ -1,6 +1,6 @@
 // Practice rules (R11, R13, R14, R16, R18, R22, R57, R64, R65, N04), without audio or a browser.
 import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
-import { BarMap, moveLoopEdge, type PlayedBar } from "../frontend/src/practice/bar-map.ts";
+import { BarMap, moveLoopEdge, moveLoopEdgeToNote, type PlayedBar } from "../frontend/src/practice/bar-map.ts";
 import { clampLatency, delayCursor } from "../frontend/src/practice/cursor-delay.ts";
 import { clampVolume, Mixer, type MixerTrack, panLabel } from "../frontend/src/practice/mixer.ts";
 import { type KeyLike, resolveShortcut } from "../frontend/src/practice/shortcuts.ts";
@@ -42,15 +42,34 @@ Deno.test("CA-R11 bars and sections, also through written repeats", () => {
     assertEquals(scoreA().sections(), [{ index: 0, name: "Inicio" }, { index: 4, name: "Salida" }]);
 });
 
-Deno.test("CA-R13 a loop is made of whole bars and is never empty or inverted", () => {
+Deno.test("CA-R13 a loop of whole bars is never empty or inverted", () => {
     const map = scoreA();
     const ticks = map.ticksOf({ from: 1, to: 3 })!;
     assertEquals(ticks.startTick, 3840);
-    assertEquals(map.barsOf(ticks), { from: 1, to: 3 });
+    assertEquals(map.loopOf(ticks), { from: 1, to: 3 });
     assertEquals(moveLoopEdge({ from: 2, to: 3 }, "to", 0, 6), { from: 2, to: 2 });
     assertEquals(moveLoopEdge({ from: 2, to: 3 }, "from", 9, 6), { from: 3, to: 3 });
     assertEquals(moveLoopEdge({ from: 2, to: 3 }, "to", 99, 6), { from: 2, to: 5 });
     assertEquals(moveLoopEdge({ from: 2, to: 3 }, "from", NaN, 6), { from: 2, to: 3 });
+});
+
+Deno.test("CA-R13 a loop goes from a note to another, and its ends move by bars or notes", () => {
+    const map = scoreA();
+    // From the third beat of bar 2 to the first of bar 5
+    const loop = { from: 1, to: 4, start: 1920, end: 960 };
+    const ticks = map.ticksOf(loop)!;
+    assertEquals(ticks, { startTick: 3840 + 1920, endTick: 4 * 3840 + 959 });
+    assertEquals(map.loopOf(ticks), loop);
+    assertEquals(moveLoopEdge(loop, "to", 1, 6), { from: 1, to: 1, start: 1920 });
+    assertEquals(moveLoopEdge(loop, "from", 4, 6), { from: 4, to: 4, end: 960 });
+
+    const note = { bar: 1, start: 1920, end: 2400, barLength: 3840 };
+    assertEquals(moveLoopEdgeToNote(loop, "to", note), { from: 1, to: 1, start: 1920, end: 2400 });
+    assertEquals(moveLoopEdgeToNote(loop, "to", { ...note, start: 960, end: 1920 }), null);
+    assertEquals(moveLoopEdgeToNote(loop, "from", { ...note, bar: 5 }), null);
+    assertEquals(moveLoopEdgeToNote({ from: 1, to: 1 }, "from", { ...note, start: 0 }), { from: 1, to: 1 });
+    // Saved with another score
+    assertEquals(map.ticksOf({ from: 4, to: 5, start: 3000 }), null);
 });
 
 Deno.test("CA-R16 75 % is 90 and 67.5 BPM, and one step up is 91", () => {
@@ -303,4 +322,17 @@ Deno.test("R54 the usual addresses of a video, and nothing else", () => {
     for (const address of ["", "M7lc1UVf-VE", "https://example.com/watch?v=M7lc1UVf-VE", "https://www.youtube.com/", "https://youtu.be/a%22b"]) {
         assertEquals(videoIdOf(address), null);
     }
+});
+
+Deno.test("R14 returning to the start repeats the count only while playing with one", () => {
+    const { transport, log } = player();
+    transport.returnToStart();
+    assertEquals(log, ["home"]);
+    transport.start();
+    transport.returnToStart();
+    assertEquals(log, ["home", "count 2", "cancel", "home", "count 2"]);
+    const plain = player({ initial: 0, lap: 0 });
+    plain.transport.start();
+    plain.transport.returnToStart();
+    assertEquals(plain.log, ["play 100", "pause", "home"]);
 });

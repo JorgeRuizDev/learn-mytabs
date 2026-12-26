@@ -87,19 +87,19 @@ Ejemplo de ayuda para Bucle activo. «Desactivar bucle · L» y «Configurar buc
 
 **O08.** Se comprobó la transición visual de inicio a pausa y de vuelta. **D01.** Doble clic sobre un pulso inicia desde él. Retroceso vuelve al comienzo del bucle o de la canción en modo de lectura.
 
-**P.** 1. Un clic sitúa el cursor y dos inician desde ese pulso. 2. Inicio usa la posición actual o A si está fuera de un bucle activo. 3. Si corresponde, completar F08. 4. Hacer avanzar sonido, cursor y número de compás juntos. 5. Pausa corta los sonidos y conserva la posición. 6. Reanudar continúa allí. Volver al inicio cancela la reproducción y se posiciona en A o en el comienzo. Al final sin bucle se detiene y el siguiente inicio parte del comienzo.
+**P.** 1. Un clic sitúa el cursor y dos inician desde ese pulso. 2. Inicio usa la posición actual o A si está fuera de un bucle activo. 3. Si corresponde, completar F08. 4. Hacer avanzar sonido, cursor y número de compás juntos. 5. Pausa corta los sonidos y conserva la posición. 6. Reanudar continúa allí. Volver al inicio cancela la reproducción y se posiciona en A o en el comienzo. Si estaba sonando con la entrada activada, vuelve a contar y arranca de nuevo. Al final sin bucle se detiene y el siguiente inicio parte del comienzo.
 
 ### F07 · Delimitar y ensayar un bucle
 
 **O09.** Activación y desactivación visibles. **D01, D06.** Se describe selección de compases y ajuste del extremo derecho mediante teclado. **?** No se comprobó la granularidad real ni la primera selección automática.
 
-**P.** 1. Con el cursor en un compás activar bucle. Seleccionar ese compás inicialmente. 2. Marcar el primero y el último mediante arrastre o controles A/B. Mostrar ambos incluidos, por ejemplo 3–5. 3. Ajustar el final un compás por paso y rechazar que termine antes del inicio. 4. Al acabar el último, cortar las notas que cruzan el límite, preparar la entrada si corresponde y volver a A. 5. Pausar conserva el rango. Desactivar durante la reproducción continúa desde el punto actual. Una edición estructural obliga a revisar cualquier extremo afectado.
+**P.** 1. Con el cursor en un compás activar bucle. Seleccionar ese compás inicialmente. 2. Marcar la primera y la última nota arrastrando sobre la partitura o moviendo los tiradores. Ambas quedan incluidas, aunque estén a mitad de compás. Los campos numéricos toman compases enteros, por ejemplo 3–5. 3. Ajustar cada extremo por compases o por notas con el teclado y rechazar que el final quede antes del inicio. El mínimo es una nota. 4. Al acabar el último, cortar las notas que cruzan el límite, preparar la entrada si corresponde y volver a A. 5. Pausar conserva el rango. Desactivar durante la reproducción continúa desde el punto actual. Una edición estructural obliga a revisar cualquier extremo afectado.
 
 ### F08 · Preparar la entrada y marcar el pulso
 
 **O08, O09, O11.** Entrada y metrónomo tienen controles distintos. La ayuda emergente de ajustes hace depender la entrada entre vueltas de la activación general de la cuenta. El metrónomo se habilitó con síntesis. **?** No se contó el número de clics reales.
 
-**P · Cuenta configurable.** 1. Elegir de 0 a 8 compases de preparación, con 1 como valor inicial propuesto. Cero equivale a desactivar. 2. Para las vueltas elegir sin entrada, repetir el valor inicial o fijar otro valor de 1 a 8. Si la entrada general vale cero, conservar la preferencia de vueltas inactiva. 3. Previsualizar compases, pulsos, acentos y duración a la velocidad real de práctica. 4. Al iniciar, indicar compás actual y total y pulso actual. Acentuar el primero de cada compás. 5. Tras el último intervalo de clic comenzar en el destino. Cancelar durante la preparación deja allí el cursor y descarta clics pendientes.
+**P · Cuenta configurable.** 1. Elegir de 0 a 8 compases de preparación, con 1 como valor inicial propuesto. Cero equivale a desactivar. 2. Para las vueltas elegir sin entrada, repetir el valor inicial o fijar otro valor de 1 a 8. Si la entrada general vale cero, conservar la preferencia de vueltas inactiva. Mostrar junto al botón si la cuenta se repite en cada vuelta. Elegir también los clics por compás: uno por pulso o un número fijo repartido por igual, sin cambiar la duración. 3. Previsualizar compases, pulsos, acentos y duración a la velocidad real de práctica. 4. Al iniciar, indicar compás actual y total y pulso actual. Acentuar el primero de cada compás. 5. Tras el último intervalo de clic comenzar en el destino. Cancelar durante la preparación deja allí el cursor y descarta clics pendientes.
 
 | Inicio | Entre vueltas | Pulsos antes de iniciar en 3/4 | Pulsos antes de volver a A en 3/4 |
 |---|---|---|---|
@@ -108,7 +108,7 @@ Ejemplo de ayuda para Bucle activo. «Desactivar bucle · L» y «Configurar buc
 | 2 | Repetir valor inicial | 6 | 6 |
 | 2 | Personalizado a 1 | 6 | 3 |
 
-El clic durante la música es independiente. No duplicar el ataque de inicio entre los dos modos. Reanudar desde pausa no repite la entrada. Un cambio de cantidad durante la preparación se aplica en la siguiente entrada y se anuncia. El conmutador rápido recupera el último valor positivo. La métrica y duración de pulso proceden del destino, incluso si el compás previo tenía otra métrica. Para anacrusa se proponen compases preparatorios completos y, después, la anacrusa escrita, sin rellenarla. Ver F25 para vídeo.
+El clic durante la música es independiente. No duplicar el ataque de inicio entre los dos modos. Reanudar desde pausa no repite la entrada. Un cambio de cantidad durante la preparación se aplica en la siguiente entrada y se anuncia. El conmutador rápido recupera el último valor positivo. La métrica y duración de pulso proceden del destino, incluso si el compás previo tenía otra métrica. Para anacrusa se proponen compases preparatorios completos y, después, la anacrusa escrita, sin rellenarla. Si el bucle empieza a mitad de compás, la cuenta dura lo mismo y conduce a esa nota: ante el pulso 3 de un 4/4 se cuenta 3, 4, 1, 2, con el acento en el 1. Ver F25 para vídeo.
 
 ### F09 · Cambiar velocidad, altura y fuente
 

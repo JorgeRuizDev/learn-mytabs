@@ -14,6 +14,10 @@ export type ShortcutAction =
     | "shortenLoop"
     | "extendLoopStart"
     | "shortenLoopStart"
+    | "nextLoopNote"
+    | "previousLoopNote"
+    | "nextLoopStartNote"
+    | "previousLoopStartNote"
     | "toggleCountIn"
     | "toggleMetronome"
     | "faster"
@@ -25,13 +29,15 @@ export type ShortcutAction =
 /** Shown in the practice panel. */
 export const SHORTCUT_HELP: { keys: string; label: string }[] = [
     { keys: "Space", label: "Play, pause or cancel the count" },
-    { keys: "Backspace", label: "Return to the start" },
+    { keys: "Backspace", label: "Return to the start. While playing with a count-in, count and play again" },
     { keys: "← →", label: "Previous or next bar" },
-    { keys: "↑", label: "Play the selected bars" },
+    { keys: "↑", label: "Play the selection" },
     { keys: "S", label: "Play from the first notes" },
     { keys: "L", label: "Loop" },
-    { keys: "Shift + ← →", label: "Move the end of the loop" },
-    { keys: "Ctrl + Shift + ← →", label: "Move the start of the loop" },
+    { keys: "Shift + ← →", label: "Move the end of the loop by bars" },
+    { keys: "Ctrl + Shift + ← →", label: "Move the start of the loop by bars" },
+    { keys: "Alt + Shift + ← →", label: "Move the end of the loop by notes" },
+    { keys: "Ctrl + Alt + Shift + ← →", label: "Move the start of the loop by notes" },
     { keys: "C", label: "Count-in" },
     { keys: "N", label: "Metronome" },
     { keys: "+ −", label: "One BPM faster or slower" },
@@ -89,6 +95,14 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
         }
     } else if ((e.key === " " || e.key === "Enter") && isControl(e.target)) {
         return null;
+    }
+    if (e.altKey && e.shiftKey && !e.metaKey) {
+        if (e.code === "ArrowRight") {
+            return e.ctrlKey ? "nextLoopStartNote" : "nextLoopNote";
+        }
+        if (e.code === "ArrowLeft") {
+            return e.ctrlKey ? "previousLoopStartNote" : "previousLoopNote";
+        }
     }
     if (e.metaKey || e.altKey) {
         return null;
