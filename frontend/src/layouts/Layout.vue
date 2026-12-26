@@ -32,11 +32,12 @@ const hideFooter = computed(() => route.meta?.hideFooter);
 
 footer {
     text-align: center;
+    opacity: .8;
     font-size: 0.9rem;
-    color: $color2-dark;
+    color: var(--muted);
 
     a {
-        color: $color2-dark;
+        color: var(--muted);
     }
 }
 </style>

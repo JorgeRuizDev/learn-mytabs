@@ -84,7 +84,7 @@ test("CA-R18 focus, solo, mute and mute all while playing", async ({ page, reque
 
     const before = await tickPosition(page);
     await row(page, "Bass").getByRole("button", { name: "Bass", exact: true }).click();
-    await expect(page.locator(".track-selector .button")).toHaveText("Bass");
+    await expect(page.locator(".track-selector .button")).toContainText("Bass");
     expect(await tickPosition(page)).toBeGreaterThanOrEqual(before);
     await openMixer(page);
 

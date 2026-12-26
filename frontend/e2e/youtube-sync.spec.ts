@@ -103,7 +103,7 @@ async function openVideo(page: Page, request, { sync = V as object, error = 0 } 
 
 const videoReady = (page: Page) => page.waitForFunction(() => window.video?.state === 5 && window.api.settings.player.playerMode === 4 && window.mediaClick?.state !== undefined);
 
-const metronome = (page: Page) => page.getByRole("button", { name: "Metronome" });
+const metronome = (page: Page) => page.getByRole("button", { name: "Metronome", exact: true });
 const play = (page: Page) => page.getByRole("button", { name: "Play", exact: true }).click();
 const now = (page: Page) => page.evaluate(() => performance.now());
 /** Clicks that sounded once the player had time to notice the stop */
@@ -112,7 +112,7 @@ const clickCount = (page: Page, count: number) => page.waitForFunction((n) => wi
 
 test("CA-R54 marks V in the editor, rejects inverted ones, and keeps what is confirmed", TIMING, async ({ page, request }) => {
     const id = await openVideo(page, request, { sync: { syncMethod: "simple", simpleSync: 10000, advancedSync: "" } });
-    await expect(metronome(page)).toHaveAttribute("title", /at least two sync marks/);
+    await expect(metronome(page)).toHaveAttribute("aria-description", /at least two sync marks/);
     await page.locator(".audio-selector .button").click();
     await page.getByRole("button", { name: "Sync marks…" }).click();
     const editor = page.getByRole("dialog", { name: "Sync marks" });
@@ -140,11 +140,11 @@ test("CA-R54 marks V in the editor, rejects inverted ones, and keeps what is con
     await clickCount(page, 3);
     await confirm.click();
     await expect(editor).toHaveCount(0);
-    await expect(metronome(page)).toHaveAttribute("aria-disabled", "false");
+    await expect(metronome(page)).not.toHaveAttribute("aria-disabled", "true");
 
     await openTab(page, `youtube-${VIDEO}`, id);
     await videoReady(page);
-    await expect(metronome(page)).toHaveAttribute("aria-disabled", "false");
+    await expect(metronome(page)).not.toHaveAttribute("aria-disabled", "true");
     await metronome(page).click();
     await play(page);
     await clickCount(page, 7);
@@ -181,6 +181,7 @@ test("CA-R55 CA-N12 pausing, waiting and jumping stop the click, and it comes ba
 test("CA-R55 0.75 is followed, and a speed the video does not offer is not shown", TIMING, async ({ page, request }) => {
     await openVideo(page, request);
     await metronome(page).click();
+    await page.keyboard.press("v");
     await page.locator("#speed").fill("75");
     await page.locator("#speed").press("Enter");
     await page.locator("#speed").blur();
@@ -207,6 +208,7 @@ test("CA-R56 eight clicks before a late video, which is said, and four before th
     await page.locator("#lapMode").selectOption("custom");
     await page.keyboard.press("Escape");
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.getByRole("button", { name: "Loop", exact: true }).click();
 
     await page.getByRole("button", { name: "Restart" }).click();
@@ -232,7 +234,7 @@ test("R55 pressing play before the video is loaded starts it once it is", async 
 
 test("R56 cancelling the count of a late video does not start it", async ({ page, request }) => {
     await openVideo(page, request);
-    await page.getByRole("button", { name: "Count in" }).click();
+    await page.getByRole("button", { name: "Count in", exact: true }).click();
     await play(page);
     await page.waitForTimeout(300);
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -278,13 +280,16 @@ test("CA-N13 without a connection to YouTube the rest goes on", async ({ page, r
 test("CA-N13 nothing covers the video, also in a narrow window, and leaving stops it", async ({ page, request }) => {
     await openVideo(page, request);
     await metronome(page).click();
-    await page.getByRole("button", { name: "Count in" }).click();
+    await page.getByRole("button", { name: "Count in", exact: true }).click();
     for (const width of [1280, 600, 390]) {
         await page.setViewportSize({ width, height: 800 });
         for (const button of [".audio-selector .button", ".track-selector .button", ".practice-button"]) {
+            if (width < 1180 && button !== ".track-selector .button") {
+                await page.getByRole("button", { name: "More", exact: true }).click();
+            }
             await page.locator(button).click();
             expect(await coveredPoints(page), `${button} at ${width}`).toEqual([]);
-            await page.locator(button).click();
+            await page.keyboard.press("Escape");
         }
         await play(page);
         await expect(page.locator(".count-in-display")).toBeVisible();
@@ -294,9 +299,10 @@ test("CA-N13 nothing covers the video, also in a narrow window, and leaving stop
     const size = await page.locator(".player iframe").evaluate((frame) => [frame.clientWidth, frame.clientHeight]);
     expect(Math.min(...size)).toBeGreaterThanOrEqual(200);
 
-    await page.getByRole("button", { name: "Count in" }).click();
+    await page.keyboard.press("c");
     await play(page);
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(1);
+    await page.getByRole("button", { name: "More", exact: true }).click();
     await page.locator(".audio-selector .button").click();
     await page.locator(".audio-list .audio.item", { hasText: "Synth" }).click();
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(5);

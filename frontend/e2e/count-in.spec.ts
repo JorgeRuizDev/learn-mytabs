@@ -62,8 +62,8 @@ test.describe("count in", () => {
         await expect.poll(() => audioIsPaused(page)).toBe(true);
 
         // Enable count in (now usable on external audio sources too)
-        await page.getByRole("button", { name: "Count in" }).click();
-        await expect(page.getByRole("button", { name: "Count in" })).toHaveClass(/active/);
+        await page.getByRole("button", { name: "Count in", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveClass(/active/);
 
         const countInMs = await getCountInMs(page);
 
@@ -85,8 +85,8 @@ test.describe("count in", () => {
         await openExternalAudio(page);
 
         // Enable count in
-        await page.getByRole("button", { name: "Count in" }).click();
-        await expect(page.getByRole("button", { name: "Count in" })).toHaveClass(/active/);
+        await page.getByRole("button", { name: "Count in", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveClass(/active/);
 
         const countInMs = await getCountInMs(page);
 

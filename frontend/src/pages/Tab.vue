@@ -1,16 +1,5 @@
 <script>
-import {
-    ActionBuffer,
-    baseURL,
-    checkFetch,
-    convertAlphaTexSyncPoint,
-    findPreferredTrack,
-    generalError,
-    getSetting,
-    isFirefox,
-    releaseWakeLock,
-    requestWakeLock,
-} from "../app.js";
+import { ActionBuffer, baseURL, checkFetch, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../app.js";
 import { defineComponent } from "vue";
 import { BDropdown, BDropdownDivider, BDropdownItem } from "bootstrap-vue-next";
 import { notify } from "@kyvg/vue3-notification";
@@ -47,7 +36,8 @@ import StrumEditor from "../components/StrumEditor.vue";
 import StrumGuide from "../components/StrumGuide.vue";
 import { readAttacks, readFingering } from "../practice/strum-score.ts";
 import ExportDialog from "../components/ExportDialog.vue";
-import NumberField from "../components/NumberField.vue";
+import RehearsalBar from "../ui/rehearsal/RehearsalBar.vue";
+import PlaybackSettings from "../ui/rehearsal/PlaybackSettings.vue";
 import PracticePanel from "../components/PracticePanel.vue";
 import SyncEditor from "../components/SyncEditor.vue";
 import TrackMixer from "../components/TrackMixer.vue";
@@ -112,11 +102,12 @@ export default defineComponent({
 
     undoCursorDelay: null,
 
-    components: { CueBanner, CuePanel, ExportDialog, NumberField, PracticePanel, StrumEditor, StrumGuide, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
-    emits: ["setFixedHeader"],
+    components: { CueBanner, CuePanel, ExportDialog, PlaybackSettings, PracticePanel, RehearsalBar, StrumEditor, StrumGuide, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
     data() {
         return {
-            isLoggedIn: false, serverMode, pendingRange: null,
+            isLoggedIn: false,
+            serverMode,
+            pendingRange: null,
             title: "",
             artist: "",
             youtube: {},
@@ -131,8 +122,8 @@ export default defineComponent({
             presets: [],
             techniques,
             scoreWarnings: [],
-            showTrackList: false,
-            showAudioList: false,
+            panel: null,
+            libraryPath: "/",
             tab: {},
             playing: false,
             countInSettings: { enabled: false, bars: 1, lapMode: "same", lapBars: 1, subdivide: false, clicks: 0 },
@@ -147,7 +138,6 @@ export default defineComponent({
             // First bar that changed since the marks were confirmed, null if none did
             changedBar: null,
             clickNotice: "",
-            showSyncEditor: false,
             isPreviewing: false,
             // What the counter shows: { bar, bars, beat, beatsPerBar, durationMs }
             countInProgress: null,
@@ -162,10 +152,7 @@ export default defineComponent({
             transpose: 0,
             audioLatency: getAudioLatency(),
             isFollowing: true,
-            showPractice: false,
-            showCues: false,
             isStrumVisible: false,
-            showStrumEditor: false,
             isExporting: false,
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
@@ -196,6 +183,11 @@ export default defineComponent({
             keepAwakeContext: null,
 
             keyEvents: (e) => {
+                if (e.key === "Escape" && this.panel) {
+                    e.preventDefault();
+                    this.$refs.bar.closeWithFocus();
+                    return;
+                }
                 const action = resolveShortcut(e);
                 if (!action) {
                     return;
@@ -209,13 +201,42 @@ export default defineComponent({
             },
             setting: {},
             simpleSyncSecond: -1,
-            toolbarAutoHide: false,
             isInitializingAudio: false, // Flag to prevent sync point clearing during audio init
         };
     },
     computed: {
         strumBook() {
             return this.tab.practice?.strum ?? { patterns: [], assignments: [] };
+        },
+
+        toolbarState() {
+            const track = this.tracks[this.selectedTrack];
+            return {
+                track: track?.name || "Loading…",
+                instrument: track?.instrument || "",
+                playing: this.playing,
+                counting: this.isCountingIn,
+                selected: !!this.playbackRange,
+                ready: this.ready,
+                transpose: this.transpose,
+                speed: formatNumber(this.speed),
+                bpm: this.practiceTempo,
+                loop: this.isLooping,
+                countIn: this.countInSettings.enabled,
+                metronome: this.enableMetronome,
+                metronomeReason: this.metronomeReason,
+                solo: this.mixer.isSolo(this.selectedTrack),
+                mute: this.mixer.isMuted(this.selectedTrack),
+                mixReason: this.synthOnlyReason,
+                canEdit: this.isLoggedIn,
+                compact: this.setting.toolbarAutoHide,
+                video: this.isVideo,
+                sections: this.sections,
+                section: this.currentSection,
+                countInLaps: this.countInLaps,
+                hasCues: !serverMode && this.ready,
+                strumming: this.isStrumVisible,
+            };
         },
 
         animatedCursor() {
@@ -287,8 +308,8 @@ export default defineComponent({
             const track = this.tracks[this.selectedTrack];
             if (!track || !this.presets.length) return this.fontStatus;
             const bank = track.drums ? 128 : 0;
-            const preset = this.presets.find(p => p.bank === bank && p.presetNumber === track.program);
-            const fallback = track.drums && this.presets.find(p => p.bank === bank && p.presetNumber === 0);
+            const preset = this.presets.find((p) => p.bank === bank && p.presetNumber === track.program);
+            const fallback = track.drums && this.presets.find((p) => p.bank === bank && p.presetNumber === 0);
             return preset?.name || (fallback ? fallback.name + " (fallback kit)" : "Preset unavailable");
         },
 
@@ -537,8 +558,9 @@ export default defineComponent({
     async mounted() {
         this.isLoggedIn = await isLoggedIn();
         this.setting = getSetting();
-        this.toolbarHidden = this.setting.toolbarAutoHide;
         this.tabID = this.$route.params.id;
+        const origin = history.state?.back;
+        if (!serverMode && origin && this.$router.resolve(origin).meta.library) this.libraryPath = origin;
         const urlParams = new URLSearchParams(window.location.search);
 
         try {
@@ -579,32 +601,6 @@ export default defineComponent({
 
             // Warm up the audio device on first interaction
             window.addEventListener("pointerdown", this.keepAudioDeviceAwake, { once: true });
-
-            // Close open lists when clicking outside
-            this._onDocumentClick = (e) => {
-                try {
-                    // Track list
-                    if (this.showTrackList) {
-                        const sel = this.$refs.trackSelector;
-                        const list = this.$refs.trackList.$el;
-                        if (!sel.contains(e.target) && !list.contains(e.target)) {
-                            this.showTrackList = false;
-                        }
-                    }
-
-                    // Audio list
-                    if (this.showAudioList) {
-                        const sel = this.$refs.audioSelector;
-                        const list = this.$refs.audioList;
-                        if (!sel.contains(e.target) && !list.contains(e.target)) {
-                            this.showAudioList = false;
-                        }
-                    }
-                } catch (err) {
-                    console.error(err);
-                }
-            };
-            window.addEventListener("click", this._onDocumentClick);
         } catch (e) {
             notify({
                 type: "error",
@@ -629,11 +625,6 @@ export default defineComponent({
         window.removeEventListener("keydown", this.keyEvents);
         window.removeEventListener("pointerdown", this.keepAudioDeviceAwake);
         this.closeKeepAwakeContext();
-
-        if (this._onDocumentClick) {
-            window.removeEventListener("click", this._onDocumentClick);
-            this._onDocumentClick = undefined;
-        }
 
         this.socket?.disconnect();
     },
@@ -918,6 +909,10 @@ export default defineComponent({
 
         runShortcut(action) {
             const actions = {
+                configureSpeed: () => this.setPanel("speed"),
+                configureLoop: () => this.setPanel("loop"),
+                configureCountIn: () => this.setPanel("countIn"),
+                configureMetronome: () => this.setPanel("metronome"),
                 playPause: () => this.playPause(),
                 returnToStart: () => this.returnToStart(),
                 previousBar: () => this.moveToBar(-1),
@@ -961,7 +956,7 @@ export default defineComponent({
         keepFocus(e) {
             if (e.target.closest("button")) {
                 e.preventDefault();
-                if (isTextField(document.activeElement)) {
+                if (isTextField(document.activeElement) || document.activeElement.matches(".toolbar button")) {
                     document.activeElement.blur();
                 }
             }
@@ -1259,7 +1254,7 @@ export default defineComponent({
 
         leaveMedia() {
             this.stopPreview();
-            this.showSyncEditor = false;
+            if (this.panel === "sync") this.panel = null;
             this.mediaClick?.stop();
             this.mediaClick = null;
             this.mediaMap = null;
@@ -1413,13 +1408,12 @@ export default defineComponent({
         },
 
         openSyncEditor() {
-            this.closeAllList();
-            this.showSyncEditor = true;
+            this.setPanel("sync");
         },
 
         closeSyncEditor() {
             this.stopPreview();
-            this.showSyncEditor = false;
+            if (this.panel === "sync") this.panel = null;
         },
 
         /** Marks being edited, applied at once to the cursor and the click. */
@@ -1486,9 +1480,14 @@ export default defineComponent({
                 this.applySync(media);
                 this.api.updateSyncPoints();
                 this.refreshSync();
-                this.showSyncEditor = false;
+                if (this.panel === "sync") this.panel = null;
             }
             notify({ type: "success", text: "Sync marks confirmed. The metronome can follow this recording." });
+        },
+
+        setMetronomeLevel(value) {
+            this.mixer.setMetronome(value);
+            this.changeMix();
         },
 
         changeMix() {
@@ -1732,12 +1731,12 @@ export default defineComponent({
                 if (this.setting.scoreColor === "dark") {
                     displayResources = {
                         ...displayResources,
-                        staffLineColor: "#6D6D6D",
-                        barSeparatorColor: "#6D6D6D",
-                        mainGlyphColor: "#A4A4A4",
-                        secondaryGlyphColor: "#A4A4A4",
-                        scoreInfoColor: "#A3A3A3",
-                        barNumberColor: "#6D6D6D",
+                        staffLineColor: "#777f8d",
+                        barSeparatorColor: "#777f8d",
+                        mainGlyphColor: "#e0e3e9",
+                        secondaryGlyphColor: "#e0e3e9",
+                        scoreInfoColor: "#c1c6d1",
+                        barNumberColor: "#a7adbb",
                     };
                 }
 
@@ -1745,7 +1744,6 @@ export default defineComponent({
 
                 if (this.setting.scoreStyle === "horizontal-tab") {
                     layoutMode = alphaTab.LayoutMode.Horizontal;
-                    this.$emit("setFixedHeader", true);
                 }
 
                 this.api = new alphaTab.AlphaTabApi(this.$refs.bassTabContainer, {
@@ -1860,8 +1858,7 @@ export default defineComponent({
                     }
                     const map = this.getBarMap();
                     if (!this.linearMidi) {
-                        this.writtenRoute = map.bars.some((bar, i) => bar.index !== i) ?
-                            map.bars.map(bar => bar.index + 1).join(" → ") : "";
+                        this.writtenRoute = map.bars.some((bar, i) => bar.index !== i) ? map.bars.map((bar) => bar.index + 1).join(" → ") : "";
                     }
                     this.barCount = map.barCount;
                     this.updateSections(map);
@@ -2020,7 +2017,7 @@ export default defineComponent({
                             name = instrument(track);
                         }
                         this.tracks.push({
-                            drums: track.staves.some(s => s.isPercussion),
+                            drums: track.staves.some((s) => s.isPercussion),
                             instrument: instrument(track),
                             id: track.index,
                             name,
@@ -2366,8 +2363,7 @@ export default defineComponent({
             const track = this.api.score.tracks[this.selectedTrack];
             this.hasStrings = track.staves.some(this.hasTablature);
             this.drumHits = drumLegend(track);
-            this.keyboardStaves = !this.hasStrings && !track.staves.some(s => s.isPercussion) && track.staves.length > 1 ?
-                track.staves.filter(s => s.showStandardNotation).length : 0;
+            this.keyboardStaves = !this.hasStrings && !track.staves.some((s) => s.isPercussion) && track.staves.length > 1 ? track.staves.filter((s) => s.showStandardNotation).length : 0;
             this.api.settings.display.staveProfile = this.hasStrings ? this.getStaveProfile() : StaveProfile.Score;
             this.api.updateSettings();
         },
@@ -2398,41 +2394,43 @@ export default defineComponent({
             this.closeAllList();
         },
 
-        showList(type) {
-            const showCues = type === "cues" && !this.showCues;
-            if (type === "cues") {
-                this.closeAllList();
-                this.showCues = showCues;
+        toolbarCommand(command) {
+            const commands = {
+                start: this.returnToStart,
+                play: this.playPause,
+                restart: this.playFromHighlightedRange,
+                loop: this.toggleLoop,
+                countIn: this.toggleCountIn,
+                metronome: this.toggleMetronome,
+                edit: this.edit,
+                solo: () => this.toggleTrackMix("solo"),
+                mute: () => this.toggleTrackMix("mute"),
+                strumming: () => this.isStrumVisible = !this.isStrumVisible,
+            };
+            commands[command]();
+        },
+
+        toggleTrackMix(command) {
+            if (this.synthOnlyReason) {
+                notify({ type: "warn", text: this.synthOnlyReason });
                 return;
             }
-            this.showCues = false;
-            this.showStrumEditor = false;
-            if (type === "track") {
-                this.showTrackList = !this.showTrackList;
-                this.showAudioList = false;
-                this.showPractice = false;
-            } else if (type === "audio") {
-                this.showAudioList = !this.showAudioList;
-                this.showTrackList = false;
-                this.showPractice = false;
-            } else if (type === "practice") {
-                this.showPractice = !this.showPractice;
-                this.showTrackList = false;
-                this.showAudioList = false;
-            }
+            if (command === "solo") this.mixer.toggleSolo(this.selectedTrack);
+            else this.mixer.toggleMute(this.selectedTrack);
+            this.changeMix();
+        },
+
+        setPanel(panel) {
+            if (this.panel === "sync" && panel !== "sync") this.stopPreview();
+            this.panel = panel;
         },
 
         closeAllList() {
-            this.showTrackList = false;
-            this.showAudioList = false;
-            this.showPractice = false;
-            this.showCues = false;
-            this.showStrumEditor = false;
+            this.setPanel(null);
         },
 
         editStrums() {
-            this.closeAllList();
-            this.showStrumEditor = true;
+            this.setPanel("strum");
         },
 
         edit() {
@@ -2451,9 +2449,9 @@ export default defineComponent({
         savePractice(changes) {
             if (this._isLeaving || !this.tab.practice) return;
             const patch = JSON.parse(JSON.stringify(changes));
-            if (Object.keys(patch).every(key => JSON.stringify(this.tab.practice[key]) === JSON.stringify(patch[key]))) return;
+            if (Object.keys(patch).every((key) => JSON.stringify(this.tab.practice[key]) === JSON.stringify(patch[key]))) return;
             Object.assign(this.tab.practice, patch);
-            editSong(this.tabID, data => Object.assign(data.practice, patch)).catch(generalError);
+            editSong(this.tabID, (data) => Object.assign(data.practice, patch)).catch(generalError);
         },
         getConfig(key, defaultValue) {
             if (!serverMode) return this.tab.practice[key] ?? defaultValue;
@@ -2542,8 +2540,9 @@ export default defineComponent({
 
 <template>
     <div class="main" :class='{ "light": this.setting.scoreColor === "light", "with-video": isVideo, "with-strum": isStrumVisible }'>
+        <router-link class="library-link" :to="libraryPath"><font-awesome-icon icon="arrow-left" /> Library</router-link>
         <h1>{{ tab.title }}</h1>
-        <h2>
+        <h2 v-if="tab.artist">
             <router-link v-if="!serverMode && tab.artist" :to="{ name: 'artist', params: { artist: tab.artist } }">{{ tab.artist }}</router-link>
             <template v-else>{{ tab.artist }}</template>
         </h2>
@@ -2554,7 +2553,7 @@ export default defineComponent({
         <div ref="bassTabContainer" v-pre></div>
 
         <!-- Just add a margin, don't let youtube player overlay the tab -->
-        <div :class='{ "yt-margin": currentAudio.startsWith("youtube-") }'></div>
+        <div v-if="isVideo" class="yt-margin"></div>
 
         <div class="count-in-display" v-if="isWaitingForMedia" role="status">Waiting for the recording…</div>
         <div class="count-in-display" v-else-if="countInProgress">
@@ -2594,7 +2593,8 @@ export default defineComponent({
         <div class="media-problem" role="alert" v-if="mediaProblem">
             <span>{{ mediaProblem.text }}</span>
             <button type="button" class="btn btn-primary" @click="audioSynth()">Use Synth</button>
-            <button type="button" class="btn btn-secondary" v-for="audio in audioList.filter((audio) => currentAudio !== `audio-${audio.filename}`).slice(0, 2)" :key="audio.filename" @click="audioFile(audio.filename)">
+            <button type="button" class="btn btn-secondary" v-for="audio in audioList.filter((audio) => currentAudio !== `audio-${audio.filename}`).slice(0, 2)" :key="audio.filename"
+                @click="audioFile(audio.filename)">
                 Use {{ audio.filename }}
             </button>
             <button type="button" class="btn btn-secondary" v-if="mediaProblem.isFatal" @click="retryMedia()">Try again</button>
@@ -2603,162 +2603,81 @@ export default defineComponent({
 
         <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
 
-        <dialog ref="scoreView" class="score-view" v-if="ready" @keydown.stop>
-            <button type="button" class="btn btn-secondary float-end" @click="$refs.scoreView.close()">Close</button>
-            <h4>{{ tracks[selectedTrack].name }}</h4>
-            <p>Requested {{ tracks[selectedTrack].instrument }} · Sonivox {{ soundingPreset }}</p>
-            <label v-if="hasStrings">Notation
-                <select :value="setting.scoreStyle" @change="updateView('scoreStyle', $event.target.value)">
-                    <option value="tab">Tablature</option>
-                    <option value="score">Staff</option>
-                    <option value="score-tab">Both</option>
-                    <option value="auto">As written</option>
-                    <option value="horizontal-tab">Horizontal tab</option>
-                </select>
-            </label>
-            <label v-if="keyboardStaves">Keyboard staves
-                <select :value="keyboardStaves" @change="updateView('keyboardStaves', Number($event.target.value))">
-                    <option :value="1">One</option><option :value="2">Two</option>
-                </select>
-            </label>
-            <label>Zoom
-                <select :value="setting.scale" @change="updateView('scale', Number($event.target.value))">
-                    <option v-for="zoom in [0.5, 0.75, 1, 1.25, 1.5, 2]" :key="zoom" :value="zoom">{{ zoom * 100 }}%</option>
-                </select>
-            </label>
-            <label>Bars per line
-                <select :value="setting.barsPerRow" @change="updateView('barsPerRow', Number($event.target.value))">
-                    <option :value="0">Automatic</option>
-                    <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
-                </select>
-            </label>
-            <details v-if="drumHits.length"><summary>Drum legend</summary>
-                <div v-for="hit in drumHits" :key="hit">{{ hit }}</div>
-            </details>
-            <details v-if="writtenRoute"><summary>Written playback order</summary>{{ writtenRoute }}</details>
-            <details v-if="scoreWarnings.length"><summary>Score warnings</summary>
-                <p v-for="warning in scoreWarnings" :key="warning">{{ warning }}</p>
-            </details>
-            <details><summary>Technique playback</summary>
-                <table><tbody><tr v-for="[name, sound] in techniques" :key="name">
-                    <th scope="row">{{ name }}</th><td>{{ sound }}</td>
-                </tr></tbody></table>
-            </details>
-            <p v-if="linearMidi">Rehearsal loop · straight through the selection</p>
-        </dialog>
-        <div class="toolbar" @mousedown="keepFocus" :class='{ "auto-hide": setting.toolbarAutoHide }'>
-            <div class="scroll">
-                <div class="track-selector selector" ref="trackSelector">
-                    <button type="button" class="button" :aria-expanded="showTrackList" title="Tracks and mix" @click='showList("track")'>
-                        <span v-if="tracks.length > 0">{{ tracks[selectedTrack].name }}</span>
-                        <span v-else>Loading...</span>
-                    </button>
-                </div>
+        <RehearsalBar ref="bar" :state="toolbarState" :panel="panel" @update:panel="setPanel"
+            @command="toolbarCommand" @section="goToSection" @mousedown="keepFocus">
+            <section class="score-view" v-if="panel === 'view' && ready">
+                <button type="button" class="btn btn-secondary float-end" @click="closeAllList()">Close</button>
+                <h4>{{ tracks[selectedTrack].name }}</h4>
+                <p>Requested {{ tracks[selectedTrack].instrument }} · Sonivox {{ soundingPreset }}</p>
+                <label v-if="hasStrings">Notation
+                    <select :value="setting.scoreStyle" @change="updateView('scoreStyle', $event.target.value)">
+                        <option value="tab">Tablature</option>
+                        <option value="score">Staff</option>
+                        <option value="score-tab">Both</option>
+                        <option value="auto">As written</option>
+                        <option value="horizontal-tab">Horizontal tab</option>
+                    </select>
+                </label>
+                <label v-if="keyboardStaves">Keyboard staves
+                    <select :value="keyboardStaves" @change="updateView('keyboardStaves', Number($event.target.value))">
+                        <option :value="1">One</option><option :value="2">Two</option>
+                    </select>
+                </label>
+                <label>Zoom
+                    <select :value="setting.scale" @change="updateView('scale', Number($event.target.value))">
+                        <option v-for="zoom in [0.5, 0.75, 1, 1.25, 1.5, 2]" :key="zoom" :value="zoom">{{ zoom * 100 }}%</option>
+                    </select>
+                </label>
+                <label>Bars per line
+                    <select :value="setting.barsPerRow" @change="updateView('barsPerRow', Number($event.target.value))">
+                        <option :value="0">Automatic</option>
+                        <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
+                    </select>
+                </label>
+                <details v-if="drumHits.length">
+                    <summary>Drum legend</summary>
+                    <div v-for="hit in drumHits" :key="hit">{{ hit }}</div>
+                </details>
+                <details v-if="writtenRoute"><summary>Written playback order</summary>{{ writtenRoute }}</details>
+                <details v-if="scoreWarnings.length">
+                    <summary>Score warnings</summary>
+                    <p v-for="warning in scoreWarnings" :key="warning">{{ warning }}</p>
+                </details>
+                <details>
+                    <summary>Technique playback</summary>
+                    <table>
+                        <tbody>
+                            <tr v-for="[name, sound] in techniques" :key="name">
+                                <th scope="row">{{ name }}</th>
+                                <td>{{ sound }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </details>
+                <p v-if="linearMidi">Rehearsal loop · straight through the selection</p>
+            </section>
 
-                <button v-if="ready" type="button" class="btn btn-secondary" @click="$refs.scoreView.showModal()">View</button>
-                <div class="audio-selector selector" ref="audioSelector">
-                    <button type="button" class="button" :aria-expanded="showAudioList" @click='showList("audio")'>
-                        Audio
-                    </button>
-                </div>
-
-                <select v-if="sections.length > 0" class="form-select section-select" aria-label="Go to section" :value="currentSection"
-                    @change="goToSection(Number($event.target.value)); $event.target.value = currentSection; $event.target.blur()">
-                    <option value="" disabled>Section</option>
-                    <option v-for="section in sections" :key="section.index + section.name" :value="section.index">{{ section.name }}</option>
-                </select>
-
-                <button type="button" class="btn btn-secondary" aria-label="Return to the start" title="Return to the start (Backspace)" @click="returnToStart()">
-                    <font-awesome-icon :icon='["fas", "backward-step"]' />
-                </button>
-
-                <button class="btn btn-warning" @click="playFromHighlightedRange()" v-if="playbackRange">
-                    <font-awesome-icon :icon='["fas", "play"]' />
-                    Restart
-                </button>
-
-                <button class="btn btn-primary" title="Space" @click="playPause" :class="{ active: playing }">
-                    <span v-if="!playing">
-                        <font-awesome-icon :icon='["fas", "play"]' />
-                        Play
-                    </span>
-                    <span v-else-if="isCountingIn">
-                        <font-awesome-icon :icon='["fas", "xmark"]' />
-                        Cancel
-                    </span>
-                    <span v-else>
-                        <font-awesome-icon :icon='["fas", "pause"]' />
-                        Pause
-                    </span>
-                </button>
-                <button class="btn btn-secondary" title="L" :aria-pressed="isLooping" @click="toggleLoop()" :class="{ active: isLooping }">
-                    <font-awesome-icon :icon='["fas", "check"]' v-if="isLooping" />
-                    Loop
-                </button>
-                <div class="loop-bars" v-if="loopBars" role="group" aria-label="Selected bars">
-                    <NumberField class="form-control" aria-label="First bar" min="1" :max="loopBars.to + 1" step="1" :value="loopBars.from + 1" @commit='setLoopEdge("from", $event - 1)' />
-                    <small v-if="loopNotes.from">from beat {{ loopNotes.from }}</small>
-                    –
-                    <NumberField class="form-control" aria-label="Last bar" :min="loopBars.from + 1" :max="barCount" step="1" :value="loopBars.to + 1" @commit='setLoopEdge("to", $event - 1)' />
-                    <small v-if="loopNotes.to">until beat {{ loopNotes.to }}</small>
-                </div>
-                <button class="btn btn-secondary" title="C" :aria-pressed="countInSettings.enabled" @click="toggleCountIn()" :class="{ active: countInSettings.enabled }">
-                    <font-awesome-icon :icon='["fas", "check"]' v-if="countInSettings.enabled" />
-                    Count in
-                </button>
-                <small v-if="countInLaps">{{ countInLaps }}</small>
-                <button
-                    class="btn btn-secondary metronome"
-                    :title='metronomeReason || "N"'
-                    :aria-pressed="enableMetronome"
-                    :aria-disabled="!!metronomeReason"
-                    @click="toggleMetronome()"
-                    :class="{ active: enableMetronome, disabled: !!metronomeReason }"
-                >
-                    <font-awesome-icon :icon='["fas", "check"]' v-if="enableMetronome" />
-                    Metronome
-                </button>
-
-                <div class="select-percentage">
-                    <label for="speed">Speed:</label>
-                    <input id="speed" type="number" class="form-control" min="20" max="1000" step="any" v-model="speedText" @change="tidySpeedText()" /> %
-                </div>
-                <div class="tempo" role="group" aria-label="Tempo">
-                    <button type="button" class="btn btn-secondary" aria-label="One BPM slower" title="−" @click="stepTempo(-1)">−</button>
-                    <span class="tempo-value" :title="`Written: ${writtenTempo} BPM`">
-                        <strong>{{ practiceTempo }}</strong> BPM
-                        <small>written {{ writtenTempo }}</small>
-                    </span>
-                    <button type="button" class="btn btn-secondary" aria-label="One BPM faster" title="+" @click="stepTempo(1)">+</button>
-                    <button type="button" class="btn btn-secondary" aria-label="Reset the tempo" title="Reset the tempo" :disabled="speed === 100" @click="setSpeed(100)">
-                        <font-awesome-icon :icon='["fas", "rotate-left"]' />
-                    </button>
-                </div>
-
-                <button type="button" class="btn btn-secondary practice-button" :aria-expanded="showPractice" @click='showList("practice")'>Options</button>
-                <button type="button" class="btn btn-secondary" v-if="!serverMode && ready" :aria-expanded="showCues" @click='showList("cues")'>Cues</button>
-                <button type="button" class="btn btn-secondary" v-if="!serverMode && ready" :aria-pressed="isStrumVisible" :class="{ active: isStrumVisible }" @click="isStrumVisible = !isStrumVisible">Strumming</button>
-
-                <div class="btn-edit" v-if="isLoggedIn">
-                    <button class="btn btn-secondary" @click="edit()">
-                        Edit
-                    </button>
-                </div>
-            </div>
-
+            <PlaybackSettings
+                v-if="panel === 'speed' || panel === 'loop' || panel === 'metronome'"
+                :panel="panel" v-model:speed-text="speedText" :speed="speed" :bpm="practiceTempo" :written-bpm="writtenTempo"
+                :loop="loopBars" :loop-notes="loopNotes" :bar-count="barCount" :current-bar="cursor.bar + 1"
+                :metronome-level="mixer.metronome" :metronome-reason="metronomeReason"
+                @tidy-speed="tidySpeedText" @step="stepTempo" @reset="setSpeed(100)" @edge="setLoopEdge"
+                @level="setMetronomeLevel" @close="closeAllList"
+            />
             <PracticePanel
-                v-if="showPractice"
+                v-if="panel === 'practice' || panel === 'countIn' || panel === 'transpose'" :section="panel"
                 v-model:count-in="countInSettings"
                 v-model:transpose="transpose"
                 :plan="countInPreview"
                 :transpose-blocked="synthOnlyReason"
                 :latency="audioLatency"
                 @update:latency="setLatency"
-                @close="showPractice = false"
+                @close="closeAllList()"
             />
 
             <CuePanel
-                v-if="showCues"
+                v-if="panel === 'cues'"
                 class="list"
                 :cues="tab.cues"
                 :tracks="tracks"
@@ -2775,11 +2694,11 @@ export default defineComponent({
                 @installed="prepareVoices()"
                 :find-cues="findCues"
                 @export="openExport()"
-                @close="showCues = false"
+                @close="closeAllList()"
             />
 
             <StrumEditor
-                v-if="showStrumEditor"
+                v-if="panel === 'strum'"
                 class="list"
                 :book="strumBook"
                 :track="selectedTrack"
@@ -2788,11 +2707,11 @@ export default defineComponent({
                 :cursor-bar="cursor.bar"
                 :attacks-of="attacksOf"
                 @change='setConfig("strum", $event)'
-                @close="showStrumEditor = false"
+                @close="closeAllList()"
             />
 
             <SyncEditor
-                v-if="showSyncEditor && editableMedia"
+                v-if="panel === 'sync' && editableMedia"
                 class="list"
                 :key="currentAudio"
                 :media="editableMedia"
@@ -2808,8 +2727,7 @@ export default defineComponent({
             />
 
             <TrackMixer
-                v-if="showTrackList"
-                ref="trackList"
+                v-if="panel === 'track'"
                 class="list"
                 :tracks="tracks"
                 :selected="selectedTrack"
@@ -2824,44 +2742,46 @@ export default defineComponent({
                 :has-guide="!serverMode"
                 v-model:guide-visible="isGuideVisible"
                 v-model:marks-visible="areMarksVisible"
-                @edit-cues='showList("cues")'
+                @edit-cues='setPanel("cues")'
                 @export-mix="exportMix()"
                 @import-mix="$refs.mixFile.click()"
-                @close="showTrackList = false"
+                @close="closeAllList()"
             />
 
             <input type="file" ref="mixFile" accept=".json" aria-label="Mix file" hidden @change="importMix($event.target)" />
 
-            <div class="audio-list list" v-if="showAudioList" ref="audioList">
+            <div class="audio-list list" v-if="panel === 'audio'">
                 <div class="p-2 text-end list-header">
-                    <font-awesome-icon :icon='["fas", "xmark"]' class="me-2 close" @click="showAudioList = false" />
+                    <button class="btn-close" aria-label="Close" @click="closeAllList()"></button>
                 </div>
 
-                <div class="audio item" @click="audioSynth" :class='{ active: currentAudio === "synth" }'>
+                <button type="button" class="audio item" @click="audioSynth" :class='{ active: currentAudio === "synth" }'>
                     <div class="name">Synth</div>
-                </div>
+                </button>
 
-                <div class="audio item" @click="audioBackingTrack" :class='{ active: currentAudio === "backingTrack" }' v-if="enableBackingTrack">
+                <button type="button" class="audio item" @click="audioBackingTrack" :class='{ active: currentAudio === "backingTrack" }' v-if="enableBackingTrack">
                     <div class="name">Embedded Backing Track</div>
-                </div>
+                </button>
 
-                <div class="audio item" @click="audioYoutube(youtube.videoID)" v-for="youtube in youtubeList" :key="youtube.videoID" :class='{ active: currentAudio === "youtube-" + youtube.videoID }'>
+                <button type="button" class="audio item" @click="audioYoutube(youtube.videoID)" v-for="youtube in youtubeList" :key="youtube.videoID"
+                    :class='{ active: currentAudio === "youtube-" + youtube.videoID }'>
                     <div class="name">Youtube: {{ youtube.videoID }}</div>
-                </div>
+                </button>
 
-                <div class="audio item" @click="audioFile(audio.filename)" v-for="audio in audioList" :key="audio.filename" :class='{ active: currentAudio === "audio-" + audio.filename }'>
+                <button type="button" class="audio item" @click="audioFile(audio.filename)" v-for="audio in audioList" :key="audio.filename"
+                    :class='{ active: currentAudio === "audio-" + audio.filename }'>
                     <div class="name">{{ audio.filename }}</div>
-                </div>
+                </button>
 
                 <!-- No Audio -->
-                <div
+                <button type="button"
                     class="audio item"
                     @click='currentAudio = "none";
                     closeAllList()'
                     :class='{ active: currentAudio === "none" }'
                 >
                     <div class="name">No Audio (Mute)</div>
-                </div>
+                </button>
 
                 <button type="button" class="btn btn-secondary ms-4 mt-3" v-if="isLoggedIn && editableMedia && !mediaProblem?.isFatal" @click="openSyncEditor()">Sync marks…</button>
 
@@ -2870,43 +2790,40 @@ export default defineComponent({
                 </div>
             </div>
 
-            <!-- USE v-show, because youtube player is not vue  -->
-            <div v-show='currentAudio.startsWith("youtube-") || currentAudio.startsWith("audio-")' class="player-container">
-                <!-- Simple sync edit -->
-                <div class="sync-offset ps-3 pe-3 p-2" v-if='syncMethod === "simple" && isLoggedIn && setting.showSyncOffset'>
+            <template #media>
+                <!-- USE v-show, because youtube player is not vue  -->
+                <div v-show='currentAudio.startsWith("youtube-") || currentAudio.startsWith("audio-")' class="player-container">
+                    <!-- Simple sync edit -->
+                    <div class="sync-offset ps-3 pe-3 p-2" v-if='syncMethod === "simple" && isLoggedIn && setting.showSyncOffset'>
                     Sync Offset: <input type="number" class="form-control" min="-100000" max="100000" step="0.1" v-model="simpleSyncSecond" /> s
                 </div>
 
-                <!-- Youtube Player -->
-                <div v-show='currentAudio.startsWith("youtube-")'>
-                    <div ref="youtube" class="player"></div>
-                </div>
+                    <!-- Youtube Player -->
+                    <div v-show='currentAudio.startsWith("youtube-")'>
+                        <div ref="youtube" class="player"></div>
+                    </div>
 
-                <!-- Audio Player -->
-                <audio ref="audioPlayer" class="player" controls v-show='currentAudio.startsWith("audio-")' hidden></audio>
-            </div>
-        </div>
+                    <!-- Audio Player -->
+                    <audio ref="audioPlayer" class="player" controls v-show='currentAudio.startsWith("audio-")' hidden></audio>
+                </div>
+            </template>
+        </RehearsalBar>
     </div>
 </template>
 
 <style scoped lang="scss">
-@import "../styles/vars.scss";
-
-$toolbar-height: 60px;
-// Same as the player in youtube-source.ts
-$youtube-width: 356px;
-$youtube-height: 200px;
-
-// Light Score
-
 .main {
-    width: 95%;
-    color: #d6d6d6;
-    margin: 0 auto $toolbar-height auto;
+    width: 100%;
+    --bar-height: 72px;
+    --video-height: 200px;
+    min-height: 100dvh;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    padding-bottom: var(--bar-height);
 
     &.light {
         background-color: #f1f1f1;
-        padding-top: 30px;
+        color: #242831;
 
         h1,
         h2 {
@@ -2917,21 +2834,21 @@ $youtube-height: 200px;
 
 .yt-margin {
     width: 1px;
-    height: $youtube-height !important;
+    height: var(--video-height);
 }
 
 .count-in-display {
     position: fixed;
-    bottom: $toolbar-height + 20px;
+    bottom: calc(var(--bar-height) + 20px);
     left: 50%;
     transform: translateX(-50%);
     z-index: 1002;
     padding: 10px 22px;
     border-radius: 6px;
-    background-color: rgba(50, 57, 62, 0.95);
+    background-color: var(--raised);
     color: white;
     text-align: center;
-    white-space: nowrap;
+    max-width: 95vw;
     pointer-events: none;
 
     .beat {
@@ -2954,7 +2871,7 @@ $youtube-height: 200px;
 
 .follow-button {
     position: fixed;
-    bottom: $toolbar-height + 20px;
+    bottom: calc(var(--bar-height) + 20px);
     right: 20px;
     z-index: 1001;
 }
@@ -2962,13 +2879,13 @@ $youtube-height: 200px;
 .click-notice,
 .media-problem {
     position: fixed;
-    bottom: $toolbar-height + 20px;
+    bottom: calc(var(--bar-height) + 20px);
     left: 20px;
     z-index: 1002;
     max-width: min(420px, calc(100vw - 40px));
     padding: 10px 16px;
     border-radius: 6px;
-    background-color: rgba(50, 57, 62, 0.95);
+    background-color: var(--raised);
     color: white;
 }
 
@@ -2989,382 +2906,153 @@ $youtube-height: 200px;
     }
 }
 
-// Room for the strumming guide
-$strum-height: 160px;
-$strum-height-small: 200px;
-
+// Room for the strumming guide, whose buttons take two lines on narrow screens
 .with-strum {
-    margin-bottom: $toolbar-height + $strum-height;
+    --strum-height: 160px;
+    padding-bottom: calc(var(--bar-height) + var(--strum-height));
+
+    @media (max-width: 900px) {
+        --strum-height: 200px;
+    }
 
     .count-in-display,
     .follow-button,
     .click-notice,
     .media-problem {
-        bottom: $toolbar-height + $strum-height + 20px;
-    }
-
-    // The buttons of the guide take two lines
-    @media (max-width: 900px) {
-        margin-bottom: $toolbar-height + $strum-height-small;
-
-        .count-in-display,
-        .follow-button,
-        .click-notice,
-        .media-problem {
-            bottom: $toolbar-height + $strum-height-small + 20px;
-        }
+        bottom: calc(var(--bar-height) + var(--strum-height) + 20px);
     }
 }
 
 // Nothing may cover the video (N13)
 .with-video {
-    .count-in-display {
-        left: calc((100% - #{$youtube-width}) / 2);
-    }
-
-    .follow-button {
-        right: $youtube-width + 20px;
+    .count-in-display,
+    .follow-button,
+    .click-notice,
+    .media-problem {
+        bottom: calc(var(--bar-height) + var(--video-height) + 12px);
     }
 
     .strum-guide {
-        right: $youtube-width;
+        bottom: calc(var(--bar-height) + var(--video-height));
     }
 
-    @media (max-width: 900px) {
-        .strum-guide {
-            right: 0;
-            bottom: $toolbar-height + $youtube-height;
-        }
-
-        &.with-strum {
-            .count-in-display,
-            .follow-button,
-            .click-notice,
-            .media-problem {
-                bottom: $toolbar-height + $youtube-height + $strum-height-small + 20px;
-            }
-        }
-
+    &.with-strum {
         .count-in-display,
         .follow-button,
         .click-notice,
         .media-problem {
-            bottom: $toolbar-height + $youtube-height + 20px;
-        }
-
-        .count-in-display {
-            left: 50%;
-        }
-
-        .follow-button {
-            right: 20px;
-        }
-
-        .toolbar .list,
-        .toolbar .practice-panel {
-            bottom: $toolbar-height + $youtube-height;
-            max-height: calc(100vh - #{$toolbar-height + $youtube-height + 20px});
+            bottom: calc(var(--bar-height) + var(--video-height) + var(--strum-height) + 12px);
         }
     }
+}
 
-    .toolbar .practice-panel {
-        margin-right: $youtube-width;
-
-        @media (max-width: 900px) {
-            margin-right: 0;
-        }
+.library-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 20px 0;
+    padding: 8px 14px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    font-weight: 550;
+    &:hover {
+        color: var(--accent);
     }
+}
+
+h1,
+h2 {
+    text-align: center;
+    padding-inline: 16px;
+}
+h1 {
+    margin: 6px 0;
+    font-size: clamp(1.6rem, 3vw, 2.45rem);
+}
+h2 {
+    font-size: 1.05rem;
+    font-weight: 450;
+    color: var(--muted);
+}
+.light h2 a {
+    color: #242831;
+}
+.key-signature {
+    position: absolute;
+    margin-left: 16px;
 }
 
 .score-view {
-    max-width: min(28rem, 95vw);
-    max-height: 85vh;
-    padding: 1rem;
-    border: 0;
-    border-radius: .5rem;
-    overflow-wrap: anywhere;
+    padding: 20px;
     label {
         display: flex;
+        align-items: center;
         justify-content: space-between;
-        gap: 1rem;
-        margin-bottom: .75rem;
+        gap: 10px;
+        margin-bottom: 14px;
     }
+    select {
+        padding: 8px;
+        background: var(--raised);
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        max-width: 55%;
+    }
+    details { border-top: 1px solid var(--edge); padding: 10px 0; }
+    p { color: var(--muted); font-size: .9rem; }
 }
 
-.toolbar {
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid #3c3b40;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    // Above the cursor and the selection handles, for the lists and the panel
-    z-index: 1003;
-
-    .light & {
-        background-color: rgba(33, 37, 41, 0.8);
-    }
-
-    &.auto-hide {
-        transition: transform 0.3s;
-        transform: translateY(calc(100% - 5px));
-
-        &:hover, &:focus-within {
-            transform: translateY(0);
-        }
-    }
-
-    // Allow horizontal scroll
-    .scroll {
-        padding: 8px 15px;
-        display: flex;
-        align-items: center;
-        flex-grow: 4;
-        column-gap: 10px;
-        // The lists open outside this row, so scrolling it does not cut them
-        overflow-x: auto;
-        scrollbar-width: thin;
-
-        > * {
-            flex-shrink: 0;
-        }
-
-        .metronome.disabled {
-            // It explains why when pressed
-            pointer-events: auto;
-        }
-
-        button:focus-visible,
-        input:focus-visible,
-        select:focus-visible {
-            outline: 3px solid #7cb9ff;
-            outline-offset: 1px;
-        }
-
-        .section-select {
-            width: auto;
-            max-width: 150px;
-        }
-
-        #speed {
-            width: 84px;
-        }
-
-        .loop-bars,
-        .tempo {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-
-            input {
-                width: 68px;
-            }
-        }
-
-        .tempo-value {
-            min-width: 92px;
-            text-align: center;
-            line-height: 1.1;
-
-            small {
-                display: block;
-                color: #b4babf;
-            }
-        }
-
-        .btn-edit {
-            flex-grow: 1;
-            text-align: right;
-        }
-
-        .button,
-        .btn {
-            height: 44px;
-            white-space: nowrap;
-        }
-
-        .btn-secondary {
-            &.active {
-                //background-color: lighten($primary, 10%);
-            }
-        }
-
-        .close {
-            cursor: pointer;
-            &:hover {
-                color: white;
-            }
-        }
-    }
-
-    .player-container {
-        position: absolute;
-        bottom: 100%;
-        right: 0;
-        display: flex;
-
-        // align bottom
-        align-items: flex-end;
-
-        white-space: nowrap;
-
-        .player {
-            height: $youtube-height;
-        }
-
-        .sync-offset {
-            color: white;
-            display: flex;
-            align-items: center;
-            background-color: $dark1;
-
-            input {
-                margin: 0 5px;
-                background-color: #32393e;
-                border: 1px solid #555b60;
-                color: white;
-            }
-        }
-    }
-}
-
-.youtube {
-    margin-top: 20px;
-}
-
-h1 {
-    text-align: center;
-    font-size: 45px;
-    font-weight: 300;
-    line-height: 45px;
-    word-break: break-word;
-}
-
-h2 {
-    text-align: center;
-    margin-bottom: 0;
-}
-
-$color: #32393e;
-$padding: 20px;
-
-.selector {
-    .button {
-        cursor: pointer;
-        border: 0;
-        color: inherit;
-        padding: 10px 15px;
-        border-radius: 3px;
-        background-color: $color;
-        user-select: none;
-        transition: background-color 0.2s;
-        white-space: nowrap;
-
-        &:hover {
-            background-color: lighten($color, 10%);
-        }
-    }
-}
-
-.list {
-    position: absolute;
-    background-color: $color;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    backdrop-filter: blur(10px);
-    border-radius: 3px;
-    bottom: $toolbar-height;
-    left: 15px;
-    min-width: 400px;
-    overflow: auto;
-    max-height: calc(100vh - 90px);
-
-    z-index: 1;
-
-    .list-header {
-        position: sticky;
-        top: 0;
-        background-color: $color;
-        border-bottom: 1px solid darken($color, 5%);
-    }
-
+.audio-list {
+    padding: 12px;
     .item {
-        cursor: pointer;
+        display: block;
+        width: 100%;
+        text-align: left;
+        padding: 12px;
+        color: var(--ink);
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        &:hover {
+            background: var(--raised);
+        }
+        &.active {
+            color: var(--accent);
+            background: var(--soft-accent);
+        }
+    }
+}
+
+.player-container {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    display: flex;
+    align-items: flex-end;
+    white-space: nowrap;
+    .player:not([hidden]) {
+        height: var(--video-height);
+        width: min(356px, 100vw);
+    }
+    :deep(iframe) {
+        display: block;
+        max-width: 100vw;
+    }
+    .sync-offset {
         display: flex;
         align-items: center;
-        border-bottom: 1px solid darken($color, 5%);
-
-        &.active {
-            background-color: lighten($color, 8%);
-        }
-
-        .name {
-            flex-grow: 1;
-            font-weight: bold;
-            padding: $padding;
-            height: 100%;
-            border-right: 1px solid darken($color, 5%);
-
-            &:hover {
-                background-color: lighten($color, 2%);
-            }
-        }
-    }
-}
-
-.audio-selector {
-    position: relative;
-}
-
-.track-selector {
-    position: relative;
-}
-
-.select-percentage {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-
-    input {
-        min-width: 90px;
-        border: 0;
-    }
-}
-
-.mobile {
-    h1 {
-        font-size: 20px;
-    }
-
-    h2 {
-        font-size: 16px;
-    }
-
-    .list {
-        width: 100%;
-        left: 0;
-    }
-
-    .toolbar {
-        .scroll {
-            overflow-x: scroll;
-        }
-
-        .player-container {
-            .sync-offset {
-                display: none;
-            }
-        }
-    }
-
-    .speed {
+        background: var(--surface);
         input {
-            width: 100px;
+            margin: 0 5px;
+            max-width: 100px;
         }
     }
-}
-
-.key-signature {
-    position: absolute;
-    margin-left: 30px;
+    @media (max-width: 680px) {
+        .sync-offset {
+            display: none;
+        }
+    }
 }
 </style>

@@ -8,6 +8,7 @@ async function importFile(page: Page, name: string, buffer: Buffer) {
     await page.goto("/new-tab");
     await page.locator('input[type="file"]').setInputFiles({ name, buffer, mimeType: "application/octet-stream" });
     await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
 }
 
@@ -20,6 +21,7 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     await importFile(page, "song.gp", score);
     const song = page.url();
     await page.getByRole("button", { name: "Loop", exact: true }).click();
+    await page.keyboard.press("Shift+l");
     await page.getByLabel("Last bar").fill("3");
     await page.getByLabel("Last bar").blur();
     await page.getByRole("button", { name: "Count in", exact: true }).click();
@@ -28,6 +30,8 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     await page.getByRole("button", { name: /Add at bar/ }).click();
     await expect(page.getByRole("group", { name: "Edit Verse" })).toBeVisible();
     await page.reload();
+    await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
+    await page.keyboard.press("Shift+l");
     await expect(page.getByLabel("Last bar")).toHaveValue("3");
     await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -54,6 +58,7 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     expect(gpc.subarray(0, 2).toString()).toBe("PK");
     await importFile(page, "song.gpc", gpc);
     expect(page.url()).not.toBe(song);
+    await page.keyboard.press("Shift+l");
     await expect(page.getByLabel("Last bar")).toHaveValue("3");
     await expect(page.getByRole("option", { name: "Verse" })).toHaveCount(1);
     await page.getByRole("button", { name: "Count in", exact: true }).click();
@@ -157,6 +162,7 @@ test("R13 a loop between notes and the clicks per bar are kept, and travel with 
     await page.goto("/new-tab");
     await page.locator('input[type="file"]').setInputFiles({ name: "demo.gp", mimeType: "application/octet-stream", buffer: readFileSync("../extra/demo-tab.gp") });
     await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
     const ready = () => page.waitForFunction(() => window.api?.isReadyForPlayback && window.api.boundsLookup?.isFinished);
     await ready();
@@ -169,6 +175,7 @@ test("R13 a loop between notes and the clicks per bar are kept, and travel with 
     await page.reload();
     await ready();
     await expect.poll(() => page.evaluate(() => window.api.playbackRange && { startTick: window.api.playbackRange.startTick, endTick: window.api.playbackRange.endTick })).toEqual(loop);
+    await page.keyboard.press("Shift+l");
     await expect(page.locator(".loop-bars")).toContainText("from beat 2");
     await expect(page.locator(".loop-bars")).toContainText("until beat 3");
     await page.locator(".toolbar, .bottom-bar, .player-toolbar").first().screenshot({ path: test.info().outputPath("toolbar.png") }).catch(() => {});

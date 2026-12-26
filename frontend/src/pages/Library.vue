@@ -301,10 +301,6 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="library">
-        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-            <span>{{ cloud.connected ? cloud.email : "Local library · This browser" }}</span>
-            <button v-if="cloud.guests.length" class="btn btn-primary" @click="uploadDialog!.showModal()">Upload local songs ({{ cloud.guests.length }})</button>
-        </div>
         <dialog ref="uploadDialog" class="rounded border p-4">
             <h4>Move local songs to {{ cloud.email }}</h4>
             <p>Selected songs and their audio will sync with this account.</p>
@@ -322,13 +318,16 @@ onBeforeUnmount(() => {
 
         <div class="columns" v-if="ready">
             <nav aria-label="Library">
-                <router-link to="/">All tabs <span>{{ entries.length }}</span></router-link>
-                <router-link to="/recent">Recent <span>{{ counts.recent }}</span></router-link>
-                <router-link to="/favorites">Favorites <span>{{ counts.favorites }}</span></router-link>
-                <router-link to="/created">My creations <span>{{ counts.created }}</span></router-link>
-                <router-link to="/trash">Trash <span>{{ deleted.length }}</span></router-link>
+                <div class="location">{{ cloud.connected ? cloud.email : "Local library · This browser" }}</div>
+                <button v-if="cloud.guests.length" class="btn btn-primary mb-3" @click="uploadDialog!.showModal()">Upload local songs ({{ cloud.guests.length }})</button>
+                <router-link to="/"><font-awesome-icon icon="folder" /> All tabs <span>{{ entries.length }}</span></router-link>
+                <router-link to="/recent"><font-awesome-icon icon="clock" /> Recent <span>{{ counts.recent }}</span></router-link>
+                <router-link to="/favorites"><font-awesome-icon icon="star" /> Favorites <span>{{ counts.favorites }}</span></router-link>
+                <router-link to="/created"><font-awesome-icon icon="music" /> My creations <span>{{ counts.created }}</span></router-link>
+                <router-link to="/trash"><font-awesome-icon icon="trash" /> Trash <span>{{ deleted.length }}</span></router-link>
                 <h2>Lists</h2>
-                <router-link v-for="item in lists" :key="item.id" class="list-link" :to="`/list/${item.id}`">{{ item.name }} <span>{{ listEntries(item).length }}</span></router-link>
+                <router-link v-for="item in lists" :key="item.id" class="list-link"
+                    :to="`/list/${item.id}`"><font-awesome-icon icon="list" /> {{ item.name }} <span>{{ listEntries(item).length }}</span></router-link>
                 <form class="input-group input-group-sm mt-2" @submit.prevent="addList">
                     <input v-model="newList" class="form-control" placeholder="New list" aria-label="New list name" maxlength="512">
                     <button class="btn btn-outline-secondary" :disabled="!newList.trim()">Create</button>
@@ -354,13 +353,16 @@ onBeforeUnmount(() => {
                 </div>
 
                 <search class="filters">
-                    <input
-                        v-model="state.query"
-                        type="search"
-                        class="form-control search-input"
-                        placeholder="Search by title, artist, arrangement or folder..."
-                        aria-label="Search tabs"
-                    >
+                    <div class="query">
+                        <font-awesome-icon icon="magnifying-glass" />
+                        <input
+                            v-model="state.query"
+                            type="search"
+                            class="form-control search-input"
+                            placeholder="Search by title, artist, arrangement or folder..."
+                            aria-label="Search tabs"
+                        >
+                    </div>
                     <select v-model="state.instrument" class="form-select" aria-label="Instrument">
                         <option value="">Any instrument</option>
                         <option v-for="name in families" :key="name" :value="name">{{ name[0].toUpperCase() + name.slice(1) }}</option>
@@ -402,7 +404,7 @@ onBeforeUnmount(() => {
                     <button class="btn btn-sm btn-primary" :disabled="reading > 0" @click="readTracks">{{ reading ? `Reading… ${reading} left` : "Read tracks" }}</button>
                 </div>
 
-                <div class="my-2 d-flex align-items-center gap-2" role="status">
+                <div class="result-count d-flex align-items-center gap-2" role="status">
                     {{ filtered ? `${results.length} of ${inView.length}` : `Total Tabs: ${inView.length}` }}
                     <button v-if="filtered" class="btn btn-sm btn-outline-secondary" @click="clearFilters">Clear filters</button>
                 </div>
@@ -445,7 +447,11 @@ onBeforeUnmount(() => {
                 </button>
 
                 <div v-if="!results.length" class="empty-state text-center py-5">
-                    <p class="text-muted">{{ filtered ? "No tabs match these filters" : "Nothing here yet" }}</p>
+                    <div class="empty-mark">
+                        <font-awesome-icon :icon="filtered ? 'magnifying-glass' : 'music'" />
+                    </div>
+                    <h2>{{ filtered ? "No tabs match these filters" : "Nothing here yet" }}</h2>
+                    <p v-if="!filtered && view !== 'trash'" class="text-muted">Drop a tab file here to open it.</p>
                     <router-link v-if='view !== "trash"' to="/new-tab" class="btn btn-primary">Create or import a tab</router-link>
                 </div>
             </main>
@@ -470,81 +476,116 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .library {
-    max-width: 1400px;
-    margin: 0 auto;
-    padding: 0 20px;
+    max-width: 1368px;
+    margin: auto;
+    padding: 0 24px;
 }
 
 .columns {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr);
-    gap: 30px;
+    gap: clamp(24px, 4vw, 60px);
     align-items: start;
 }
 
 nav {
     position: sticky;
     top: 20px;
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
+    gap: 4px;
 
     a {
         display: flex;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 6px 10px;
-        border-radius: 6px;
+        align-items: center;
+        gap: 12px;
+        padding: 11px 14px;
+        border-radius: 10px;
+        color: var(--muted);
+        font-weight: 500;
         overflow-wrap: anywhere;
 
-        &.router-link-exact-active {
-            background-color: rgba(0, 0, 0, 0.2);
-            font-weight: 600;
+        svg {
+            width: 16px;
+            flex-shrink: 0;
         }
-
         span {
-            color: var(--bs-secondary-color);
+            margin-left: auto;
+            font-size: .82rem;
+        }
+        &:hover {
+            background: var(--surface);
+            color: var(--ink);
+        }
+        &.router-link-exact-active {
+            background: var(--soft-accent);
+            color: var(--accent);
         }
     }
 
-    h2 {
-        margin: 20px 10px 6px;
+    h2,
+    .location {
+        color: var(--muted);
+        margin: 24px 12px 8px;
+        font-size: .83rem;
+        letter-spacing: .01em;
+        overflow-wrap: anywhere;
+    }
+
+    .location {
+        margin-top: 8px;
     }
 }
 
 h1 {
-    margin: 0;
-    font-size: 1.6rem;
-    overflow-wrap: anywhere;
-}
-
-h2 {
-    font-size: 1.1rem;
-    color: var(--bs-secondary-color);
+    margin: 0 16px 0 0;
 }
 
 .filters {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 21px;
 
-    .search-input {
+    .query {
+        position: relative;
         grid-column: 1 / -1;
+        svg {
+            position: absolute;
+            left: 18px;
+            top: 17px;
+            color: var(--muted);
+        }
+        input {
+            padding: 14px 16px 14px 46px;
+        }
+    }
+
+    select {
+        font-size: .88rem;
     }
 }
 
 .custom-tuning {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-
+    gap: 12px;
+    margin-top: 16px;
     legend {
         font-size: 1rem;
     }
-
     label {
         font-size: 13px;
     }
+}
+
+.result-count {
+    min-height: 48px;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: .86rem;
 }
 
 .songs {
@@ -552,28 +593,57 @@ h2 {
     padding: 0;
     list-style: none;
 }
-
 .folder h2 {
-    margin: 20px 10px 4px;
+    margin: 20px 0 10px;
+    font-size: 1rem;
+}
+
+.empty-state {
+    background: var(--surface);
+    border: 1px dashed #424752;
+    border-radius: 18px;
+    padding: 20px;
+}
+
+.empty-mark {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: var(--soft-accent);
+    color: var(--accent);
+    font-size: 1.5rem;
+    margin: 0 auto 20px;
+}
+
+@media (max-width: 980px) {
+    .filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @media (max-width: 768px) {
     .library {
-        padding: 0 12px;
+        padding: 0 16px;
     }
-
     .columns {
         grid-template-columns: minmax(0, 1fr);
     }
-
     nav {
         position: static;
+        max-height: none;
         flex-flow: row wrap;
-
+        a {
+            padding: 8px;
+            font-size: .85rem;
+            gap: 6px;
+        }
+        .location,
         h2,
         form {
             width: 100%;
-            margin-top: 8px;
+            margin: 0;
         }
     }
 }

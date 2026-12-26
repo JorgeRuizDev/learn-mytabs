@@ -49,11 +49,11 @@ for (const { source, label } of cases) {
             await waitForDemoTab(request);
             await openSource(page, request, source);
 
-            await page.getByRole("button", { name: "Loop" }).click();
-            await expect(page.getByRole("button", { name: "Loop" })).toHaveClass(/active/);
+            await page.getByRole("button", { name: "Loop", exact: true }).click();
+            await expect(page.getByRole("button", { name: "Loop", exact: true })).toHaveClass(/active/);
             await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(true);
 
-            await page.getByRole("button", { name: "Loop" }).click();
+            await page.getByRole("button", { name: "Loop", exact: true }).click();
             await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(false);
         });
 
@@ -61,6 +61,7 @@ for (const { source, label } of cases) {
             await waitForDemoTab(request);
             await openSource(page, request, source);
 
+            await page.keyboard.press("v");
             await page.locator(".select-percentage input").fill("50");
             await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.5);
         });

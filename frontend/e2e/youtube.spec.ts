@@ -83,6 +83,7 @@ test.describe("youtube source", () => {
         }
         console.log("Suspensions:", JSON.stringify(await page.evaluate(() => window.mediaClick.suspensions)));
 
+        await page.keyboard.press("v");
         await page.locator("#speed").fill("75");
         await page.locator("#speed").blur();
         await expect.poll(() => page.evaluate(() => window.api.player.output.handler.playbackRate)).toBe(0.75);

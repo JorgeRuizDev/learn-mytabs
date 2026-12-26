@@ -55,6 +55,7 @@ async function importFile(page: Page, name: string, buffer: Buffer) {
     await page.goto("/new-tab");
     await page.locator('input[type="file"]').setInputFiles({ name, buffer, mimeType: "application/octet-stream" });
     await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
     await ready(page);
 }
@@ -137,6 +138,7 @@ test("CA-R63 a clip of 0.7 s starts 1 s before bar 5, and 1.333 s at 75 % @timin
     await expect(panel(page)).toContainText("From bar 4, beat 3 · 1.0 s before · voice of 0.7 s · 0.3 s free");
 
     for (const [speed, lead] of [[100, 1000], [75, 4000 / 3]]) {
+        if (!await page.locator("#speed").isVisible()) await button(page, "Speed").click();
         await page.locator("#speed").fill(String(speed));
         await page.waitForFunction((speed) => window.api.playbackSpeed === speed / 100, speed);
         await button(page, "Return to the start").click();
@@ -235,6 +237,7 @@ test("CA-R52 CA-R56 laps, a pause and the count-in", async ({ page }) => {
     await panel(page).getByRole("button", { name: "Close" }).click();
     await button(page, "Return to the start").click();
     await button(page, "Loop").click();
+    await page.keyboard.press("Shift+l");
     await page.getByLabel("Last bar").fill("2");
     await page.getByLabel("Last bar").blur();
 

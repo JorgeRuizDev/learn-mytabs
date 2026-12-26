@@ -1,0 +1,230 @@
+:root[data-bs-theme="dark"] {
+    --canvas: #111318;
+    --surface: #1a1d24;
+    --raised: #232730;
+    --edge: #323641;
+    --ink: #f3f4f7;
+    --muted: #a7adbb;
+    --accent: #ffbf64;
+    --soft-accent: #382d21;
+    --bs-body-bg: var(--canvas);
+    --bs-body-color: var(--ink);
+    --bs-secondary-color: var(--muted);
+    --bs-border-color: var(--edge);
+    --bs-body-font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    --bs-body-font-size: 0.9375rem;
+    --bs-link-color: var(--ink);
+    --bs-link-hover-color: var(--accent);
+}
+
+body {
+    min-height: 100dvh;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+}
+
+a {
+    text-decoration: none;
+    transition: color .15s;
+}
+
+h1,
+h2,
+h3,
+h4 {
+    font-weight: 650;
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+}
+
+h1 {
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+}
+h2 {
+    font-size: 1.35rem;
+}
+h3,
+h4 {
+    font-size: 1.12rem;
+}
+
+:focus-visible {
+    outline: 3px solid #8cc9ff;
+    outline-offset: 3px;
+}
+
+.btn {
+    --bs-btn-font-size: .9rem;
+    --bs-btn-font-weight: 550;
+    --bs-btn-padding-x: 1rem;
+    --bs-btn-padding-y: .58rem;
+    --bs-btn-focus-box-shadow: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.btn-sm {
+    --bs-btn-font-size: .82rem;
+    --bs-btn-padding-x: .65rem;
+    --bs-btn-padding-y: .4rem;
+}
+
+.btn-secondary,
+.btn-outline-secondary {
+    --bs-btn-color: var(--ink);
+    --bs-btn-bg: var(--raised);
+    --bs-btn-border-color: var(--edge);
+    --bs-btn-hover-color: white;
+    --bs-btn-hover-bg: #343943;
+    --bs-btn-hover-border-color: #484f5e;
+    --bs-btn-active-bg: var(--soft-accent);
+    --bs-btn-active-border-color: #926b35;
+    --bs-btn-active-color: var(--accent);
+    --bs-btn-disabled-color: var(--muted);
+    --bs-btn-disabled-bg: var(--raised);
+    --bs-btn-disabled-border-color: var(--edge);
+}
+
+.btn-outline-secondary {
+    --bs-btn-bg: transparent;
+}
+
+.btn-danger,
+.btn-outline-danger {
+    --bs-btn-color: #ff9a97;
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: #654145;
+    --bs-btn-hover-bg: #753b43;
+    --bs-btn-hover-border-color: #98515a;
+}
+
+.form-control,
+.form-select,
+.input-group-text {
+    color: var(--ink);
+    background-color: var(--surface);
+    border-color: var(--edge);
+    min-width: 0;
+    font-size: .94rem;
+    padding-block: .62rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+    color: var(--ink);
+    background-color: var(--surface);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px #ffbf6420;
+}
+
+input[type="range"],
+input[type="checkbox"] {
+    accent-color: var(--accent);
+}
+summary {
+    cursor: pointer;
+}
+dialog {
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    max-width: min(94vw, 38rem);
+    max-height: 90dvh;
+    overflow-wrap: anywhere;
+    box-shadow: 0 18px 70px #0006;
+}
+
+dialog::backdrop {
+    background: #07090eb8;
+}
+
+.my-container {
+    max-width: 860px;
+    padding: clamp(18px, 4vw, 42px);
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    overflow-wrap: anywhere;
+
+    .form-control,
+    .form-select {
+        background-color: var(--canvas);
+    }
+    .form-label {
+        color: var(--muted);
+        font-weight: 500;
+    }
+    .btn-group,
+    .d-flex {
+        flex-wrap: wrap;
+    }
+    .btn-group .active {
+        color: var(--accent);
+    }
+}
+
+.form-container {
+    margin: 0 auto;
+    padding: 8vh 16px 0;
+    max-width: 470px;
+
+    .form {
+        padding: clamp(22px, 5vw, 40px);
+        border: 1px solid var(--edge);
+        border-radius: 18px;
+        background: var(--surface);
+    }
+
+    h1 {
+        font-size: 1.8rem;
+    }
+    .form-control {
+        background: var(--canvas);
+    }
+}
+
+@media (max-width: 600px) {
+    .my-container {
+        border-radius: 0;
+        border-inline: 0;
+    }
+}
+
+.my-container .dropzone {
+    .dropzone-wrapper {
+        --v3-dropzone--primary: 255, 191, 100;
+        --v3-dropzone--border: 83, 89, 104;
+        --v3-dropzone--description: 167, 173, 187;
+        height: auto;
+        min-height: 200px;
+        background-color: var(--canvas);
+        border-width: 1px;
+    }
+
+    .upload-mark {
+        font-size: 30px;
+        color: var(--accent);
+        margin-bottom: 12px;
+    }
+    .select-file {
+        background: var(--raised);
+        color: var(--ink);
+        font-size: .9rem;
+    }
+    .select-file:hover {
+        color: var(--accent);
+    }
+    .titles,
+    .description,
+    .select-file {
+        font-family: var(--bs-body-font-family);
+    }
+    .titles {
+        font-weight: 600;
+    }
+    .img-remove {
+        opacity: 1;
+        visibility: visible;
+    }
+}

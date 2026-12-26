@@ -12,6 +12,7 @@ export const MAX_TRANSPOSE = 12;
 export default defineComponent({
     components: { NumberField },
     props: {
+        section: { type: String, default: "practice" },
         countIn: { type: Object as PropType<CountInSettings>, required: true },
         /** The count-in the next start would play, null when it is off */
         plan: { type: Object as PropType<CountInPlan | null>, default: null },
@@ -58,11 +59,11 @@ export default defineComponent({
 <template>
     <div class="practice-panel" role="dialog" aria-label="Practice options">
         <div class="header">
-            <strong>Practice options</strong>
-            <button type="button" class="btn-close btn-close-white" aria-label="Close" @click='$emit("close")'></button>
+            <strong>{{ section === "countIn" ? "Count in" : section === "transpose" ? "Transpose" : "Practice options" }}</strong>
+            <button type="button" class="btn-close" aria-label="Close" @click='$emit("close")'></button>
         </div>
 
-        <fieldset>
+        <fieldset v-if="section !== 'transpose'">
             <legend>Lead-in</legend>
             <div class="field">
                 <label for="countInBars">Bars before starting</label>
@@ -96,7 +97,7 @@ export default defineComponent({
             <p class="hint count-in-preview">{{ preview }}</p>
         </fieldset>
 
-        <fieldset>
+        <fieldset v-if="section !== 'countIn'">
             <legend>Sound</legend>
             <div class="field">
                 <span id="transposeLabel">Transpose what you hear</span>
@@ -110,22 +111,24 @@ export default defineComponent({
                 </div>
             </div>
             <p class="hint">{{ transposeBlocked || "In semitones. The tab stays as written and drums do not change." }}</p>
-            <div class="field">
-                <label for="audioLatency">Audio delay (ms)</label>
-                <NumberField
-                    id="audioLatency"
-                    class="form-control"
-                    min="0"
-                    :max="MAX_LATENCY_MS"
-                    step="5"
-                    :value="latency"
-                    @commit='$emit("update:latency", $event)'
-                />
-            </div>
-            <p class="hint">Raise it if the cursor runs ahead of the sound, as with wireless headphones. Only for this device.</p>
+            <template v-if="section === 'practice'">
+                <div class="field">
+                    <label for="audioLatency">Audio delay (ms)</label>
+                    <NumberField
+                        id="audioLatency"
+                        class="form-control"
+                        min="0"
+                        :max="MAX_LATENCY_MS"
+                        step="5"
+                        :value="latency"
+                        @commit='$emit("update:latency", $event)'
+                    />
+                </div>
+                <p class="hint">Raise it if the cursor runs ahead of the sound, as with wireless headphones. Only for this device.</p>
+            </template>
         </fieldset>
 
-        <details>
+        <details v-if="section === 'practice'">
             <summary>Keyboard shortcuts</summary>
             <dl>
                 <template v-for="item in SHORTCUT_HELP" :key="item.keys">
@@ -139,19 +142,7 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .practice-panel {
-    position: absolute;
-    bottom: 100%;
-    right: 15px;
-    z-index: 1;
-    width: 400px;
-    max-width: calc(100vw - 30px);
-    max-height: calc(100vh - 90px);
-    overflow-y: auto;
-    padding: 16px 20px;
-    border-radius: 3px;
-    background-color: #32393e;
-    color: #d6d6d6;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+    padding: 20px;
 }
 
 .header {
@@ -174,6 +165,7 @@ legend {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
     margin-bottom: 8px;
 
     .form-control {
@@ -189,6 +181,7 @@ legend {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-wrap: wrap;
 
     output {
         min-width: 32px;

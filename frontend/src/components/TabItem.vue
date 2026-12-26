@@ -62,7 +62,7 @@ export default defineComponent({
 <template>
     <div class="tab-item rounded">
         <button
-            class="fav-btn"
+            class="fav-btn" :aria-label="`Favorite: ${tab.title}`" :aria-pressed="tab.fav"
             @click="toggleFav"
             :class='{ "fav-active": tab.fav }'
         >
@@ -96,7 +96,7 @@ export default defineComponent({
     padding: 10px;
 
     &:hover {
-        background-color: rgba(0, 0, 0, 0.05);
+        background-color: var(--raised);
     }
 
     .fav-btn {
@@ -111,27 +111,30 @@ export default defineComponent({
         transition: color 0.2s;
 
         &:hover {
-            color: #ffa500;
+            color: var(--accent);
         }
 
         &.fav-active {
-            color: #ffa500;
+            color: var(--accent);
         }
     }
 
     .info {
         flex-grow: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
         display: flex;
         flex-direction: column;
         justify-content: center;
 
         .title {
-            font-size: 16px;
+            font-size: 15px;
+            font-weight: 600;
         }
 
         .artist {
             font-size: 13px;
-            color: $color2-dark;
+            color: var(--muted);
         }
     }
 

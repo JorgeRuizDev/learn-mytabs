@@ -10,6 +10,7 @@ async function add(page: Page) {
     await page.goto("/new-tab");
     await page.locator('input[type="file"]').setInputFiles({ name: "demo.gp", mimeType: "application/octet-stream", buffer: readFileSync("../extra/e2e-test.gp") });
     await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
 }
 

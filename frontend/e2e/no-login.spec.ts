@@ -33,13 +33,13 @@ test.describe("without a login", () => {
     for (const from of ["/", "/new-tab", "/tab/1"]) {
         test(`dropping a file on ${from} opens it`, async ({ page }) => {
             await page.goto(from);
-            await expect(page.locator(".my-navbar")).toBeVisible();
+            await expect(page.locator(from === "/tab/1" ? ".library-link" : ".my-navbar")).toBeVisible();
 
             await dragFile(page, "dropped.gp", TAB_FILE, ["dragover"]);
             await expect(page.locator(".tab-drop-zone")).toBeVisible();
 
-            page.once("dialog", (dialog) => dialog.accept());
             await dragFile(page, "dropped.gp", TAB_FILE);
+            await page.getByRole("button", { name: "Add to library" }).click();
             await page.waitForURL((url) => /^\/tab\/\d+$/.test(url.pathname) && url.pathname !== "/tab/1");
             await page.waitForFunction(() => window.api?.score?.masterBars?.length > 0);
             await expect(page.locator(".tab-drop-zone")).toHaveCount(0);

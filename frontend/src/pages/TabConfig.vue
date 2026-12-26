@@ -19,7 +19,11 @@ export default defineComponent({
     components: { SyncOptions, Vue3Dropzone, FontAwesomeIcon },
     data() {
         return {
-            tabID: -1, serverMode, levels, folder: "", subfolder: "",
+            tabID: -1,
+            serverMode,
+            levels,
+            folder: "",
+            subfolder: "",
             tab: {},
             page: "",
             youtubeURL: "",
@@ -108,7 +112,7 @@ export default defineComponent({
                     const folder = this.folder.trim();
                     const subfolder = this.subfolder.trim();
                     if (!folder && subfolder) throw new Error("Enter a folder before adding a subfolder");
-                    await editSong(this.tabID, data => {
+                    await editSong(this.tabID, (data) => {
                         data.title = this.tab.title;
                         data.artist = this.tab.artist;
                         data.arrangement = this.tab.arrangement;
@@ -154,8 +158,8 @@ export default defineComponent({
                     throw new Error("Invalid YouTube URL");
                 }
                 if (!serverMode) {
-                    await editSong(this.tabID, data => {
-                        if (data.youtube.some(y => y.videoID === videoID)) throw new Error("Video already added");
+                    await editSong(this.tabID, (data) => {
+                        if (data.youtube.some((y) => y.videoID === videoID)) throw new Error("Video already added");
                         data.youtube.push({ videoID });
                     });
                     this.youtubeURL = "";
@@ -257,10 +261,9 @@ export default defineComponent({
                     throw new Error("Please select a file to upload");
                 }
 
-                const file = this.tabFiles[0].file;
-
-                const inspected = await inspectTab(file, true);
+                const inspected = await inspectTab(this.tabFiles[0].file, true);
                 if (!inspected) return;
+                const file = inspected.file;
                 if (!serverMode) {
                     const pending = await replaceScore(this.tabID, file, inspected);
                     if (pending) {
@@ -347,9 +350,9 @@ export default defineComponent({
         },
         async removeMedia(item) {
             await editSong(this.tabID, (data, files) => {
-                if (item.videoID) data.youtube = data.youtube.filter(y => y.videoID !== item.videoID);
+                if (item.videoID) data.youtube = data.youtube.filter((y) => y.videoID !== item.videoID);
                 else {
-                    data.media = data.media.filter(m => m.key !== item.key);
+                    data.media = data.media.filter((m) => m.key !== item.key);
                     files.delete(item.key);
                 }
                 const source = item.videoID ? "youtube-" + item.videoID : "audio-" + item.filename;
@@ -628,7 +631,7 @@ export default defineComponent({
         },
 
         getAudioURL(tabID, filename) {
-            if (!serverMode) return this.audioList.find(media => media.filename === filename)?.url;
+            if (!serverMode) return this.audioList.find((media) => media.filename === filename)?.url;
             return baseURL + `/api/tab/${tabID}/audio/${encodeURIComponent(filename)}`;
         },
 
@@ -663,7 +666,7 @@ export default defineComponent({
 
 <template>
     <div class="my-container container" v-if="!isLoading">
-        <div class="mt-4 mb-4">
+        <div class="mb-4">
             <router-link :to="`/tab/${tab.id}`" class="btn btn-primary">
                 <font-awesome-icon :icon='["fas", "arrow-left"]' />
                 Back to Tab
@@ -679,9 +682,8 @@ export default defineComponent({
                 Edit with External Tool...
             </button>
 
-            <div class="mt-3">
-                Editing: {{ tab.artist }} - {{ tab.title }}
-            </div>
+            <h1 class="mt-4 mb-1">{{ tab.title }}</h1>
+            <div class="text-muted">{{ tab.artist }}</div>
         </div>
 
         <div class="menu">
@@ -884,7 +886,8 @@ export default defineComponent({
                     :maxFileSize="serverMode ? 100 : 500"
                     @error="dropzoneError"
                 >
-                    <template #placeholder-img>&nbsp;
+                    <template #placeholder-img>
+                        <font-awesome-icon class="upload-mark" icon="file-arrow-up" />
                     </template>
                     <template #title>
                         Drop your audio file here
@@ -919,6 +922,9 @@ export default defineComponent({
                 :maxFileSize="500"
                 @error="dropzoneError"
             >
+                <template #placeholder-img>
+                    <font-awesome-icon class="upload-mark" icon="file-arrow-up" />
+                </template>
                 <template #title>
                     Drop your tab here
                 </template>
@@ -941,8 +947,9 @@ export default defineComponent({
     display: flex;
     gap: 10px;
 
-    a {
-        //text-decoration: underline;
+    a.active {
+        background: var(--soft-accent);
+        border-color: #926b35;
     }
 }
 
@@ -951,7 +958,13 @@ export default defineComponent({
     display: flex;
     gap: 15px;
     align-items: flex-start;
-    border-bottom: 1px solid #333;
+    border-bottom: 1px solid var(--edge);
+    flex-wrap: wrap;
+    iframe,
+    video,
+    audio {
+        max-width: 100%;
+    }
     .info {
         flex-grow: 1;
     }

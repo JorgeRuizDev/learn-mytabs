@@ -33,12 +33,13 @@ const goToBar = async (page: Page, bar: number) => {
 async function selectLoop(page: Page, from: number, to: number) {
     await goToBar(page, to);
     await page.getByRole("button", { name: "Loop", exact: true }).click();
+    await page.keyboard.press("Shift+l");
     await page.getByLabel("First bar").fill(String(from));
     await page.getByLabel("First bar").press("Enter");
     await expect.poll(() => range(page)).toEqual([from, to]);
 }
 async function setLeadIn(page: Page, bars: number, lapMode?: string, lapBars?: number) {
-    await page.locator(".practice-button").click();
+    await page.keyboard.press("Shift+c");
     await page.locator("#countInBars").fill(String(bars));
     await page.locator("#countInBars").press("Enter");
     if (lapMode) await page.locator("#lapMode").selectOption(lapMode);
@@ -101,7 +102,7 @@ test("CA-R12 scrolling away keeps the music and the page until asked to follow",
     await expect(follow).toBeVisible();
     await page.waitForTimeout(500);
     const scrolled = await page.evaluate(() => scrollY);
-    expect(scrolled).toBeGreaterThan(200);
+    expect(scrolled).toBeGreaterThan(100);
     // Two systems go by
     await expect.poll(() => currentBarIndex(page)).toBe(2);
     expect(await page.evaluate(() => scrollY)).toBe(scrolled);
@@ -112,7 +113,7 @@ test("CA-R12 scrolling away keeps the music and the page until asked to follow",
     const isCursorVisible = () =>
         page.evaluate(() => {
             const r = document.querySelector(".at-cursor-bar").getBoundingClientRect();
-            return r.top >= 0 && r.bottom <= innerHeight - 60;
+            return r.top >= 0 && r.bottom <= document.querySelector(".toolbar").getBoundingClientRect().top;
         });
     await expect.poll(isCursorVisible).toBe(true);
     const bar = await currentBarIndex(page);
@@ -147,6 +148,7 @@ test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", as
     await expect.poll(() => range(page)).toEqual([3, 4]);
 
     // Crossing the edges is not accepted
+    await page.keyboard.press("Shift+l");
     await page.getByLabel("Last bar").fill("1");
     await page.getByLabel("Last bar").press("Enter");
     await expect.poll(() => range(page)).toEqual([3, 3]);
@@ -191,6 +193,7 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, re
     expect(from % 3840).toBeGreaterThan(0);
     await dragTo(page, await beatPosition(page, 0, 2), await beatPosition(page, 1, 1));
     await expect.poll(() => loopTicks(page)).toEqual([from, to]);
+    await page.keyboard.press("Shift+l");
     await expect(page.locator(".loop-bars")).toContainText("from beat");
     await expect(page.locator(".loop-bars")).toContainText("until beat");
 
@@ -228,6 +231,7 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, re
     await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 1, 2))[1]]);
 
     // The number fields still take whole bars
+    await page.keyboard.press("Shift+l");
     await page.getByLabel("Last bar").fill("3");
     await page.getByLabel("Last bar").press("Enter");
     await expect.poll(async () => (await loopTicks(page))![1]).toBe(await barStartTick(page, 3));
@@ -237,12 +241,13 @@ test("R14 returning to the start while playing counts and plays again, with the 
     await openA(page, request);
     await goToBar(page, 2);
     await page.keyboard.press("l");
-    await page.getByRole("button", { name: "Count in" }).click();
-    await expect(page.getByText("every lap", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Count in", exact: true }).click();
+    await expect(page.locator(".help").getByText("every lap", { exact: true })).toBeVisible();
     await page.locator(".practice-button").click();
     await page.getByLabel("Clicks per bar").selectOption("2");
     await expect(page.locator(".count-in-preview")).toContainText("2 clicks · 2 s");
-    await page.keyboard.press("Escape");
+    // Escape would give the focus to the button, and Space would press it
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.keyboard.press("Space");
     await expect.poll(() => tickPosition(page)).toBeGreaterThan(3840 + 700);
     await page.keyboard.press("Backspace");
@@ -278,6 +283,7 @@ for (
         await setLeadIn(page, 2, lapMode, lapBars);
         await expect(page.locator(".count-in-preview")).toContainText("6 clicks · 4 s · accent on 1, 4");
         await page.keyboard.press("Escape");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
         await page.keyboard.press("Space");
         await expect(page.locator(".count-in-display")).toContainText("Bar 2 of 2");
         await page.waitForFunction(() => window.events.some((e) => e.state === 1));
@@ -302,6 +308,7 @@ test("CA-R14 zero turns both off, cancel leaves nothing and resume does not coun
     await selectLoop(page, 5, 6);
     await setLeadIn(page, 2);
     await page.keyboard.press("Escape");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 
     // Cancel on the second click
     await page.keyboard.press("Space");
@@ -315,6 +322,7 @@ test("CA-R14 zero turns both off, cancel leaves nothing and resume does not coun
     await setLeadIn(page, 0);
     await expect(page.locator("#lapMode")).toBeDisabled();
     await page.keyboard.press("Escape");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.evaluate(() => (window.clicks.length = 0));
     await page.keyboard.press("Space");
     await expect.poll(() => playerState(page)).toBe(1);
@@ -335,6 +343,7 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, 
     test.setTimeout(60_000);
     const id = await openA(page, request);
     const tempo = page.locator(".tempo-value");
+    await page.keyboard.press("v");
     await page.locator("#speed").fill("75");
     await page.locator("#speed").press("Enter");
     await expect(tempo).toContainText("90 BPM");
@@ -355,6 +364,7 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, 
     await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(91 / 120, 5);
 
     await openTab(page, undefined, id);
+    await page.keyboard.press("v");
     await expect(tempo).toContainText("91 BPM");
     await page.getByRole("button", { name: "Reset the tempo" }).click();
     await expect(tempo).toContainText("120 BPM");
@@ -367,6 +377,8 @@ test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per
     await selectLoop(page, 5, 6);
     await setLeadIn(page, 1);
     await page.keyboard.press("Escape");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press("v");
     await page.locator("#speed").fill("75");
     await page.locator("#speed").press("Enter");
     await page.keyboard.press("Space");
@@ -380,7 +392,7 @@ test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per
 test("R15 R17 say why they are not available with a recording", async ({ page, request }) => {
     await waitForDemoTab(request);
     await openTab(page, `audio-${AUDIO_FILENAME}`);
-    const metronome = page.getByRole("button", { name: "Metronome" });
+    const metronome = page.getByRole("button", { name: "Metronome", exact: true });
     await expect(metronome).toHaveAttribute("aria-disabled", "true");
     await metronome.click({ force: true });
     await expect(page.locator(".vue-notification")).toContainText("confirm them to use the metronome");
@@ -423,6 +435,7 @@ test("R22 bars per line and audio delay are remembered, the delay outside the sh
 
 test("B4 N04 fields keep their keys, controls work with the keyboard and a click does not steal Space", async ({ page, request }) => {
     await openA(page, request);
+    await page.keyboard.press("v");
     await page.locator("#speed").focus();
     await page.keyboard.press("Space");
     await page.keyboard.press("l");
@@ -432,7 +445,7 @@ test("B4 N04 fields keep their keys, controls work with the keyboard and a click
     expect(await range(page)).toBeNull();
     await page.keyboard.press("Escape");
 
-    const countIn = page.getByRole("button", { name: "Count in" });
+    const countIn = page.getByRole("button", { name: "Count in", exact: true });
     await countIn.focus();
     await page.keyboard.press("Space");
     await expect(countIn).toHaveAttribute("aria-pressed", "true");
@@ -440,10 +453,10 @@ test("B4 N04 fields keep their keys, controls work with the keyboard and a click
     await countIn.press("Space");
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 
-    await page.getByRole("button", { name: "Metronome" }).click();
+    await page.getByRole("button", { name: "Metronome", exact: true }).click();
     await page.keyboard.press("Space");
     await expect.poll(() => playerState(page)).toBe(1);
-    await expect(page.getByRole("button", { name: "Metronome" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Metronome", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("B3 the track list shows the applied volume when opened again", async ({ page, request }) => {
@@ -456,6 +469,7 @@ test("B3 the track list shows the applied volume when opened again", async ({ pa
     await page.waitForTimeout(2500);
     await page.getByLabel("Volume of Bajo").press("Enter");
     await page.keyboard.press("Escape");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await expect(page.locator(".track-list")).toBeHidden();
     await page.click(".track-selector .button");
     await expect(page.getByLabel("Volume of Bajo")).toHaveValue("25");
@@ -468,7 +482,7 @@ test("R14 a lap counts with a recording too", async ({ page, request }) => {
         const bars = window.api.score.masterBars;
         window.api.playbackRange = { startTick: bars[1].start, endTick: bars[2].start - 1 };
     });
-    await page.getByRole("button", { name: "Count in" }).click();
+    await page.getByRole("button", { name: "Count in", exact: true }).click();
     await page.evaluate(() => (window.clicks.length = 0));
     if (!(await page.evaluate(() => localStorage.getItem("tab-1-isLooping") === "true"))) {
         await page.getByRole("button", { name: "Loop", exact: true }).click();

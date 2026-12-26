@@ -23,24 +23,56 @@ export type ShortcutAction =
     | "faster"
     | "slower"
     | "follow"
+    | "configureSpeed"
+    | "configureLoop"
+    | "configureCountIn"
+    | "configureMetronome"
     | "escape"
     | "leaveField";
 
+/** Shared by the toolbar, the shortcut reference and the key handler. */
+export const settingsKeys = {
+    speed: "V",
+    loop: "Shift + L",
+    countIn: "Shift + C",
+    metronome: "Shift + N",
+};
+
+export const actionKeys = {
+    play: "Space",
+    start: "Backspace",
+    loop: "L",
+    countIn: "C",
+    metronome: "N",
+    speed: "+ −",
+};
+
+const settingsActions = {
+    speed: "configureSpeed",
+    loop: "configureLoop",
+    countIn: "configureCountIn",
+    metronome: "configureMetronome",
+} as const;
+
 /** Shown in the practice panel. */
 export const SHORTCUT_HELP: { keys: string; label: string }[] = [
-    { keys: "Space", label: "Play, pause or cancel the count" },
-    { keys: "Backspace", label: "Return to the start. While playing with a count-in, count and play again" },
+    { keys: actionKeys.play, label: "Play, pause or cancel the count" },
+    { keys: actionKeys.start, label: "Return to the start. While playing with a count-in, count and play again" },
     { keys: "← →", label: "Previous or next bar" },
     { keys: "↑", label: "Play the selection" },
     { keys: "S", label: "Play from the first notes" },
-    { keys: "L", label: "Loop" },
+    { keys: actionKeys.loop, label: "Loop" },
     { keys: "Shift + ← →", label: "Move the end of the loop by bars" },
     { keys: "Ctrl + Shift + ← →", label: "Move the start of the loop by bars" },
     { keys: "Alt + Shift + ← →", label: "Move the end of the loop by notes" },
     { keys: "Ctrl + Alt + Shift + ← →", label: "Move the start of the loop by notes" },
-    { keys: "C", label: "Count-in" },
-    { keys: "N", label: "Metronome" },
-    { keys: "+ −", label: "One BPM faster or slower" },
+    { keys: actionKeys.countIn, label: "Count-in" },
+    { keys: actionKeys.metronome, label: "Metronome" },
+    { keys: actionKeys.speed, label: "One BPM faster or slower" },
+    { keys: settingsKeys.speed, label: "Speed settings" },
+    { keys: settingsKeys.loop, label: "Loop settings" },
+    { keys: settingsKeys.countIn, label: "Count-in settings" },
+    { keys: settingsKeys.metronome, label: "Metronome settings" },
     { keys: "F", label: "Go to the cursor and follow it" },
     { keys: "Esc", label: "Cancel the count or close the panel" },
 ];
@@ -136,6 +168,12 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
 
     if (e.repeat) {
         return null;
+    }
+    for (const [name, keys] of Object.entries(settingsKeys)) {
+        const letter = keys.slice(-1);
+        if (e.code === "Key" + letter && !!e.shiftKey === keys.startsWith("Shift")) {
+            return settingsActions[name as keyof typeof settingsActions];
+        }
     }
     switch (e.code) {
         case "Space":

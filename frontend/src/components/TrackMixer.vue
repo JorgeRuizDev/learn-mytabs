@@ -73,7 +73,7 @@ export default defineComponent({
                 <button type="button" class="btn btn-sm btn-secondary" @click='$emit("exportMix")'>Export mix</button>
                 <button type="button" class="btn btn-sm btn-secondary" @click='$emit("importMix")'>Import mix…</button>
             </template>
-            <button type="button" class="btn-close btn-close-white close" aria-label="Close" @click='$emit("close")'></button>
+            <button type="button" class="btn-close close" aria-label="Close" @click='$emit("close")'></button>
         </div>
         <p class="hint blocked" v-if="blocked">Track levels: {{ blocked }}</p>
 
@@ -164,12 +164,11 @@ export default defineComponent({
 <style scoped lang="scss">
 @import "../styles/vars.scss";
 
-$color: #32393e;
-$line: 1px solid darken($color, 5%);
+$color: #1a1d24;
+$line: 1px solid var(--edge);
 
 .track-list {
-    width: 660px;
-    max-width: calc(100vw - 30px);
+    width: 100%;
 }
 
 .header {
@@ -194,7 +193,7 @@ $line: 1px solid darken($color, 5%);
     border-bottom: $line;
 
     &.active {
-        background-color: lighten($color, 8%);
+        background-color: #262a34;
     }
 }
 
@@ -204,6 +203,7 @@ $line: 1px solid darken($color, 5%);
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
 }
 
 .controls {
@@ -213,6 +213,8 @@ $line: 1px solid darken($color, 5%);
 
 .name {
     flex-grow: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     padding: 8px 0;
     border: 0;
     background: none;
@@ -244,12 +246,12 @@ $line: 1px solid darken($color, 5%);
     color: inherit;
 
     &:hover:not(:disabled) {
-        background-color: lighten($primary, 5%);
+        background-color: #474d5a;
     }
 
     &.active {
-        background-color: lighten($primary, 8%);
-        color: white;
+        background-color: var(--accent);
+        color: var(--canvas);
     }
 
     &:disabled {
@@ -262,8 +264,8 @@ $line: 1px solid darken($color, 5%);
 
     input[type="range"] {
         flex: 1 1 80px;
-        min-width: 80px;
-        accent-color: #7cb9ff;
+        min-width: 52px;
+        accent-color: var(--accent);
     }
 
     .value {

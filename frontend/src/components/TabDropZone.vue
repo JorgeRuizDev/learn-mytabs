@@ -69,10 +69,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div v-if="isDragging || isImporting" class="tab-drop-zone" role="status">
+    <div v-if="isDragging" class="tab-drop-zone" role="status">
         <div class="message">
-            <div class="fs-3">{{ isImporting ? "Opening..." : "Drop to open the tab" }}</div>
-            <div v-if="!isImporting">{{ importFormats }}</div>
+            <div class="fs-3">Drop to review the tab</div>
+            <div>{{ importFormats }}</div>
         </div>
     </div>
 </template>
@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
     inset: 0;
     z-index: 2000;
     padding: 20px;
-    background-color: rgba(0, 0, 0, 0.75);
+    background-color: #111318e8;
     color: white;
     // The page below keeps getting the drag events
     pointer-events: none;
@@ -96,7 +96,8 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     text-align: center;
-    border: 3px dashed currentColor;
-    border-radius: 25px;
+    border: 2px dashed var(--accent);
+    border-radius: 20px;
+    color: var(--accent);
 }
 </style>

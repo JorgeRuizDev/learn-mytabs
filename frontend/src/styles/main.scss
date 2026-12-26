@@ -118,39 +118,4 @@ body.at-selection-handle-drag {
     stroke: #0078ff;
 }
 
-@include color-mode(dark) {
-    .form-control {
-        background-color: $dark1;
-
-        &:focus {
-            background-color: darken($dark1, 10%);
-            border-color: $dark1;
-            box-shadow: 0 0 0 0.2rem rgba($dark1, 0.25);
-        }
-    }
-}
-
-@include color-mode(light) {}
-
-a {
-    text-decoration: none;
-    transition: color 0.2s;
-}
-
-.form-select {
-    background-color: $dark1;
-}
-
-.form-floating {
-    > label {
-        padding-left: 1.7rem;
-    }
-
-    > .form-control {
-        padding-left: 1.7rem;
-    }
-}
-
-.my-container {
-    max-width: 1024px;
-}
+@import "interface";

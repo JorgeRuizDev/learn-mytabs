@@ -137,7 +137,7 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="strum-editor" role="dialog" aria-label="Strumming patterns">
+    <div class="strum-editor">
         <div class="header">
             <strong>Strumming patterns</strong>
             <button type="button" class="btn-close btn-close-white" aria-label="Close" @click='$emit("close")'></button>
@@ -188,10 +188,8 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .strum-editor {
-    width: 680px;
-    max-width: calc(100vw - 30px);
     padding: 0 16px 16px;
-    color: #d6d6d6;
+    color: var(--ink);
 }
 
 .header {
@@ -201,7 +199,7 @@ export default defineComponent({
     display: flex;
     justify-content: space-between;
     padding: 12px 0;
-    background-color: #32393e;
+    background-color: var(--surface);
 }
 
 .new,
@@ -244,7 +242,7 @@ ul {
 .editor {
     padding: 12px;
     border-radius: 3px;
-    background: #262b2f;
+    background: var(--raised);
 }
 
 .hint {
@@ -258,7 +256,7 @@ ul {
 .bars span {
     padding: 2px 2px 2px 8px;
     border-radius: 3px;
-    background: #32393e;
+    background: var(--surface);
 }
 
 .problem {

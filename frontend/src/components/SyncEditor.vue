@@ -95,10 +95,10 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="sync-editor" role="dialog" aria-label="Sync marks">
+    <div class="sync-editor">
         <div class="header">
             <strong>Sync marks</strong>
-            <button type="button" class="btn-close btn-close-white" aria-label="Close" @click='$emit("close")'></button>
+            <button type="button" class="btn-close" aria-label="Close" @click='$emit("close")'></button>
         </div>
         <p class="hint">
             Play the recording and press Mark now on the first beat of a bar. Put marks at the start, at the end, and wherever the tempo changes. The metronome only sounds between the first and the last one.
@@ -126,10 +126,18 @@ export default defineComponent({
             </thead>
             <tbody>
                 <tr v-for="(mark, i) in marks" :key="i" :class="{ affected: changedBar !== null && mark.bar >= changedBar }">
-                    <td><NumberField class="form-control" min="1" :aria-label="`Bar of mark ${i + 1}`" :value="mark.bar + 1" @commit='edit(mark, "bar", $event)' /></td>
-                    <td v-if="hasRepeats"><NumberField class="form-control" min="1" :aria-label="`Pass of mark ${i + 1}`" :value="mark.pass + 1" @commit='edit(mark, "pass", $event)' /></td>
-                    <td><NumberField class="form-control" min="1" step="any" :aria-label="`Beat of mark ${i + 1}`" :value="beatOf(mark)" @commit='edit(mark, "beat", $event)' /></td>
-                    <td><NumberField class="form-control time" step="0.01" :aria-label="`Seconds of mark ${i + 1}`" :value="mark.ms / 1000" @commit='edit(mark, "seconds", $event)' /></td>
+                    <td>
+                        <NumberField class="form-control" min="1" :aria-label="`Bar of mark ${i + 1}`" :value="mark.bar + 1" @commit='edit(mark, "bar", $event)' />
+                    </td>
+                    <td v-if="hasRepeats">
+                        <NumberField class="form-control" min="1" :aria-label="`Pass of mark ${i + 1}`" :value="mark.pass + 1" @commit='edit(mark, "pass", $event)' />
+                    </td>
+                    <td>
+                        <NumberField class="form-control" min="1" step="any" :aria-label="`Beat of mark ${i + 1}`" :value="beatOf(mark)" @commit='edit(mark, "beat", $event)' />
+                    </td>
+                    <td>
+                        <NumberField class="form-control time" step="0.01" :aria-label="`Seconds of mark ${i + 1}`" :value="mark.ms / 1000" @commit='edit(mark, "seconds", $event)' />
+                    </td>
                     <td><button type="button" class="btn btn-secondary" :aria-label="`Delete mark ${i + 1}`" @click="remove(mark)">×</button></td>
                 </tr>
             </tbody>
@@ -159,8 +167,7 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .sync-editor {
-    width: 420px;
-    max-width: calc(100vw - 30px);
+    width: 100%;
     min-width: 0;
     padding: 16px 20px;
     color: #d6d6d6;
@@ -181,6 +188,7 @@ export default defineComponent({
 
 .next {
     align-items: flex-end;
+    flex-wrap: wrap;
 }
 
 .buttons {

@@ -1,12 +1,10 @@
-$dark1: #1c2024;
-$color2-dark: #535d65;
-
-// Bootstrap Override
-$primary: #3131c6;
-$link-color-dark: #b0c5d5;
-$link-hover-color-dark: white;
-$border-color-dark: #222;
-$border-radius: 3px;
+$dark1: #17191f;
+$color2-dark: #a4a8b4;
+$primary: #ffbf64;
+$link-color-dark: #f0f1f5;
+$link-hover-color-dark: #ffcf8b;
+$border-color-dark: #30333d;
+$border-radius: 0.6rem;
 $form-check-input-bg: $dark1;
-$checkbox-border-color-dark: #b0c5d5;
-$form-check-input-border: var(--bs-border-width) solid #{$checkbox-border-color-dark};
+$checkbox-border-color-dark: #838997;
+$form-check-input-border: var(--bs-border-width) solid $checkbox-border-color-dark;

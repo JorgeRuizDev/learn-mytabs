@@ -259,11 +259,11 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="cue-panel" role="dialog" aria-label="Cues" @keydown.stop="$event.key === 'Escape' && $emit('close')">
+    <div class="cue-panel" @keydown.stop="$event.key === 'Escape' && $emit('close')">
         <div class="header">
             <strong>Cues</strong>
             <button type="button" class="btn btn-sm btn-secondary" v-if="canUndo" @click='$emit("undo")'>Undo</button>
-            <button type="button" class="btn-close btn-close-white ms-auto" aria-label="Close" @click='$emit("close")'></button>
+            <button type="button" class="btn-close ms-auto" aria-label="Close" @click='$emit("close")'></button>
         </div>
 
         <form class="found" v-if="found" aria-label="Cues found" @submit.prevent="takeFound()">
@@ -368,10 +368,8 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .cue-panel {
-    width: 420px;
-    max-width: calc(100vw - 30px);
     padding: 0 16px 16px;
-    color: #d6d6d6;
+    color: var(--ink);
 }
 
 .header {
@@ -382,14 +380,14 @@ export default defineComponent({
     align-items: center;
     gap: 8px;
     padding: 10px 0;
-    background-color: #32393e;
+    background-color: var(--surface);
 }
 
 .found {
     margin-bottom: 10px;
     padding: 10px 12px;
     border-radius: 3px;
-    background: #262b2f;
+    background: var(--raised);
 
     .choice {
         display: block;
@@ -428,7 +426,7 @@ li {
     align-items: center;
     gap: 6px;
     padding: 4px 0;
-    border-top: 1px solid #262b2f;
+    border-top: 1px solid var(--raised);
 
     &.off .name {
         opacity: 0.55;
@@ -466,7 +464,7 @@ small,
     flex-basis: 100%;
     padding: 12px;
     border-radius: 3px;
-    background: #262b2f;
+    background: var(--raised);
 
     summary {
         padding: 4px 0;
@@ -494,7 +492,7 @@ small,
     display: flex;
     gap: 14px;
     margin-top: 6px;
-    border-top: 1px solid #262b2f;
+    border-top: 1px solid var(--raised);
     padding-top: 6px;
 
     .btn {

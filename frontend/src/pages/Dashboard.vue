@@ -14,7 +14,8 @@ export default defineComponent({
             isLoggedIn: false,
             loginEnabled: false,
             ready: false,
-            fixedNavbar: false, cloud, showProviders: false,
+            cloud,
+            showProviders: false,
         };
     },
     async mounted() {
@@ -25,38 +26,31 @@ export default defineComponent({
     },
     watch: {
         $route() {
-            this.fixedNavbar = false;
             this.showProviders = false;
         },
     },
     methods: {
-        signIn, sync,
+        signIn,
+        sync,
         async signOut() {
             if (cloud.connected) return signOut();
             await (await getAuthClient()).signOut();
             this.$router.push("/login");
-        },
-        onSetFixedHeader(val) {
-            this.fixedNavbar = val;
         },
     },
 });
 </script>
 
 <template>
-    <div
-        :class='{
-            "fixed-navbar": fixedNavbar,
-        }'
-    >
-        <div class="my-navbar">
+    <div>
+        <header class="my-navbar" v-if="$route.name !== 'tab'">
             <Logo />
 
             <div class="toolbar">
                 <div class="left" v-show="ready">
                     <router-link to="/" v-if="isLoggedIn">
                         <font-awesome-icon :icon='["fas", "folder"]' />
-                        Tabs
+                        Library
                     </router-link>
 
                     <router-link to="/new-tab" v-if="isLoggedIn">
@@ -95,111 +89,80 @@ export default defineComponent({
                     </router-link>
                 </div>
             </div>
-        </div>
+        </header>
 
-        <div v-if="cloud.error" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
+        <div v-if="cloud.error && $route.name !== 'tab'" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
         <router-view v-slot="{ Component }">
-            <component :is="Component" @setFixedHeader="onSetFixedHeader" />
+            <component :is="Component" />
         </router-view>
     </div>
 </template>
 
-<style lang="scss" scoped>
-@import "../styles/vars.scss";
-
-$navHeight: 100px;
-
-.fixed-navbar {
-    .my-navbar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        z-index: 1000;
-        width: 100vw;
-        margin-bottom: 0;
-        background-color: #212529;
-    }
-}
-
+<style scoped lang="scss">
 .my-navbar {
-    height: $navHeight;
-    border-bottom: 1px solid #3c3b40;
     display: flex;
-    justify-content: center;
     align-items: center;
-    margin-bottom: 20px;
+    gap: clamp(22px, 4vw, 56px);
+    padding: 16px max(24px, calc((100% - 1320px) / 2));
+    border-bottom: 1px solid var(--edge);
+    margin-bottom: clamp(22px, 3vw, 40px);
+    background: var(--surface);
+}
 
-    [data-bs-theme="light"] & {
-        border-bottom-color: #dadada;
-    }
+.toolbar,
+.left,
+.right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
 
-    .toolbar {
-        padding: 0 30px 0 40px;
-        flex: 1;
-        display: flex;
-        justify-content: space-between;
+.toolbar {
+    flex: 1;
+}
+.right {
+    margin-left: auto;
+}
 
-        & > div {
-            flex-grow: 4;
-            display: flex;
-            column-gap: 50px;
+.toolbar a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-radius: 9px;
+    font-weight: 550;
+    color: var(--muted);
 
-            &.left {
-                justify-content: flex-start;
-            }
-
-            &.right {
-                justify-content: flex-end;
-            }
-
-            & > a {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-
-                // item from top to bottom
-                flex-direction: column;
-            }
-        }
-
-        svg {
-            font-size: 20px;
-        }
+    &:hover,
+    &.router-link-exact-active {
+        color: var(--ink);
+        background: var(--raised);
     }
 }
 
-.fixed-navbar {
-    padding-top: $navHeight + 20px;
+.left a[href="/new-tab"] {
+    color: var(--accent);
+    background: var(--soft-accent);
+    &:hover,
+    &.active {
+        color: var(--canvas);
+        background: var(--accent);
+    }
 }
 
-.mobile {
-    $navHeightMobile: 75px;
-
+@media (max-width: 690px) {
     .my-navbar {
-        height: $navHeightMobile;
-        .toolbar .right .dropdown-toggle {
-            font-size: 0.85rem;
-            padding: 5px;
-        }
-
-        .navbar-brand {
-            width: $navHeightMobile;
-            height: $navHeightMobile;
-            font-size: 15px;
-        }
-
-        .toolbar {
-            padding: 0 0 0 10px;
-
-            & > div {
-                column-gap: 10px;
-            }
-        }
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 14px 16px;
     }
-
-    .fixed-navbar {
-        padding-top: $navHeightMobile + 20px;
+    .toolbar {
+        flex-basis: 100%;
+    }
+    .toolbar a {
+        padding: 8px;
+        font-size: .85rem;
     }
 }
 </style>

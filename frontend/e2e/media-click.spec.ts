@@ -7,7 +7,7 @@ const AUDIO = "patio.ogg";
 // Bar 1 at 0 s, bar 5 at 8 s and the end at 12 s, as written
 const MARKS = { syncMethod: "advanced", simpleSync: 0, advancedSync: "\\sync 0 0 0\n\\sync 4 0 8000\n\\sync 5 0 12000 1", route: "0-3:3840:4/4,4-5:2880:3/4" };
 
-const metronome = (page: Page) => page.getByRole("button", { name: "Metronome" });
+const metronome = (page: Page) => page.getByRole("button", { name: "Metronome", exact: true });
 
 /** Tests share the tab, so each one sets the marks it needs. */
 async function openRecorded(page: Page, request, sync: object = MARKS) {
@@ -41,7 +41,7 @@ test("CA-R15 R39 four clicks at 500 ms in bar 4 and three at 667 in bar 5, with 
 
 test("CA-R15 with the lead-in only, the clicks stop when the recording starts", TIMING, async ({ page, request }) => {
     await openRecorded(page, request);
-    await page.getByRole("button", { name: "Count in" }).click();
+    await page.getByRole("button", { name: "Count in", exact: true }).click();
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect.poll(() => playerState(page)).toBe(1);
     await page.waitForTimeout(1500);
@@ -81,7 +81,7 @@ test("CA-R39 a bar inserted before bar 5 is pointed out and stops the metronome"
     await replace(longer);
     try {
         await openTab(page, `audio-${AUDIO}`, id);
-        await expect(metronome(page)).toHaveAttribute("title", /changed around bar 5/);
+        await expect(metronome(page)).toHaveAttribute("aria-description", /changed around bar 5/);
         await page.locator(".audio-selector .button").click();
         await page.getByRole("button", { name: "Sync marks…" }).click();
         await expect(page.getByRole("dialog", { name: "Sync marks" })).toContainText("changed around bar 5");

@@ -58,9 +58,7 @@ export default defineComponent({
     <div class="form-container" data-cy="setup-form">
         <div class="form">
             <form @submit.prevent="submit">
-                <div style="font-size: 28px; font-weight: bold" class="mb-5 mt-5">
-                    It's MyTabs
-                </div>
+                <h1 class="mb-4">MyTabs</h1>
 
                 <p class="mt-3">
                     {{ $t("Create your admin account") }}
@@ -88,20 +86,3 @@ export default defineComponent({
         </div>
     </div>
 </template>
-
-<style scoped lang="scss">
-.form-container {
-    display: flex;
-    align-items: center;
-    padding-top: 40px;
-    padding-bottom: 40px;
-}
-
-.form {
-    width: 100%;
-    max-width: 330px;
-    padding: 15px;
-    margin: auto;
-    text-align: center;
-}
-</style>

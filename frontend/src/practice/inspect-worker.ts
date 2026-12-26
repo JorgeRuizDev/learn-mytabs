@@ -19,7 +19,7 @@ self.onmessage = ({ data }) => {
         const score = importer.ScoreLoader.loadScoreFromBytes(data.bytes, settings);
         const bars = score.masterBars;
         const counts = validateScore(score);
-        const tracks = score.tracks.map((track, i) => [track.name, instrument(track), track.staves[0].tuning.join("–"), counts[i] + " notes"].filter(Boolean).join(" · "));
+        const instruments = score.tracks.map(instrument);
         const warnings = scoreWarnings(score);
         const generator = new midi.MidiFileGenerator(score, settings, new midi.AlphaSynthMidiFileHandler(new midi.MidiFile()));
         generator.generate();
@@ -39,15 +39,19 @@ self.onmessage = ({ data }) => {
             ].filter(Boolean).join(" ");
             return label ? [(i + 1) + " · " + label] : [];
         });
-        const summary = [
-            bars.length + " bars · " + route.length + " played · " + tracks.length + " tracks",
-            ...tracks,
-            ...changes.slice(0, 20),
-            changes.length > 20 ? "… more changes" : "",
-            ...warnings,
-            "Playback uses Sonivox. Unsupported source effects may be omitted.",
-        ].filter(Boolean).join("\n");
-        self.postMessage({ title: score.title, artist: score.artist, summary, ...catalogScore(score), bars: barSignatures(score), cues: readCues(score) });
+        self.postMessage({
+            title: score.title,
+            artist: score.artist,
+            bars: bars.length,
+            played: route.length,
+            instruments,
+            counts,
+            changes,
+            warnings,
+            ...catalogScore(score),
+            signatures: barSignatures(score),
+            cues: readCues(score),
+        });
     } catch (error) {
         self.postMessage({ error: "Cannot read score. " + String(error) });
     }

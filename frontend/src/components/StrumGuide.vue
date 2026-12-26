@@ -154,7 +154,7 @@ export default defineComponent({
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 60px;
+    bottom: var(--bar-height);
     z-index: 1001;
     border-top: 1px solid #2a3550;
     background: #0d1528;

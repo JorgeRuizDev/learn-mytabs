@@ -11,6 +11,7 @@ async function importFile(page: Page, name: string, buffer: Buffer) {
     await page.goto("/new-tab");
     await page.locator('input[type="file"]').setInputFiles({ name, buffer, mimeType: "application/octet-stream" });
     await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
     await page.waitForFunction(() => window.api?.player?.isReadyForPlayback && window.api.boundsLookup?.isFinished);
 }
@@ -63,8 +64,9 @@ test("CA-R69 strokes of each bar, by track, position and lap", async ({ page }) 
         window.api.tickPosition = 0;
     });
     await button(page, "Loop").click();
-    await page.getByLabel("Speed:").fill("75");
-    await page.getByLabel("Speed:").press("Enter");
+    await button(page, "Speed").click();
+    await page.locator("#speed").fill("75");
+    await page.locator("#speed").press("Enter");
     await expect(guide(page)).toContainText("Bar 1 ·");
     await page.evaluate(() => {
         const seen: string[] = (window as unknown as { seen: string[] }).seen = [];

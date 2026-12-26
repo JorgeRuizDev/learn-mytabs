@@ -28,7 +28,8 @@ export default defineComponent({
                 toolbarAutoHide: false,
                 preferredInstrument: "none",
             },
-            isProcessing: false, serverMode,
+            isProcessing: false,
+            serverMode,
         };
     },
     mounted() {
@@ -124,7 +125,7 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="container my-container">
+    <div class="container my-container preferences">
         <h1 class="mb-3">Settings</h1>
 
         <h2 class="mt-4 mb-4">Tab Player</h2>
@@ -215,9 +216,9 @@ export default defineComponent({
             </select>
         </div>
 
-        <!-- Toolbar Auto-hide -->
+        <!-- Compact controls -->
         <div class="mb-3">
-            <label for="toolbarAutoHide" class="form-label">Auto-hide bottom toolbar</label>
+            <label for="toolbarAutoHide" class="form-label">Compact toolbar</label>
             <select id="toolbarAutoHide" class="form-select" v-model="setting.toolbarAutoHide">
                 <option :value="false">No</option>
                 <option :value="true">Yes</option>
@@ -276,4 +277,33 @@ export default defineComponent({
     </div>
 </template>
 
-<style scoped lang="scss"></style>
+<style scoped lang="scss">
+.preferences {
+    h2 {
+        margin-bottom: 12px !important;
+        color: var(--accent);
+    }
+    h2 ~ div {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: center;
+        gap: 16px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--edge);
+        margin-bottom: 0 !important;
+        label {
+            margin: 0;
+            color: var(--ink);
+        }
+        .d-flex {
+            grid-column: 1 / -1;
+        }
+    }
+    @media (max-width: 580px) {
+        h2 ~ div {
+            grid-template-columns: 1fr;
+            gap: 8px;
+        }
+    }
+}
+</style>

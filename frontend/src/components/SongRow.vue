@@ -16,7 +16,7 @@ const details = computed(() => [props.entry.content && contents[props.entry.cont
 </script>
 
 <template>
-    <li class="song-row rounded" :data-id="entry.id">
+    <li class="song-row" :data-id="entry.id">
         <button
             class="fav-btn"
             :class='{ "fav-active": entry.fav }'
@@ -56,23 +56,28 @@ const details = computed(() => [props.entry.content && contents[props.entry.cont
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 12px;
-    padding: 8px 10px;
+    gap: 8px 14px;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 13px;
+    margin-bottom: 10px;
+    transition: border-color .15s;
 
-    &:hover {
-        background-color: rgba(0, 0, 0, 0.1);
+    &:hover,
+    &:focus-within {
+        border-color: #565c68;
     }
 }
 
 .fav-btn {
     background: none;
     border: none;
-    padding: 6px;
-    color: #9e9e9e;
-
+    padding: 8px;
+    color: var(--muted);
     &:hover,
     &.fav-active {
-        color: #ffa500;
+        color: var(--accent);
     }
 }
 
@@ -81,10 +86,14 @@ const details = computed(() => [props.entry.content && contents[props.entry.cont
     min-width: 0;
     overflow-wrap: anywhere;
 }
-
+.title {
+    font-size: 1.06rem;
+    font-weight: 620;
+    letter-spacing: -.02em;
+}
 .arrangement {
     margin-left: 8px;
-    opacity: 0.75;
+    color: var(--muted);
 }
 
 .details,
@@ -92,16 +101,21 @@ const details = computed(() => [props.entry.content && contents[props.entry.cont
     display: flex;
     flex-wrap: wrap;
     gap: 0 12px;
-    font-size: 13px;
-    color: var(--bs-secondary-color);
+    font-size: .85rem;
+    color: var(--muted);
 }
 
+.details a {
+    color: var(--muted);
+    &:hover {
+        color: var(--accent);
+    }
+}
 .matches {
     flex-direction: column;
-    margin: 4px 0 0;
+    margin: 8px 0 0;
     padding: 0;
     list-style: none;
-
     a {
         margin-right: 8px;
     }
@@ -110,6 +124,19 @@ const details = computed(() => [props.entry.content && contents[props.entry.cont
 .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 5px;
+    .btn {
+        border-color: transparent;
+    }
+}
+
+@media (max-width: 650px) {
+    .song-row {
+        padding: 14px;
+        gap: 10px;
+    }
+    .song {
+        flex-basis: calc(100% - 50px);
+    }
 }
 </style>

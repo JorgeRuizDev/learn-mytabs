@@ -76,7 +76,7 @@ export default defineComponent({
             for (const tab of this.filteredTabList) {
                 const folder = [tab.artist.trim() || "Unknown Artist"];
 
-                const key = JSON.stringify(folder.map(name => name.toLowerCase()));
+                const key = JSON.stringify(folder.map((name) => name.toLowerCase()));
                 if (!groups.has(key)) {
                     groups.set(key, { key, folder, tabs: [] });
                 }
@@ -135,12 +135,12 @@ export default defineComponent({
 <template>
     <div class="container-fluid home-container">
         <router-link to="/new-tab" class="drop-hint" v-if="ready">
-            Drop a Guitar Pro file anywhere to open it, or click to choose one
+            <font-awesome-icon icon="file-arrow-up" /> Drop a Guitar Pro file anywhere to open it, or click to choose one
         </router-link>
 
         <div class="row" v-if="ready">
             <!-- Column 1: Tab List with search -->
-            <div class="col-md-12 col-lg-4 order-3 order-lg-0 home-col-tablist">
+            <div class="col-md-12 col-lg-6 home-col-tablist">
                 <div class="search-section mb-3 pe-3 ps-3">
                     <div class="input-group">
                         <span class="input-group-text">
@@ -214,7 +214,7 @@ export default defineComponent({
             </div>
 
             <!-- Column 2: Recent Tabs -->
-            <div class="col-md-12 col-lg-4 order-1 order-lg-0 box box-left">
+            <div class="col-md-6 col-lg-3 box box-left">
                 <div class="ms-3 mb-2">
                     <h4>Recent Tabs</h4>
                 </div>
@@ -234,7 +234,7 @@ export default defineComponent({
             </div>
 
             <!-- Column 3: Fav Tabs -->
-            <div class="col-md-12 col-lg-4 order-2 order-lg-0 box box-right">
+            <div class="col-md-6 col-lg-3 box box-right">
                 <div class="ms-3 mb-2">
                     <h4>Favorite Tabs</h4>
                 </div>
@@ -257,64 +257,62 @@ export default defineComponent({
 </template>
 
 <style scoped lang="scss">
-@import "../styles/vars.scss";
+.home-container {
+    max-width: 1368px;
+    padding: 0 24px;
+}
+.row {
+    --bs-gutter-x: 1.25rem;
+    --bs-gutter-y: 1.25rem;
+}
+.row > div {
+    padding: 22px 10px;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    min-width: 0;
+    background-clip: padding-box;
+}
 
 .drop-hint {
     display: block;
-    margin: 0 12px 20px;
-    padding: 20px;
+    margin-bottom: 20px;
+    padding: 18px;
     text-align: center;
-    border: 2px dashed currentColor;
-    border-radius: 25px;
-    color: $color2-dark;
-}
-
-.artist-group {
-    h3 {
-        margin-bottom: 8px;
-        margin-top: 20px;
+    border: 1px dashed #5e5346;
+    border-radius: 12px;
+    color: var(--accent);
+    background: var(--soft-accent);
+    svg {
+        margin-right: 8px;
     }
 }
 
 h4 {
-    color: $color2-dark;
+    font-size: 1.2rem;
+    margin-bottom: 20px;
 }
-
-.box {
-    background-color: rgba(0, 0, 0, 0.16);
-    padding: 25px;
-
-    // Not Mobile
-    .desktop & {
+.empty-msg {
+    margin: 22px 16px;
+    color: var(--muted);
+}
+@media (min-width: 992px) {
+    .row {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin: 0;
+    }
+    .row > div {
+        width: 100%;
+        margin: 0;
+    }
+    .box {
         position: sticky;
         top: 20px;
-        align-self: flex-start;
-        height: calc(100vh - 160px);
-        overflow-y: auto;
-
-        &.box-left {
-            border-radius: 25px 0 0 25px;
-            border-right: 1px solid rgba(255, 255, 255, 0.04);
-        }
-
-        &.box-right {
-            border-radius: 0 25px 25px 0;
-        }
+        align-self: start;
+        max-height: calc(100dvh - 40px);
+        overflow: auto;
     }
-
-    .mobile & {
-        margin-bottom: 25px;
-    }
-}
-
-.empty-msg {
-    text-align: center;
-    color: $color2-dark;
-    font-size: 1.1rem;
-    margin-top: 20px;
-}
-
-.desktop .home-container {
-    padding-right: 26px;
 }
 </style>

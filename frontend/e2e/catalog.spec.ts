@@ -36,6 +36,7 @@ async function add(page: Page, name: "A" | "B" | "C", arrangement: string, level
     await page.goto("/new-tab");
     await page.locator('input[type="file"]').setInputFiles(file(name));
     await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
     await page.goto(page.url() + "/edit/info");
     await page.getByLabel("Arrangement name").fill(arrangement);
@@ -86,6 +87,7 @@ test("CA-R01 CA-R02 CA-R03 search, filters, artist and custom tuning", async ({ 
     await page.getByRole("link", { name: "Tab file" }).click();
     await page.locator('input[type="file"]').setInputFiles(file("B2"));
     await page.getByRole("button", { name: "Upload" }).click();
+    await page.getByRole("button", { name: "Replace score" }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
     await page.getByRole("link", { name: "Dúo Índigo" }).click();
     await expect(page.getByRole("heading", { name: "Dúo Índigo" })).toBeVisible();

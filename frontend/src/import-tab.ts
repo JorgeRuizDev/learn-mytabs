@@ -15,13 +15,19 @@ export interface ImportedTab {
     name: string;
 }
 
-interface Inspection {
+export interface Inspection {
     title: string;
     artist: string;
-    summary: string;
+    bars: number;
+    played: number;
+    instruments: string[];
+    counts: number[];
+    changes: string[];
+    warnings: string[];
     tracks: CatalogTrack[];
     content: Entry["content"];
-    bars: BarSignature[];
+    /** What each bar holds, to follow it in another version of the score */
+    signatures: BarSignature[];
     /** Texts marked as cues */
     cues: CueCandidate[];
 }
@@ -54,11 +60,18 @@ export async function inspectScore(file: File): Promise<Inspection> {
     return runWorker({ cmd: "mytabs.inspect", bytes }, [bytes.buffer]);
 }
 
-/** Show what a file contains and ask before using it. */
-export async function inspectTab(file: File, replacing = false) {
-    const result = await inspectScore(file);
-    const action = replacing ? (serverMode ? "Replace this score and keep a backup?" : "Replace this score?") : "Add to library?";
-    return window.confirm([file.name, result.title, result.artist, result.summary, action].join("\n")) ? result : null;
+/** Open a private draft. Only an accepted review can reach the library or server. */
+export async function inspectTab(file: File, replacing = false, metadata?: { title: string; artist: string }) {
+    const inspection = await inspectScore(file);
+    const { reviewImport } = await import("./ui/import/review.ts");
+    return reviewImport({
+        file,
+        inspection,
+        title: metadata?.title ?? (inspection.title.trim() || file.name),
+        artist: metadata?.artist ?? inspection.artist,
+        replacing,
+        serverMode,
+    });
 }
 
 /**
@@ -74,7 +87,7 @@ export async function replaceScore(id: string, file: File, inspected: Inspection
         files.delete(data.score.key);
         data.score = { key: crypto.randomUUID(), filename: file.name, size: file.size };
         files.set(data.score.key, file);
-        pending = followScore(data, { before: before.tracks, after: inspected.tracks }, { before: before.bars, after: inspected.bars });
+        pending = followScore(data, { before: before.tracks, after: inspected.tracks }, { before: before.signatures, after: inspected.signatures });
         setTracks(data, inspected);
         data.practice.range = null;
         data.practice.isLooping = false;
@@ -137,14 +150,20 @@ export async function importTab(file: File): Promise<ImportedTab | null> {
     if (!serverMode && file.name.toLowerCase().endsWith(".gpc")) {
         const { data, files } = await unpack(file);
         const score = new File([files.get(data.score.key)!], data.score.filename);
-        const inspected = await inspectTab(score);
+        const inspected = await inspectTab(score, false, data);
         if (!inspected) return null;
-        // The score is the source. The package only adds the levels.
+        data.title = inspected.title;
+        data.artist = inspected.artist;
+        if (inspected.file !== score) {
+            data.score = { ...data.score, filename: inspected.file.name, size: inspected.file.size };
+            files.set(data.score.key, inspected.file);
+        }
         setTracks(data, inspected);
         return { id: await addSong(data, files), name: data.title };
     }
     const score = await inspectTab(file);
     if (!score) return null;
+    file = score.file;
     if (!serverMode) {
         const key = crypto.randomUUID();
         const title = score.title.trim() || file.name;
