@@ -7,26 +7,17 @@
  */
 export const MAX_COUNT_IN_BARS = 8;
 
-export type LapCountIn = "none" | "same" | "custom";
-
 export interface CountInSettings {
     enabled: boolean;
     /** Last positive value, 1 to 8 */
     bars: number;
-    lapMode: LapCountIn;
-    /** For the custom mode, 1 to 8 */
-    lapBars: number;
-    /** Count every eighth in 6/8, 9/8 and 12/8 instead of the dotted pulses */
-    subdivide: boolean;
-    /** Evenly spaced clicks in each bar, 1 to 16. Zero follows the meter. */
-    clicks: number;
+    /** Whether the same count comes back on every lap of a loop */
+    lapMode: "same" | "none";
 }
 
-/** Choices of clicks per bar that split the usual meters */
-export const COUNT_IN_CLICKS = [1, 2, 3, 4, 6, 8, 12, 16];
-
-export function readCountInClicks(value: unknown): number {
-    return COUNT_IN_CLICKS.includes(Number(value)) ? Number(value) : 0;
+/** Saved settings of any version. The clicks and the lap bars that older ones had are no longer used. */
+export function readCountIn(enabled: unknown, saved: { bars?: unknown; lapMode?: unknown } | null | undefined): CountInSettings {
+    return { enabled: enabled === true, bars: clampCountInBars(saved?.bars ?? 1), lapMode: saved?.lapMode === "none" ? "none" : "same" };
 }
 
 export function clampCountInBars(value: unknown): number {
@@ -39,8 +30,7 @@ export function resolveCountInBars(settings: CountInSettings): { initial: number
     if (!settings.enabled) {
         return { initial: 0, lap: 0 };
     }
-    const lap = { none: 0, same: settings.bars, custom: settings.lapBars }[settings.lapMode];
-    return { initial: settings.bars, lap };
+    return { initial: settings.bars, lap: settings.lapMode === "same" ? settings.bars : 0 };
 }
 
 export interface CountInBeat {
@@ -74,12 +64,14 @@ export interface CountInMeter {
 /** A start this close to a click is on it, in clicks */
 const ON_CLICK = 0.05;
 
-/** It always lasts whole bars. Before a note in the middle of a bar, the accents stay on the first beat. */
-export function planCountIn(bars: number, meter: CountInMeter, subdivide = false, clicks = 0): CountInPlan {
+/**
+ * Always whole bars. In 6/8, 9/8 and 12/8 it counts dotted quarters (Q07).
+ * Before a note in the middle of a bar, the accents stay on the first beat.
+ */
+export function planCountIn(bars: number, meter: CountInMeter): CountInPlan {
     const { numerator, denominator, into = 0 } = meter;
     const isCompound = denominator >= 8 && numerator > 3 && numerator % 3 === 0;
-    const unitsPerBeat = isCompound && !subdivide ? 3 : 1;
-    const beatsPerBar = clicks || numerator / unitsPerBeat;
+    const beatsPerBar = isCompound ? numerator / 3 : numerator;
     const barMs = (60000 / (meter.bpm * meter.speed)) * (4 / denominator) * numerator;
     const beatMs = barMs / beatsPerBar;
     const total = bars * beatsPerBar;
@@ -183,7 +175,12 @@ export class CountIn {
     }
 }
 
+/** The click of the metronome of alphaTab, taken from Sonivox, so that both sound the same */
+const CLICK_URL = new URL("./practice/metronome.wav", import.meta.url).href;
+
 class WebAudioClock implements ClickClock {
+    private sound: AudioBuffer | null = null;
+    private loading: Promise<void> | null = null;
     private context: AudioContext | null = null;
     private output: GainNode | null = null;
     private guide: GainNode | null = null;
@@ -204,10 +201,20 @@ class WebAudioClock implements ClickClock {
             }
             // Without a user gesture yet, resume() may never settle
             await Promise.race([this.context.resume(), new Promise((resolve) => setTimeout(resolve, 300))]);
+            await (this.loading ??= this.load(this.context));
         } catch (e) {
             console.error("The count-in has no sound", e);
         }
         this.isRunning = this.context?.state === "running";
+    }
+
+    private async load(context: AudioContext): Promise<void> {
+        try {
+            this.sound = await context.decodeAudioData(await (await fetch(CLICK_URL)).arrayBuffer());
+        } catch (e) {
+            this.loading = null;
+            throw e;
+        }
     }
 
     /** Amplitude of the clicks, 0 to 1. Also of the ones already scheduled. */
@@ -286,24 +293,22 @@ class WebAudioClock implements ClickClock {
         return this.isRunning ? (this.context!.outputLatency || this.context!.baseLatency || 0) * 1000 : 0;
     }
 
+    /** The first beat of a bar is louder and a bit higher. */
     click(at: number, accent: boolean): () => void {
-        if (!this.isRunning) {
+        if (!this.isRunning || !this.sound) {
             return () => {};
         }
         const context = this.context!;
-        const time = at / 1000;
-        const oscillator = context.createOscillator();
+        const source = context.createBufferSource();
         const gain = context.createGain();
-        oscillator.frequency.value = accent ? 1760 : 1175;
-        gain.gain.setValueAtTime(0, time);
-        gain.gain.linearRampToValueAtTime(accent ? 0.6 : 0.35, time + 0.002);
-        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
-        oscillator.connect(gain).connect(this.output!);
-        oscillator.start(time);
-        oscillator.stop(time + 0.07);
+        source.buffer = this.sound;
+        source.playbackRate.value = accent ? 1.2 : 1;
+        gain.gain.value = accent ? 1.5 : 1;
+        source.connect(gain).connect(this.output!);
+        source.start(at / 1000);
         return () => {
-            oscillator.stop();
-            oscillator.disconnect();
+            source.stop();
+            source.disconnect();
         };
     }
 }

@@ -1,6 +1,6 @@
 // Level and pan of each track (R57, R58, R64), measured on the output of alphaTab's real synthesizer.
-import { assert, assertAlmostEquals } from "jsr:@std/assert@^1.0.17";
-import { type Synthesizer, TrackBuses } from "../frontend/src/practice/track-bus.ts";
+import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
+import { type Synthesizer, TrackBuses, soften } from "../frontend/src/practice/track-bus.ts";
 import type { TrackMix } from "../frontend/src/practice/mixer.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
@@ -85,6 +85,16 @@ Deno.test("CA-R58 a track at 50 % with the master at 80 % gives 0.40", () => {
     const { player, render } = open([GUITAR], [{ level: 0.5, pan: 0 }]);
     player.masterVolume = 0.8;
     assertAlmostEquals(rms(render(1), 0) / reference, 0.4, 0.01);
+});
+
+Deno.test("CA-R58 a raised track is louder and never goes over the output", () => {
+    const reference = rms(open([GUITAR], [FULL]).render(1), 0);
+    const { player, render } = open([GUITAR], [{ level: 2, pan: 0 }]);
+    assertAlmostEquals(rms(render(1), 0) / reference, 2, 0.05);
+    player.masterVolume = 50;
+    assert(render(1).every((sample) => Math.abs(sample) <= 1));
+    assertEquals([soften(0.8), soften(-0.8)], [0.8, -0.8]);
+    assert(soften(0.9) > 0.85 && soften(0.9) < 0.9);
 });
 
 Deno.test("CA-R64 moving the pan of a sounding note keeps it and the other tracks", () => {

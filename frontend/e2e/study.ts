@@ -47,6 +47,22 @@ export function study() {
     return new exporter.Gp7Exporter().export(score, settings);
 }
 
+/** The guitar holds a note while the voice sings, and there are short sections. */
+export function sungScore(): Uint8Array<ArrayBuffer> {
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(
+        [
+            '\\title "Cantada"',
+            '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)',
+            Array.from({ length: 40 }, (_, i) => `${i % 3 ? "" : `\\section "Parte ${i / 3 + 1}" `}3.3.1`).join(" | "),
+            '\\track "Voz" {instrument 53} \\staff{score} \\lyrics "Voy bus- can- do luz que se fue"',
+            Array(40).fill("e4.8 g4.8 b4.8 g4.8 e4.8 g4.8 b4.8 g4.8").join(" | "),
+        ].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}
+
 /** Score A of specs/05: 4/4 at 120 and, from bar 5, 3/4 at 90. The guitar rests in bar 3. */
 export function scoreA(): Uint8Array<ArrayBuffer> {
     const four = "3.3.4 3.3.4 3.3.4 3.3.4";
@@ -84,6 +100,20 @@ export function strumScore(): Uint8Array<ArrayBuffer> {
             ].join(" | "),
             '\\track "Bajo" {instrument 33} \\staff{tabs} \\tuning (g2 d2 a1 e1)',
             Array(6).fill("3.3.2 3.3.2").join(" | "),
+        ].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}
+
+/** Three chords in bar 1: with a diagram, only with notes, and over a rest. */
+export function chordScore(): Uint8Array<ArrayBuffer> {
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(
+        [
+            '\\title "Acordes"',
+            '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2) \\chord ("Am" 0 1 2 2 0 x)',
+            '\\ts 4 4 \\tempo 120 (0.1 1.2 2.3 2.4 0.5).4{ch "Am"} (0.6 2.5 2.4).4{ch "Em"} r.4{ch "G7#5b9"} 3.3.4 | ' + Array(7).fill("3.3.4 3.3.4 3.3.4 3.3.4").join(" | "),
         ].join("\n"),
         settings,
     );

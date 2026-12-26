@@ -126,6 +126,11 @@ export function getSetting() {
     }
 }
 
+/** The pages have the same paper as the score. The screen of a song chooses its own, over black panels. */
+export function applyTheme(isSong: boolean): void {
+    document.documentElement.dataset.bsTheme = isSong ? "dark" : getSetting().scoreColor;
+}
+
 export class ActionBuffer {
     delay: number = 2000;
     timer: ReturnType<typeof setTimeout> | null = null;

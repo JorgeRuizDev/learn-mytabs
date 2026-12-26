@@ -3,7 +3,7 @@ import { serverMode } from "../library/store.ts";
 import { defineComponent } from "vue";
 import StorageSettings from "../components/StorageSettings.vue";
 import { ScrollMode, SettingSchema } from "../zod.ts";
-import { baseURL, checkFetch, generalError, getSetting, successMessage } from "../app.js";
+import { applyTheme, baseURL, checkFetch, generalError, getSetting, successMessage } from "../app.js";
 
 export default defineComponent({
     components: { StorageSettings },
@@ -17,7 +17,6 @@ export default defineComponent({
             setting: {
                 scoreColor: "",
                 noteColor: "",
-                cursor: "",
                 scoreStyle: "",
                 groupByArtist: false,
                 showKeySignature: false,
@@ -117,6 +116,7 @@ export default defineComponent({
             handler(newSetting) {
                 const parsedSetting = SettingSchema.parse(newSetting);
                 localStorage.setItem("userSetting", JSON.stringify(parsedSetting));
+                applyTheme(false);
             },
             deep: true,
         },
@@ -143,7 +143,7 @@ export default defineComponent({
 
         <!-- Score Color Dropdown -->
         <div class="mb-3">
-            <label for="scoreColor" class="form-label">Tab/Score Color</label>
+            <label for="scoreColor" class="form-label">Paper of the Tabs and Pages</label>
             <select id="scoreColor" class="form-select" v-model="setting.scoreColor">
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
@@ -236,19 +236,6 @@ export default defineComponent({
                 <option value="louis-bass-v">Louis' 5-string Bass Color Scheme</option>
             </select>
         </div>
-
-        <!--     cursor: z.enum(["animated", "instant", "bar", "invisible"]).default("animated"),-->
-        <div class="mb-3">
-            <label for="cursor" class="form-label">Cursor Style</label>
-            <select id="cursor" class="form-select" v-model="setting.cursor">
-                <option value="invisible">No Cursor</option>
-                <option value="animated">Cursor (Smooth)</option>
-                <option value="instant">Cursor (Instant)</option>
-                <option value="bar">Bar</option>
-            </select>
-        </div>
-
-        <p class="text-secondary">Tips: If you want to check if the sync points is correct, "Cursor (Instant)" is a good indicator.</p>
 
         <h2 class="mt-5 mb-4">Tab List</h2>
 

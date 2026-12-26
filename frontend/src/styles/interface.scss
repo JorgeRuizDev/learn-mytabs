@@ -1,20 +1,48 @@
-:root[data-bs-theme="dark"] {
-    --canvas: #111318;
-    --surface: #1a1d24;
-    --raised: #232730;
-    --edge: #323641;
-    --ink: #f3f4f7;
-    --muted: #a7adbb;
-    --accent: #ffbf64;
-    --soft-accent: #382d21;
+// Same paper as the score: the setting of the color chooses it everywhere
+:root {
+    --band: #a9d6c3;
+    --dropzone-ink: 119, 119, 111;
+    --on-band: #141414;
+    --play: #d2301c;
+    --gutter: clamp(16px, 2.8vw, 40px);
     --bs-body-bg: var(--canvas);
     --bs-body-color: var(--ink);
     --bs-secondary-color: var(--muted);
-    --bs-border-color: var(--edge);
-    --bs-body-font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    --bs-border-color: var(--line);
+    --bs-body-font-family: "Archivo Variable", "Noto Sans JP", "Segoe UI", system-ui, sans-serif;
     --bs-body-font-size: 0.9375rem;
     --bs-link-color: var(--ink);
     --bs-link-hover-color: var(--accent);
+}
+
+:root[data-bs-theme="dark"] {
+    --canvas: #161616;
+    --surface: #1e1e1d;
+    --raised: #2b2b29;
+    --line: #3c3c3a;
+    --edge: #5a5a57;
+    --ink: #f2f2f0;
+    --muted: #a5a5a0;
+    --accent: #a9d6c3;
+    --soft-accent: #26352e;
+    --mark: #f0563f;
+    --danger: #ff9c8f;
+    --focus: #8cc9ff;
+}
+
+:root[data-bs-theme="light"] {
+    --canvas: #ffffff;
+    --surface: #ffffff;
+    --raised: #f1f1ee;
+    --line: #d4d4cf;
+    --edge: #77776f;
+    --ink: #141414;
+    --muted: #5c5c58;
+    --accent: #1f6b50;
+    --soft-accent: #dceee6;
+    --mark: #d2301c;
+    --danger: #b32512;
+    --focus: #0b62c4;
 }
 
 body {
@@ -23,7 +51,9 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-a {
+a,
+a:hover {
+    color: var(--ink);
     text-decoration: none;
     transition: color .15s;
 }
@@ -32,8 +62,9 @@ h1,
 h2,
 h3,
 h4 {
-    font-weight: 650;
-    letter-spacing: -.035em;
+    font-weight: 750;
+    font-stretch: 112%;
+    letter-spacing: -.015em;
     overflow-wrap: anywhere;
 }
 
@@ -49,7 +80,7 @@ h4 {
 }
 
 :focus-visible {
-    outline: 3px solid #8cc9ff;
+    outline: 3px solid var(--focus, #8cc9ff);
     outline-offset: 3px;
 }
 
@@ -59,6 +90,7 @@ h4 {
     --bs-btn-padding-x: 1rem;
     --bs-btn-padding-y: .58rem;
     --bs-btn-focus-box-shadow: none;
+    --bs-btn-border-radius: 3px;
     white-space: normal;
     overflow-wrap: anywhere;
 }
@@ -69,33 +101,51 @@ h4 {
     --bs-btn-padding-y: .4rem;
 }
 
+.btn-primary {
+    --bs-btn-color: var(--canvas);
+    --bs-btn-bg: var(--ink);
+    --bs-btn-border-color: var(--ink);
+    --bs-btn-hover-color: var(--canvas);
+    --bs-btn-hover-bg: var(--muted);
+    --bs-btn-hover-border-color: var(--muted);
+    --bs-btn-active-color: var(--canvas);
+    --bs-btn-active-bg: var(--muted);
+    --bs-btn-active-border-color: var(--muted);
+    --bs-btn-disabled-color: var(--canvas);
+    --bs-btn-disabled-bg: var(--ink);
+    --bs-btn-disabled-border-color: var(--ink);
+}
+
 .btn-secondary,
 .btn-outline-secondary {
     --bs-btn-color: var(--ink);
-    --bs-btn-bg: var(--raised);
-    --bs-btn-border-color: var(--edge);
-    --bs-btn-hover-color: white;
-    --bs-btn-hover-bg: #343943;
-    --bs-btn-hover-border-color: #484f5e;
-    --bs-btn-active-bg: var(--soft-accent);
-    --bs-btn-active-border-color: #926b35;
-    --bs-btn-active-color: var(--accent);
-    --bs-btn-disabled-color: var(--muted);
-    --bs-btn-disabled-bg: var(--raised);
-    --bs-btn-disabled-border-color: var(--edge);
-}
-
-.btn-outline-secondary {
     --bs-btn-bg: transparent;
+    --bs-btn-border-color: var(--edge);
+    --bs-btn-hover-color: var(--ink);
+    --bs-btn-hover-bg: var(--raised);
+    --bs-btn-hover-border-color: var(--ink);
+    --bs-btn-active-color: var(--canvas);
+    --bs-btn-active-bg: var(--ink);
+    --bs-btn-active-border-color: var(--ink);
+    --bs-btn-disabled-color: var(--muted);
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: var(--line);
 }
 
 .btn-danger,
 .btn-outline-danger {
-    --bs-btn-color: #ff9a97;
+    --bs-btn-color: var(--danger);
     --bs-btn-bg: transparent;
-    --bs-btn-border-color: #654145;
-    --bs-btn-hover-bg: #753b43;
-    --bs-btn-hover-border-color: #98515a;
+    --bs-btn-border-color: var(--danger);
+    --bs-btn-hover-color: var(--canvas);
+    --bs-btn-hover-bg: var(--danger);
+    --bs-btn-hover-border-color: var(--danger);
+    --bs-btn-active-color: var(--canvas);
+    --bs-btn-active-bg: var(--danger);
+    --bs-btn-active-border-color: var(--danger);
+    --bs-btn-disabled-color: var(--danger);
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: var(--danger);
 }
 
 .form-control,
@@ -104,6 +154,7 @@ h4 {
     color: var(--ink);
     background-color: var(--surface);
     border-color: var(--edge);
+    border-radius: 3px;
     min-width: 0;
     font-size: .94rem;
     padding-block: .62rem;
@@ -114,7 +165,7 @@ h4 {
     color: var(--ink);
     background-color: var(--surface);
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px #ffbf6420;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 input[type="range"],
@@ -128,29 +179,22 @@ dialog {
     color: var(--ink);
     background: var(--surface);
     border: 1px solid var(--edge);
-    border-radius: 16px;
+    border-radius: 6px;
     max-width: min(94vw, 38rem);
     max-height: 90dvh;
     overflow-wrap: anywhere;
-    box-shadow: 0 18px 70px #0006;
+    box-shadow: 0 12px 40px #0005;
 }
 
 dialog::backdrop {
-    background: #07090eb8;
+    background: #000a;
 }
 
 .my-container {
     max-width: 860px;
-    padding: clamp(18px, 4vw, 42px);
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-radius: 18px;
+    padding: 8px var(--gutter) 32px;
     overflow-wrap: anywhere;
 
-    .form-control,
-    .form-select {
-        background-color: var(--canvas);
-    }
     .form-label {
         color: var(--muted);
         font-weight: 500;
@@ -171,31 +215,20 @@ dialog::backdrop {
 
     .form {
         padding: clamp(22px, 5vw, 40px);
-        border: 1px solid var(--edge);
-        border-radius: 18px;
-        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 6px;
     }
 
     h1 {
         font-size: 1.8rem;
     }
-    .form-control {
-        background: var(--canvas);
-    }
-}
-
-@media (max-width: 600px) {
-    .my-container {
-        border-radius: 0;
-        border-inline: 0;
-    }
 }
 
 .my-container .dropzone {
     .dropzone-wrapper {
-        --v3-dropzone--primary: 255, 191, 100;
-        --v3-dropzone--border: 83, 89, 104;
-        --v3-dropzone--description: 167, 173, 187;
+        --v3-dropzone--primary: var(--dropzone-ink);
+        --v3-dropzone--border: var(--dropzone-ink);
+        --v3-dropzone--description: var(--dropzone-ink);
         height: auto;
         min-height: 200px;
         background-color: var(--canvas);
@@ -208,6 +241,7 @@ dialog::backdrop {
         margin-bottom: 12px;
     }
     .select-file {
+        border-radius: 3px;
         background: var(--raised);
         color: var(--ink);
         font-size: .9rem;

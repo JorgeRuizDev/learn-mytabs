@@ -1,6 +1,6 @@
 // Practice cases of specs/05 with score A ("Patio de sal"). Bars are one-based in the names.
 import { expect, type Page, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, findTabId, logClicks, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, extendLoopTo, findTabId, logClicks, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
 
 /** Measures time, so `deno task verify` runs it with less load. */
 const TIMING = { tag: "@timing" };
@@ -31,22 +31,16 @@ const goToBar = async (page: Page, bar: number) => {
     await expect.poll(() => currentBarIndex(page)).toBe(bar - 1);
 };
 async function selectLoop(page: Page, from: number, to: number) {
-    await goToBar(page, to);
+    await goToBar(page, from);
     await page.getByRole("button", { name: "Loop", exact: true }).click();
-    await page.keyboard.press("Shift+l");
-    await page.getByLabel("First bar").fill(String(from));
-    await page.getByLabel("First bar").press("Enter");
+    await extendLoopTo(page, to);
     await expect.poll(() => range(page)).toEqual([from, to]);
 }
-async function setLeadIn(page: Page, bars: number, lapMode?: string, lapBars?: number) {
+async function setLeadIn(page: Page, bars: number, lapMode?: string) {
     await page.keyboard.press("Shift+c");
     await page.locator("#countInBars").fill(String(bars));
     await page.locator("#countInBars").press("Enter");
-    if (lapMode) await page.locator("#lapMode").selectOption(lapMode);
-    if (lapBars) {
-        await page.locator("#lapBars").fill(String(lapBars));
-        await page.locator("#lapBars").press("Enter");
-    }
+    if (lapMode) await page.getByRole("button", { name: lapMode, exact: true }).click();
 }
 
 test("CA-R11 click, double click, pause, resume, return and end", TIMING, async ({ page, request }) => {
@@ -77,7 +71,7 @@ test("CA-R11 click, double click, pause, resume, return and end", TIMING, async 
     await expect.poll(() => playerState(page)).toBe(0);
     await expect.poll(() => currentBarIndex(page)).toBe(0);
 
-    await page.getByLabel("Go to section").selectOption({ label: "Salida" });
+    await page.getByRole("button", { name: "Salida", exact: true }).click();
     await expect.poll(() => currentBarIndex(page)).toBe(4);
     await page.evaluate(() => (window.events.length = 0));
     await page.keyboard.press("Space");
@@ -132,9 +126,11 @@ test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", as
     await page.waitForFunction(() => window.events.filter((e) => e.finished).length >= 2);
     expect(await currentBarIndex(page)).toBe(1);
 
-    await page.keyboard.press("Shift+ArrowRight");
-    await page.keyboard.press("Shift+ArrowRight");
+    await extendLoopTo(page, 4);
     await expect.poll(() => range(page)).toEqual([2, 4]);
+    await expect(page.getByRole("button", { name: "Loop", exact: true })).toContainText("2.1–4.4");
+    // It has no settings to open
+    await expect(page.getByRole("button", { name: "Configure Loop" })).toHaveCount(0);
     await expect.poll(() => currentBarIndex(page)).toBe(3);
     await expect.poll(() => currentBarIndex(page)).toBe(1);
 
@@ -148,15 +144,11 @@ test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", as
     await expect.poll(() => range(page)).toEqual([3, 4]);
 
     // Crossing the edges is not accepted
-    await page.keyboard.press("Shift+l");
-    await page.getByLabel("Last bar").fill("1");
-    await page.getByLabel("Last bar").press("Enter");
+    for (let i = 0; i < 10; i++) await page.keyboard.press("Shift+ArrowLeft");
     await expect.poll(() => range(page)).toEqual([3, 3]);
-    await expect(page.getByLabel("Last bar")).toHaveValue("3");
     await expect(page.locator(".at-selection-handle-end")).toBeVisible();
     await expect(page.locator(".at-selection-single")).toBeVisible();
-    await page.keyboard.press("Shift+ArrowRight");
-    await expect.poll(() => range(page)).toEqual([3, 4]);
+    await extendLoopTo(page, 4);
 
     await page.keyboard.press("Space");
     await expect.poll(() => playerState(page)).toBe(0);
@@ -193,13 +185,12 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, re
     expect(from % 3840).toBeGreaterThan(0);
     await dragTo(page, await beatPosition(page, 0, 2), await beatPosition(page, 1, 1));
     await expect.poll(() => loopTicks(page)).toEqual([from, to]);
-    await page.keyboard.press("Shift+l");
-    await expect(page.locator(".loop-bars")).toContainText("from beat");
-    await expect(page.locator(".loop-bars")).toContainText("until beat");
+    // Dragging is enough to loop
+    const loop = page.getByRole("button", { name: "Loop", exact: true });
+    await expect(loop).toHaveAttribute("aria-pressed", "true");
+    await expect(loop).toContainText("1.3–2.2");
 
     // It repeats from the note, without the start of its bar
-    await page.keyboard.press("l");
-    await expect.poll(() => loopTicks(page)).toEqual([from, to]);
     await page.keyboard.press("Space");
     let lowest = Infinity;
     const until = Date.now() + 6000;
@@ -211,11 +202,11 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, re
     await page.keyboard.press("Space");
 
     // One note at a time, and never empty
-    await page.keyboard.press("Alt+Shift+ArrowLeft");
+    await page.keyboard.press("Shift+ArrowLeft");
     await expect.poll(() => loopTicks(page)).toEqual([from, (await noteTicks(page, 1, 0))[1]]);
-    await page.keyboard.press("Control+Alt+Shift+ArrowLeft");
+    await page.keyboard.press("Control+Shift+ArrowLeft");
     await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 1, 0))[1]]);
-    for (let i = 0; i < 8; i++) await page.keyboard.press("Alt+Shift+ArrowLeft");
+    for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+ArrowLeft");
     await expect.poll(() => loopTicks(page)).toEqual(await noteTicks(page, 0, 1));
     await expect(page.locator(".at-selection-single")).toBeVisible();
 
@@ -230,35 +221,45 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, re
     await dragTo(page, await handle("end"), await beatPosition(page, 1, 2));
     await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 1, 2))[1]]);
 
-    // The number fields still take whole bars
-    await page.keyboard.press("Shift+l");
-    await page.getByLabel("Last bar").fill("3");
-    await page.getByLabel("Last bar").press("Enter");
-    await expect.poll(async () => (await loopTicks(page))![1]).toBe(await barStartTick(page, 3));
+    // Shift and a click take the end to that note, without moving the music
+    const place = await tickPosition(page);
+    const last = await beatPosition(page, 3, 1);
+    await page.keyboard.down("Shift");
+    await page.mouse.click(last.x, last.y);
+    await page.keyboard.up("Shift");
+    await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 3, 1))[1]]);
+    // alphaTab rounds the time after stopping
+    expect(Math.abs(await tickPosition(page) - place)).toBeLessThan(5);
+
+    // Off and on again it is the same one, with the cursor inside
+    const kept = await loopTicks(page);
+    await page.keyboard.press("l");
+    await expect.poll(() => loopTicks(page)).toBeNull();
+    await page.keyboard.press("l");
+    await expect.poll(() => loopTicks(page)).toEqual(kept);
 });
 
-test("R14 returning to the start while playing counts and plays again, with the chosen clicks", async ({ page, request }) => {
+test("R14 returning to the start while playing counts and plays again", async ({ page, request }) => {
     await openA(page, request);
     await goToBar(page, 2);
     await page.keyboard.press("l");
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     await expect(page.locator(".help").getByText("every lap", { exact: true })).toBeVisible();
-    await page.locator(".practice-button").click();
-    await page.getByLabel("Clicks per bar").selectOption("2");
-    await expect(page.locator(".count-in-preview")).toContainText("2 clicks · 2 s");
+    await page.keyboard.press("Shift+c");
+    await expect(page.locator(".count-in-preview")).toContainText("4 clicks · 2 s");
     // Escape would give the focus to the button, and Space would press it
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.keyboard.press("Space");
     await expect.poll(() => tickPosition(page)).toBeGreaterThan(3840 + 700);
     await page.keyboard.press("Backspace");
-    await page.waitForFunction(() => window.clicks.length === 4);
+    await page.waitForFunction(() => window.clicks.length === 8);
     const all = await clicks(page);
-    expect(Math.abs(all[3].at - all[2].at - 1000)).toBeLessThan(15);
-    expect(all.map((c) => c.accent)).toEqual([true, false, true, false]);
+    expect(Math.abs(all[7].at - all[6].at - 500)).toBeLessThan(15);
+    expect(all.map((c) => c.accent)).toEqual([0, 1].flatMap(() => [true, false, false, false]));
     await expect.poll(() => playerState(page)).toBe(1);
     expect(await currentBarIndex(page)).toBe(1);
     // And the next lap counts too
-    await expect.poll(async () => (await clicks(page)).length).toBe(6);
+    await expect.poll(async () => (await clicks(page)).length).toBe(12);
 
     // Stopped, it only goes back
     await page.keyboard.press("Space");
@@ -270,17 +271,16 @@ test("R14 returning to the start while playing counts and plays again, with the 
 });
 
 for (
-    const { name, lapMode, lapBars, expected } of [
-        { name: "same", lapMode: "same", lapBars: undefined, expected: 6 },
-        { name: "one bar", lapMode: "custom", lapBars: 1, expected: 3 },
-        { name: "none", lapMode: "none", lapBars: undefined, expected: 0 },
+    const { name, lapMode, expected } of [
+        { name: "same", lapMode: "Count again", expected: 6 },
+        { name: "none", lapMode: "Don't count", expected: 0 },
     ]
 ) {
     test(`CA-R14 two bars of lead-in, laps: ${name}`, TIMING, async ({ page, request }) => {
         test.setTimeout(60_000);
         await openA(page, request);
         await selectLoop(page, 5, 6);
-        await setLeadIn(page, 2, lapMode, lapBars);
+        await setLeadIn(page, 2, lapMode);
         await expect(page.locator(".count-in-preview")).toContainText("6 clicks · 4 s · accent on 1, 4");
         await page.keyboard.press("Escape");
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
@@ -320,7 +320,7 @@ test("CA-R14 zero turns both off, cancel leaves nothing and resume does not coun
     expect(await currentBarIndex(page)).toBe(4);
 
     await setLeadIn(page, 0);
-    await expect(page.locator("#lapMode")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Count again" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.evaluate(() => (window.clicks.length = 0));
@@ -360,6 +360,7 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, 
 
     await expect(tempo).toContainText("written 120");
     await page.getByRole("button", { name: "One BPM faster" }).click();
+    await expect(page.locator("#bpm")).toHaveValue("91");
     await expect(tempo).toContainText("91 BPM");
     await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(91 / 120, 5);
 
@@ -368,6 +369,13 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, 
     await expect(tempo).toContainText("91 BPM");
     await page.getByRole("button", { name: "Reset the tempo" }).click();
     await expect(tempo).toContainText("120 BPM");
+    // Typed on the bar: the percentage follows, and what is out of range is not taken
+    await page.locator("#bpm").fill("60");
+    await page.locator("#bpm").press("Enter");
+    await expect(page.locator("#speed")).toHaveValue("50");
+    await page.locator("#bpm").fill("5");
+    await page.locator("#bpm").press("Enter");
+    await expect(page.locator("#bpm")).toHaveValue("60");
     expect(await page.evaluate(() => [0, 4].map((i) => window.api.score.masterBars[i].tempoAutomations[0].value))).toEqual([120, 90]);
 });
 
@@ -397,7 +405,6 @@ test("R15 R17 say why they are not available with a recording", async ({ page, r
     await metronome.click({ force: true });
     await expect(page.locator(".vue-notification")).toContainText("confirm them to use the metronome");
     await expect(metronome).toHaveAttribute("aria-pressed", "false");
-    await page.locator(".practice-button").click();
     await expect(page.getByLabel("One semitone up")).toBeDisabled();
 });
 
@@ -408,15 +415,13 @@ test("R17 transposes the sound only, and is kept", async ({ page, request }) => 
         const original = window.api.changeTrackTranspositionPitch.bind(window.api);
         window.api.changeTrackTranspositionPitch = (tracks, n) => (window.pitches.push([tracks.length, n]), original(tracks, n));
     });
-    await page.locator(".practice-button").click();
     await page.getByLabel("One semitone up").click();
     await page.getByLabel("One semitone up").click();
-    await expect(page.locator(".transpose-value")).toHaveText("+2");
+    await expect(page.locator("#transpose")).toHaveValue("+2");
     expect(await page.evaluate(() => window.pitches.at(-1))).toEqual([2, 2]);
     expect(await page.evaluate(() => window.api.score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret)).toBe(5);
     await openTab(page, undefined, id);
-    await page.locator(".practice-button").click();
-    await expect(page.locator(".transpose-value")).toHaveText("+2");
+    await expect(page.locator("#transpose")).toHaveValue("+2");
 });
 
 test("R22 bars per line and audio delay are remembered, the delay outside the shared settings", async ({ page, request }) => {
@@ -424,7 +429,7 @@ test("R22 bars per line and audio delay are remembered, the delay outside the sh
     await page.locator("#barsPerRow").selectOption("3");
     await openA(page, request);
     expect(await page.evaluate(() => window.api.boundsLookup.staffSystems.map((s) => s.bars.length))).toEqual([3, 3]);
-    await page.locator(".practice-button").click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.locator("#audioLatency").fill("40");
     await page.locator("#audioLatency").press("Enter");
     expect(await page.evaluate(() => [localStorage.getItem("audioLatencyMs"), localStorage.getItem("userSetting").includes("atency")])).toEqual(["40", false]);

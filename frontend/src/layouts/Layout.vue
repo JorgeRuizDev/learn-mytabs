@@ -23,7 +23,8 @@ const hideFooter = computed(() => route.meta?.hideFooter);
 
         <TabDropZone />
 
-        <notifications position="bottom right" />
+        <!-- The rehearsal bar is at the bottom, and nothing goes over it -->
+        <notifications :position="route.path.startsWith('/tab/') ? 'top center' : 'bottom right'" />
     </div>
 </template>
 

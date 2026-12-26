@@ -949,7 +949,7 @@ export default defineComponent({
 
     a.active {
         background: var(--soft-accent);
-        border-color: #926b35;
+        border-color: var(--accent);
     }
 }
 

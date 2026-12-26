@@ -61,20 +61,18 @@ for (const { source, label } of cases) {
             await waitForDemoTab(request);
             await openSource(page, request, source);
 
-            await page.keyboard.press("v");
-            await page.locator(".select-percentage input").fill("50");
+            await page.locator("#speed").fill("50");
+            await page.locator("#speed").press("Enter");
             await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.5);
         });
 
-        test("restart plays from the highlighted range", async ({ page, request }) => {
+        test("returning to the start and playing goes from the highlighted range", async ({ page, request }) => {
             await waitForDemoTab(request);
             await openSource(page, request, source);
 
             const range = await selectBars(page, 1, 3);
-            const restart = page.getByRole("button", { name: "Restart" });
-            await expect(restart).toBeVisible();
-
-            await restart.click();
+            await page.getByRole("button", { name: "Return to the start", exact: true }).click();
+            await page.getByRole("button", { name: "Play", exact: true }).click();
             await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(1);
             await expect
                 .poll(() => page.evaluate(() => window.api.tickPosition ?? 0))

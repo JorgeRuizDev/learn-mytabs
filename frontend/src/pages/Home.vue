@@ -259,7 +259,7 @@ export default defineComponent({
 <style scoped lang="scss">
 .home-container {
     max-width: 1368px;
-    padding: 0 24px;
+    padding: 20px var(--gutter);
 }
 .row {
     --bs-gutter-x: 1.25rem;
@@ -267,9 +267,9 @@ export default defineComponent({
 }
 .row > div {
     padding: 22px 10px;
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-radius: 16px;
+    background: none;
+    border: 0;
+    border-radius: 0;
     min-width: 0;
     background-clip: padding-box;
 }
@@ -279,8 +279,8 @@ export default defineComponent({
     margin-bottom: 20px;
     padding: 18px;
     text-align: center;
-    border: 1px dashed #5e5346;
-    border-radius: 12px;
+    border: 1px dashed var(--accent);
+    border-radius: 3px;
     color: var(--accent);
     background: var(--soft-accent);
     svg {

@@ -1,12 +1,11 @@
 // CA-R14: count-in rules, without audio or a browser.
 import { assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
-import { type ClickClock, CountIn, planCountIn, resolveCountInBars } from "../frontend/src/count-in.ts";
+import { type ClickClock, CountIn, planCountIn, readCountIn, resolveCountInBars } from "../frontend/src/count-in.ts";
 
-const settings = { enabled: true, bars: 2, lapMode: "same" as const, lapBars: 1, subdivide: false, clicks: 0 };
+const settings = { enabled: true, bars: 2, lapMode: "same" as const };
 
 Deno.test("CA-R14 bars before the start and between laps", () => {
     assertEquals(resolveCountInBars(settings), { initial: 2, lap: 2 });
-    assertEquals(resolveCountInBars({ ...settings, lapMode: "custom" }), { initial: 2, lap: 1 });
     assertEquals(resolveCountInBars({ ...settings, lapMode: "none" }), { initial: 2, lap: 0 });
     assertEquals(resolveCountInBars({ ...settings, enabled: false }), { initial: 0, lap: 0 });
 });
@@ -22,24 +21,19 @@ Deno.test("CA-R14 the count follows the practice speed", () => {
     assertAlmostEquals(planCountIn(1, { numerator: 4, denominator: 4, bpm: 120, speed: 0.75 }).durationMs, 8000 / 3);
 });
 
-Deno.test("B1 6/8 counts dotted quarters, or eighths if asked, and lasts one bar", () => {
+Deno.test("B1 6/8 counts dotted quarters and lasts one bar", () => {
     const meter = { numerator: 6, denominator: 8, bpm: 120, speed: 1 };
     const dotted = planCountIn(1, meter);
-    const eighths = planCountIn(1, meter, true);
-    assertEquals([dotted.beats.length, eighths.beats.length], [2, 6]);
+    assertEquals(dotted.beats.length, 2);
     assertAlmostEquals(dotted.durationMs, 1500);
-    assertAlmostEquals(eighths.durationMs, 1500);
     assertEquals(planCountIn(1, { ...meter, numerator: 3 }).beats.length, 3);
 });
 
-Deno.test("R14 the clicks per bar can be chosen and the count lasts the same", () => {
-    const meter = { numerator: 4, denominator: 4, bpm: 120, speed: 1 };
-    for (const clicks of [1, 2, 8]) {
-        const plan = planCountIn(2, meter, false, clicks);
-        assertEquals(plan.beats.length, 2 * clicks);
-        assertAlmostEquals(plan.durationMs, 4000);
-        assertEquals(plan.beats.flatMap((b, i) => b.accent ? [i] : []), [0, clicks]);
-    }
+Deno.test("CA-R14 what was saved with clicks per bar or other bars for the lap opens as a plain count", () => {
+    const old = { bars: 3, lapMode: "custom", lapBars: 1, subdivide: true, clicks: 8 };
+    assertEquals(readCountIn(true, old), { enabled: true, bars: 3, lapMode: "same" });
+    assertEquals(readCountIn(false, { bars: 2, lapMode: "none" }), { enabled: false, bars: 2, lapMode: "none" });
+    assertEquals(readCountIn(false, {}), { enabled: false, bars: 1, lapMode: "same" });
 });
 
 Deno.test("R14 before a note inside the bar the count leads to it with the accent on the first beat", () => {

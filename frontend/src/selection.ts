@@ -37,6 +37,13 @@ export interface SelectionController {
     isWithinSelection(beat: Beat): boolean;
 }
 
+export interface SelectionEvents {
+    /** The musician made or extended a loop on the score */
+    onCreated(): void;
+    /** The musician took it away on the score */
+    onCleared(): void;
+}
+
 type DragType = "start" | "end";
 
 function getRelativePosition(parent: HTMLElement, e: MouseEvent | PointerEvent) {
@@ -96,10 +103,11 @@ function getBeatTick(api: AlphaTabApi, beat: Beat): number {
  * Selection UI for the AlphaTab score. A selection goes from a note to another (R13):
  * - Once a range is selected it is locked: dragging the score can no longer
  *   replace it, and a plain click only seeks the cursor without clearing it.
+ * - Shift + click takes it to that note, or makes one from the cursor.
  * - Start/end drag handles at the highlight edges move the locked range by notes.
  * - A close button (top-right of the last bar) clears it.
  */
-export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarMap: () => BarMap): SelectionController {
+export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarMap: () => BarMap, events: SelectionEvents): SelectionController {
     const internals = api as unknown as SelectionInternals;
 
     const wrapper = document.createElement("div");
@@ -267,6 +275,53 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
         api.clearPlaybackRangeHighlight();
     }
 
+    /** Both notes included, in any order. */
+    function rangeBetween(a: Beat, b: Beat): LoopRange | null {
+        const [first, last] = getBeatTick(api, a) <= getBeatTick(api, b) ? [a, b] : [b, a];
+        const bars = { from: spanOf(first).bar, to: spanOf(last).bar };
+        const from = moveLoopEdgeToNote(bars, "from", spanOf(first));
+        return from && moveLoopEdgeToNote(from, "to", spanOf(last));
+    }
+
+    /** The note of the displayed track at the cursor. */
+    function beatAtCursor(): Beat | undefined {
+        const bar = getBarMap().at(api.tickPosition);
+        const beats = bar && api.tracks[0]?.staves[0]?.bars[bar.index]?.voices[0].beats;
+        return beats?.find((beat) => spanOf(beat).end > api.tickPosition - bar!.start) ?? beats?.at(-1);
+    }
+
+    /** Take the loop to a note. Before it, the start moves. Anywhere else, the end. */
+    function extendTo(beat: Beat) {
+        let range: LoopRange | null;
+        if (locked) {
+            const { bar, start } = spanOf(beat);
+            const isBefore = bar < locked.from || (bar === locked.from && start < (locked.start ?? 0));
+            range = withNote(locked, isBefore ? "from" : "to", beat);
+        } else {
+            const here = beatAtCursor();
+            range = here ? rangeBetween(here, beat) : null;
+        }
+        if (range) {
+            setLoop(range);
+            events.onCreated();
+        }
+    }
+
+    // Before alphaTab, which would take it for a click that moves the cursor
+    function onShiftClick(e: MouseEvent) {
+        if (!e.shiftKey || e.button !== 0 || wrapper.contains(e.target as Node)) {
+            return;
+        }
+        const { relX, relY } = getRelativePosition(container, e);
+        const beat = api.boundsLookup?.getBeatAtPos(relX, relY);
+        if (beat) {
+            e.preventDefault();
+            e.stopPropagation();
+            extendTo(beat);
+        }
+    }
+    container.addEventListener("mousedown", onShiftClick, true);
+
     /** Wrap alphaTab's selection commit, called when a mouse gesture on the score ends. */
     api.applyPlaybackRangeFromHighlight = function (this: AlphaTabApi) {
         const start = internals._selectionStart?.beat;
@@ -276,12 +331,10 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             if (locked) {
                 highlight(locked);
             } else {
-                const [first, last] = getBeatTick(api, start) <= getBeatTick(api, end) ? [start, end] : [end, start];
-                const bars = { from: spanOf(first).bar, to: spanOf(last).bar };
-                const from = moveLoopEdgeToNote(bars, "from", spanOf(first));
-                const range = from && moveLoopEdgeToNote(from, "to", spanOf(last));
+                const range = rangeBetween(start, end);
                 if (range) {
                     setLoop(range, false);
+                    events.onCreated();
                 }
             }
             return;
@@ -395,7 +448,10 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
     }
 
     closeButton.addEventListener("pointerdown", (e) => e.preventDefault());
-    closeButton.addEventListener("click", clearLoop);
+    closeButton.addEventListener("click", () => {
+        clearLoop();
+        events.onCleared();
+    });
 
     // The renderer reuses its previous beat objects on redraw. Those objects
     // belong to the old track, so rebind only the highlight after layout.
@@ -424,6 +480,7 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
             api.beatMouseUp.off(onBeatMouseUp);
             api.applyPlaybackRangeFromHighlight = originalApply;
             document.body.classList.remove("at-selection-handle-drag");
+            container.removeEventListener("mousedown", onShiftClick, true);
             wrapper.remove();
         },
     };

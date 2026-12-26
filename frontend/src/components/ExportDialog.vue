@@ -165,8 +165,8 @@ export default defineComponent({
     padding: 22px;
     border: 0;
     border-radius: 6px;
-    background: #32393e;
-    color: #d6d6d6;
+    background: var(--surface);
+    color: var(--ink);
 
     &::backdrop {
         background: rgba(0, 0, 0, 0.6);
@@ -184,7 +184,7 @@ export default defineComponent({
 
     small {
         display: block;
-        color: #b4babf;
+        color: var(--muted);
     }
 }
 
@@ -196,7 +196,7 @@ export default defineComponent({
 .report {
     padding: 10px 14px;
     border-radius: 3px;
-    background: #262b2f;
+    background: var(--raised);
 
     p {
         margin: 4px 0;

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { expect, test } from "./fixtures.ts";
-import { browserLibrary } from "./helpers.ts";
+import { browserLibrary, chooseAction } from "./helpers.ts";
 
 const section = (page: Page) => page.getByRole("region", { name: "Local Storage" });
 const row = (page: Page, name: string) => section(page).getByRole("listitem").filter({ hasText: name });
@@ -27,10 +27,10 @@ test("CA-R72 local storage shows what it keeps and cleans only what was asked", 
     await page.getByLabel("New list name").fill("Repaso");
     await page.getByRole("button", { name: "Create" }).first().click();
     const songs = page.locator(".home-col-tablist .song-row");
-    await songs.first().getByRole("button", { name: "Lists…" }).click();
+    await chooseAction(songs.first(), "Lists…");
     await page.getByRole("dialog", { name: /Lists with/ }).getByLabel("Repaso").check();
     await page.getByRole("button", { name: "Done" }).click();
-    await songs.first().getByLabel("Delete").click();
+    await chooseAction(songs.first(), "Move to trash");
     await expect(songs).toHaveCount(1);
     // In the place of a real voice, which takes 63 MB
     await page.evaluate(async () => {

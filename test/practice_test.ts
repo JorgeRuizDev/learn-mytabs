@@ -1,8 +1,9 @@
 // Practice rules (R11, R13, R14, R16, R18, R22, R57, R64, R65, N04), without audio or a browser.
 import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
-import { BarMap, moveLoopEdge, moveLoopEdgeToNote, type PlayedBar } from "../frontend/src/practice/bar-map.ts";
+import { BarMap, loopLabel, moveLoopEdgeToNote, type PlayedBar } from "../frontend/src/practice/bar-map.ts";
+import { aim } from "../frontend/src/practice/beat-cursor.ts";
 import { clampLatency, delayCursor } from "../frontend/src/practice/cursor-delay.ts";
-import { clampVolume, Mixer, type MixerTrack, panLabel } from "../frontend/src/practice/mixer.ts";
+import { clampVolume, fromShownVolume, Mixer, type MixerTrack, panLabel, shownVolume } from "../frontend/src/practice/mixer.ts";
 import { type KeyLike, resolveShortcut } from "../frontend/src/practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, stepBpm } from "../frontend/src/practice/speed.ts";
 import { Transport } from "../frontend/src/practice/transport.ts";
@@ -47,21 +48,17 @@ Deno.test("CA-R13 a loop of whole bars is never empty or inverted", () => {
     const ticks = map.ticksOf({ from: 1, to: 3 })!;
     assertEquals(ticks.startTick, 3840);
     assertEquals(map.loopOf(ticks), { from: 1, to: 3 });
-    assertEquals(moveLoopEdge({ from: 2, to: 3 }, "to", 0, 6), { from: 2, to: 2 });
-    assertEquals(moveLoopEdge({ from: 2, to: 3 }, "from", 9, 6), { from: 3, to: 3 });
-    assertEquals(moveLoopEdge({ from: 2, to: 3 }, "to", 99, 6), { from: 2, to: 5 });
-    assertEquals(moveLoopEdge({ from: 2, to: 3 }, "from", NaN, 6), { from: 2, to: 3 });
+    assertEquals(loopLabel(map, { from: 1, to: 4 }), "2.1–5.3");
 });
 
-Deno.test("CA-R13 a loop goes from a note to another, and its ends move by bars or notes", () => {
+Deno.test("CA-R13 a loop goes from a note to another, and its ends move by notes", () => {
     const map = scoreA();
     // From the third beat of bar 2 to the first of bar 5
     const loop = { from: 1, to: 4, start: 1920, end: 960 };
     const ticks = map.ticksOf(loop)!;
     assertEquals(ticks, { startTick: 3840 + 1920, endTick: 4 * 3840 + 959 });
     assertEquals(map.loopOf(ticks), loop);
-    assertEquals(moveLoopEdge(loop, "to", 1, 6), { from: 1, to: 1, start: 1920 });
-    assertEquals(moveLoopEdge(loop, "from", 4, 6), { from: 4, to: 4, end: 960 });
+    assertEquals(loopLabel(map, loop), "2.3–5.1");
 
     const note = { bar: 1, start: 1920, end: 2400, barLength: 3840 };
     assertEquals(moveLoopEdgeToNote(loop, "to", note), { from: 1, to: 1, start: 1920, end: 2400 });
@@ -153,7 +150,7 @@ Deno.test("B4 CA-N04 a focused field or control gets the keys first", () => {
     assertEquals(key("Space", " "), "playPause");
     assertEquals(key("KeyC", "c", { ctrlKey: true }), null);
     assertEquals(key("KeyL", "l", { repeat: true }), null);
-    assertEquals(key("ArrowRight", "ArrowRight", { shiftKey: true }), "extendLoop");
+    assertEquals(key("ArrowRight", "ArrowRight", { shiftKey: true }), "nextLoopNote");
 });
 
 const track = (index: number, name: string, program = 25, tuning = [64, 59, 55, 50, 45, 40]): MixerTrack => ({ index, name, program, isPercussion: false, tuning });
@@ -248,6 +245,42 @@ Deno.test("CA-R64 a slider keeps the arrows and leaves Space to the player", () 
     assertEquals(resolveShortcut({ code: "ArrowLeft", key: "ArrowLeft", target }), null);
     assertEquals(resolveShortcut({ code: "ArrowUp", key: "ArrowUp", target }), null);
     assertEquals(resolveShortcut({ code: "Space", key: " ", target }), "playPause");
+});
+
+Deno.test("CA-R58 an instrument starts at 50, as in the score, and can be raised to twice that", () => {
+    const mixer = new Mixer(BAND, { tracks: [{ ...BAND[1], volume: 70, pan: 0 }] });
+    // A mix saved before sounds the same
+    assertEquals(mixer.output().map(({ level }) => level), [1, 0.7, 1]);
+    assertEquals([0, 1].map((id) => shownVolume(mixer.volumeOf(id))), [50, 35]);
+    mixer.setVolume(0, fromShownVolume("100"));
+    assertEquals(mixer.output().map(({ level }) => level), [2, 0.7, 1]);
+    mixer.setVolume(0, 500);
+    assertEquals(new Mixer(BAND, JSON.parse(JSON.stringify(mixer.save()))).volumeOf(0), 200);
+    mixer.setMetronome(200);
+    assertEquals(mixer.metronome, 100);
+});
+
+Deno.test("CA-R58 the volume of all instruments keeps the balance, the metronome and the cues", () => {
+    const mixer = new Mixer(BAND);
+    mixer.setVolume(0, 50);
+    mixer.setInstruments(40);
+    assertEquals(mixer.output().map(({ level }) => Math.round(level * 100)), [20, 40, 40]);
+    assertEquals([mixer.metronome, mixer.cues, mixer.save().tracks[0].volume], [100, 100, 50]);
+    mixer.toggleInstrumentsMute();
+    assertEquals(mixer.output().map(({ level }) => level), [0, 0, 0]);
+    assertEquals(mixer.save().instruments, 40);
+    mixer.toggleInstrumentsMute();
+    assertEquals(mixer.output().map(({ level }) => Math.round(level * 100)), [20, 40, 40]);
+    // Saved before it existed
+    const { instruments: _, ...old } = mixer.save();
+    assertEquals(new Mixer(BAND, old).instruments, 100);
+});
+
+Deno.test("CA-R74 the cursor goes on at the same pace and never leaves the system", () => {
+    assertEquals(aim(100, 150, 500, 400, true), { x: 200, duration: 1000 });
+    assertEquals(aim(100, 150, 500, 400, false), { x: 150, duration: 500 });
+    assertEquals(aim(380, 400, 500, 400, true), { x: 400, duration: 500 });
+    assertEquals(aim(100, 60, 500, 400, true), { x: 100, duration: 0 });
 });
 
 Deno.test("CA-R22 the cursor waits only while playing", async () => {

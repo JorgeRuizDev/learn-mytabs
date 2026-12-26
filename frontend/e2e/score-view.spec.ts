@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { findTabId, login, openTab } from "./helpers.ts";
+import { extendLoopTo, findTabId, login, openTab } from "./helpers.ts";
 import { readFile } from "node:fs/promises";
 
 test("R41 · inspect a dropped score before adding it to the library", async ({ page }) => {
@@ -71,11 +71,11 @@ test("M · notation, instruments, written repeats and rehearsal loop", async ({ 
     const id = await findTabId(request, "Estudio multipista");
     await page.setViewportSize({ width: 1440, height: 900 });
     await openTab(page, "synth", id);
-    const view = page.getByRole("button", { name: "View", exact: true });
-    const dialog = page.locator(".score-view");
+    const view = page.getByRole("button", { name: "Settings", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Settings" });
     const chooseTrack = async (index: number) => {
         await page.locator(".track-selector .button").click();
-        await page.locator(".track-list .track .name").nth(index).click();
+        await page.locator(".track-list .track .name").nth(index + 1).click();
         await view.click();
     };
     await page.evaluate(() => window.api.tickPosition = 4 * 3840 + 960);
@@ -104,7 +104,6 @@ test("M · notation, instruments, written repeats and rehearsal loop", async ({ 
     await expect.poll(() => page.evaluate(() => window.api.tickCache.masterBars.length)).toBe(26);
     await page.reload();
     await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
-    await page.getByRole("button", { name: "More", exact: true }).click();
     await view.click();
     await expect(dialog.getByLabel("Zoom")).toHaveValue("2");
 });
@@ -112,20 +111,15 @@ test("M · notation, instruments, written repeats and rehearsal loop", async ({ 
 test("M · rehearse the bridge at 75% and switch tracks while playing", async ({ page, request }) => {
     const id = await findTabId(request, "Estudio multipista");
     await openTab(page, "synth", id);
-    await page.getByLabel("Go to section").selectOption("8");
+    await page.getByRole("button", { name: "Puente", exact: true }).click();
     await page.locator(".track-selector .button").click();
-    const bass = page.locator(".track-list .track").nth(2);
+    const bass = page.getByRole("group", { name: "Bajo", exact: true });
     await bass.locator(".solo").click();
     await expect(bass.locator(".solo")).toHaveClass(/active/);
     await bass.locator(".solo").click();
     await page.locator(".track-selector .button").click();
     await page.getByRole("button", { name: "Loop", exact: true }).click();
-    await page.keyboard.press("Shift+l");
-    // Typing before the loop is shown would mix both numbers
-    await expect(page.getByLabel("Last bar")).toHaveValue("9");
-    await page.getByLabel("Last bar").fill("10");
-    await page.getByLabel("Last bar").press("Enter");
-    await page.keyboard.press("v");
+    await extendLoopTo(page, 10);
     await page.locator("#speed").fill("75");
     await page.locator("#speed").press("Enter");
     await page.getByRole("button", { name: "Metronome", exact: true }).click();

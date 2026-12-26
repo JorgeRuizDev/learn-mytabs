@@ -33,7 +33,7 @@ test.describe("without a login", () => {
     for (const from of ["/", "/new-tab", "/tab/1"]) {
         test(`dropping a file on ${from} opens it`, async ({ page }) => {
             await page.goto(from);
-            await expect(page.locator(from === "/tab/1" ? ".library-link" : ".my-navbar")).toBeVisible();
+            await expect(page.locator(".library-link")).toBeVisible();
 
             await dragFile(page, "dropped.gp", TAB_FILE, ["dragover"]);
             await expect(page.locator(".tab-drop-zone")).toBeVisible();

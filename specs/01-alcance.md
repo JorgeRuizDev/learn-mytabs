@@ -44,7 +44,7 @@ El primer recorrido completo debe funcionar sin red con material original o auto
 
 ## Primera experiencia musical utilizable · P
 
-La referencia de lectura muestra sistemas de varios compases, figuras rítmicas, secciones, acordes, letra y técnicas de cuerda. La referencia de controles aportada por el usuario sitúa el instrumento, el transporte y las herramientas en una barra inferior. La tablatura ocupa todo el ancho de la pantalla. Por ahora, el único control superior es Biblioteca. La [distribución y los gestos de ensayo](02-flujos.md#barra-de-ensayo) son requisitos de producto.
+La referencia de lectura muestra sistemas de varios compases, figuras rítmicas, secciones, acordes, letra y técnicas de cuerda. La referencia de controles aportada por el usuario sitúa el instrumento, el transporte y las herramientas en una barra inferior. La tablatura ocupa todo el ancho de la pantalla. Una barra superior reúne los accesos a la biblioteca y los ajustes generales. La [distribución y los gestos de ensayo](02-flujos.md#barra-de-ensayo) son requisitos de producto.
 
 La prioridad inmediata es poder abrir una obra multipista de Guitar Pro, leerla con notación musical de calidad y escuchar cada parte con su instrumento correspondiente mediante un banco SoundFont autorizado. Debe ser posible elegir pista, seleccionar un pasaje y practicar con el bucle, la velocidad, la cuenta, el metrónomo y la mezcla que ya aporta el fork. La primera entrega de este recorrido debe funcionar con una obra original o autorizada de varias secciones, guitarras, bajo, batería y teclado.
 

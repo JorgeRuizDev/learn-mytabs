@@ -103,7 +103,7 @@ export default defineComponent({
         background: none;
         border: none;
         font-size: 14px;
-        color: #9e9e9e;
+        color: var(--muted);
         cursor: pointer;
         padding: 0;
         margin-right: 12px;

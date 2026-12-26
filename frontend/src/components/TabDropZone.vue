@@ -83,8 +83,8 @@ onBeforeUnmount(() => {
     inset: 0;
     z-index: 2000;
     padding: 20px;
-    background-color: #111318e8;
-    color: white;
+    background-color: color-mix(in srgb, var(--canvas) 92%, transparent);
+    color: var(--ink);
     // The page below keeps getting the drag events
     pointer-events: none;
 }
@@ -97,7 +97,7 @@ onBeforeUnmount(() => {
     justify-content: center;
     text-align: center;
     border: 2px dashed var(--accent);
-    border-radius: 20px;
+    border-radius: 6px;
     color: var(--accent);
 }
 </style>

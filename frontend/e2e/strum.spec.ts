@@ -64,7 +64,6 @@ test("CA-R69 strokes of each bar, by track, position and lap", async ({ page }) 
         window.api.tickPosition = 0;
     });
     await button(page, "Loop").click();
-    await button(page, "Speed").click();
     await page.locator("#speed").fill("75");
     await page.locator("#speed").press("Enter");
     await expect(guide(page)).toContainText("Bar 1 ·");

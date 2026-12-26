@@ -158,6 +158,16 @@ Deno.test("CA-R52 a pause does not repeat a cue, silences its voice, and a new l
     assertEquals(music.heard.map(({ kind }) => kind), ["voice", "voice", "tone"]);
 });
 
+Deno.test("R56 a cue at the start is shown although the audio wakes up late, and what was before is not", () => {
+    const music = new Rehearsal([newCue(1, "first", { lead: { value: 0, unit: "beats" } }), newCue(0, "before", { lead: { value: 0, unit: "beats" } })]);
+    // The music started 300 ms ago, in bar 2
+    music.player.starting(4 * QUARTER, music.now - 300, true);
+    music.pos = 2300;
+    music.advance(100);
+    assertEquals(music.player.log.map(({ label }) => label), ["first"]);
+    assertEquals(music.shown.length, 1);
+});
+
 Deno.test("R56 a cue for the first bar of the loop sounds at the end of the lap before, or during the count", () => {
     const range = { startTick: 0, endTick: 4 * QUARTER - 1 };
     const music = new Rehearsal([newCue(0, "a")], { range });

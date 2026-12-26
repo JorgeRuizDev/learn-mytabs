@@ -3,7 +3,7 @@ import * as z from "zod";
 import { checkConfirmedSync, type StoredSync } from "../../../backend/sync-map.ts";
 import { maxTabBytes, supportedAudioFormatList, supportedFormatList } from "../../../backend/common.ts";
 import { leadUnits, MAX_CLICKS, MAX_CUES, usualClicks, withClicks } from "../practice/cues.ts";
-import { FULL_VOLUME } from "../practice/mixer.ts";
+import { FULL_VOLUME, MAX_INSTRUMENT } from "../practice/mixer.ts";
 import { MAX_PATTERNS, MAX_STEPS, stepCount, strokes } from "../practice/strum.ts";
 import { levels } from "./catalog.ts";
 
@@ -117,18 +117,21 @@ const practice = z.object({
     enableCountIn: z.boolean().optional(),
     countIn: z.object({
         bars: z.int().min(0).max(32),
-        lapBars: z.int().min(0).max(32),
-        lapMode: z.enum(["same", "none", "custom"]),
-        subdivide: z.boolean(),
-        clicks: z.int().min(0).max(16).optional(),
+        // Projects made before could count other bars on each lap. Now the same count comes back.
+        lapMode: z.enum(["same", "none", "custom"]).transform((mode) => mode === "none" ? "none" as const : "same" as const),
     }).optional(),
     enableMetronome: z.boolean().optional(),
     speed: z.number().min(20).max(1000).optional(),
     transpose: z.int().min(-12).max(12).optional(),
     trackID: z.int().min(-1).optional(),
+    /** The track that the song always opens on. Without it, the last one that was seen. */
+    /** Tracks in the tab at the same time, the main one first. Without it, only one. */
+    shownTracks: z.array(z.int().min(0)).max(200).nullable().optional(),
+    defaultTrack: z.int().min(0).nullable().optional(),
     audio: z.string().max(540).optional(),
     mix: z.object({
         metronome: z.number(),
+        instruments: z.int().min(0).max(MAX_INSTRUMENT).default(FULL_VOLUME),
         cues: level.default(FULL_VOLUME),
         tracks: z.array(z.object({
             index: z.int(),

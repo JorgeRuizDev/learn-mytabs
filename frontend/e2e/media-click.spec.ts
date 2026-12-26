@@ -27,7 +27,8 @@ test("CA-R15 R39 four clicks at 500 ms in bar 4 and three at 667 in bar 5, with 
     await metronome(page).click();
     await expect(metronome(page)).toHaveAttribute("aria-pressed", "true");
     await selectBars(page, 3, 4);
-    await page.getByRole("button", { name: "Restart" }).click();
+    await page.getByRole("button", { name: "Return to the start", exact: true }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.waitForFunction(() => window.clicks.filter((c) => !c.cancelled).length >= 7);
     await page.waitForTimeout(1000);
     const list = await clicks(page);
@@ -51,7 +52,7 @@ test("CA-R15 with the lead-in only, the clicks stop when the recording starts", 
 
 test("CA-R39 bar 5 is at 8 s", async ({ page, request }) => {
     await openRecorded(page, request);
-    await page.getByLabel("Go to section").selectOption({ label: "Salida" });
+    await page.getByRole("button", { name: "Salida", exact: true }).click();
     await expect.poll(() => page.evaluate(() => document.querySelector("audio").currentTime)).toBeCloseTo(8, 1);
 });
 

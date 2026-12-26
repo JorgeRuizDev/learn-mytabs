@@ -91,6 +91,11 @@ export function tuningLabel(tuning: number[]): string {
     return tuning.length + " strings · " + (name ? name + " · " : "") + notes;
 }
 
+/** For the listing, where there is only room for the name */
+export function shortTuning(tuning: number[]): string {
+    return tuningNames[tuning.join()] ?? [...tuning].reverse().map((note) => noteName(note).replace(/-?\d+$/, "")).join(" ");
+}
+
 /** Every tuning in the library for that instrument */
 export function tuningsOf(entries: Entry[], instrument: Family | ""): string[] {
     const found = new Set<string>();

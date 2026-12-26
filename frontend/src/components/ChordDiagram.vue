@@ -80,7 +80,7 @@ line {
 }
 
 circle {
-    fill: #ffb800;
+    fill: var(--accent, #a9d6c3);
 }
 
 text {

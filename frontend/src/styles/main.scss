@@ -2,23 +2,6 @@
 @import "bootstrap/scss/bootstrap";
 @import "bootstrap-vue-next/dist/bootstrap-vue-next.css";
 
-// Cursor color
-.at-cursor-beat {
-    background: rgba(20, 148, 27, 0.6);
-    margin-left: 1px;
-}
-
-// Current Bar color
-.at-cursor-bar {
-    &.enable {
-        background: rgba(0, 255, 47, 0.05);
-    }
-}
-
-.at-selection div {
-    background: rgba(64, 64, 255, 0.1);
-}
-
 // Selection handles (drag to expand the highlighted practice range)
 .at-selection-handles {
     position: absolute;
@@ -54,7 +37,6 @@
 
 .at-selection-single {
     position: absolute;
-    background: rgba(64, 64, 255, 0.1);
     display: none;
 
     &.active {
@@ -119,3 +101,4 @@ body.at-selection-handle-drag {
 }
 
 @import "interface";
+@import "rehearsal";

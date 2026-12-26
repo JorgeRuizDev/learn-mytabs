@@ -1,26 +1,49 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type { BarMap, LoopRange } from "../../practice/bar-map.ts";
+import { FULL_VOLUME } from "../../practice/mixer.ts";
 import { actionKeys, settingsKeys } from "../../practice/shortcuts.ts";
+import { MAX_SPEED, MIN_SPEED } from "../../practice/speed.ts";
 import ControlButton from "./ControlButton.vue";
-import type { Command, Control, Panel, ToolbarState } from "./controls.ts";
+import { type ButtonControl, type Command, type Control, MAX_TRANSPOSE, type Panel, panelNames, type ToolbarState } from "./controls.ts";
+import PositionStrip from "./PositionStrip.vue";
+import ValueControl from "./ValueControl.vue";
 
-const props = defineProps<{ state: ToolbarState; panel: Panel | null }>();
+const props = defineProps<{
+    state: ToolbarState;
+    panel: Panel | null;
+    sections: { name: string; index: number }[];
+    cursorBar: number;
+    barCount: number;
+    loop: LoopRange | null;
+    getMap: () => BarMap;
+    getTick: () => number;
+}>();
 const emit = defineEmits<{
-    command: [command: Command];
+    command: [command: Command, value?: number];
     section: [index: number];
+    height: [pixels: number];
     "update:panel": [panel: Panel | null];
 }>();
 
+/** Everything fits in a line from here on. Without cues it needs less. */
+const WIDE = 1240;
+const WIDE_WITHOUT_CUES = 1080;
+/** Their bars are chosen on the score, so they stay open until closed */
+const STAYING: Panel[] = ["cues", "strum", "sync"];
+const GAP = 10;
+
 const bar = ref<HTMLElement>();
 const popup = ref<HTMLElement>();
+const tip = ref<HTMLElement>();
 const narrow = ref(false);
-const touch = window.matchMedia("(any-pointer: coarse)");
-const compact = computed(() => narrow.value || props.state.compact);
-const transport = computed<Control[]>(() => [
-    { label: props.state.track, detail: props.state.instrument, panel: "track", icon: "sliders" },
-    { label: "Return to the start", command: "start", caption: "Start", icon: "backward-step", shortcut: actionKeys.start },
-    ...(props.state.selected ? [{ label: "Restart", command: "restart" as const, icon: "rotate-left" }] : []),
+
+const transport = computed<ButtonControl[]>(() => [
+    { kind: "button", key: "track", label: "Tracks and mix", value: props.state.track, caption: props.state.instrument, panel: "track", icon: "sliders" },
+    { kind: "button", key: "start", label: "Return to the start", caption: "Start", command: "start", icon: "backward-step", shortcut: actionKeys.start },
     {
+        kind: "button",
+        key: "play",
         label: props.state.counting ? "Cancel" : props.state.playing ? "Pause" : "Play",
         command: "play",
         icon: props.state.counting ? "xmark" : props.state.playing ? "pause" : "play",
@@ -28,34 +51,93 @@ const transport = computed<Control[]>(() => [
     },
 ]);
 
-const tools = computed<Control[]>(() => {
+/** Always in sight */
+const main = computed<Control[]>(() => {
     const s = props.state;
-    const transposed = s.transpose ? (s.transpose > 0 ? "+" : "") + s.transpose : "";
-    const controls: Control[] = [
-        { label: "Audio", panel: "audio", icon: "headphones" },
-        { label: "Speed", icon: "gauge", badge: s.speed === "100" ? "" : s.speed + "%", detail: s.speed + "% · " + s.bpm + " BPM", panel: "speed", shortcut: actionKeys.speed, settingsKey: settingsKeys.speed },
-        { label: "Loop", icon: "repeat", command: "loop", panel: "loop", pressed: s.loop, shortcut: actionKeys.loop, settingsKey: settingsKeys.loop },
-        { label: "Transpose", icon: "arrow-up-wide-short", panel: "transpose", badge: transposed, detail: transposed },
-        { label: "Solo", icon: "volume-high", command: "solo", pressed: s.solo, reason: s.mixReason },
-        { label: "Mute", icon: "volume-xmark", command: "mute", pressed: s.mute, reason: s.mixReason },
-        { label: "Count in", icon: "stopwatch", detail: s.countInLaps, command: "countIn", panel: "countIn", pressed: s.countIn, shortcut: actionKeys.countIn, settingsKey: settingsKeys.countIn },
-        { label: "Metronome", icon: "drum", command: "metronome", panel: "metronome", pressed: s.metronome, reason: s.metronomeReason, shortcut: actionKeys.metronome, settingsKey: settingsKeys.metronome },
-        { label: "Options", panel: "practice", icon: "gear" },
+    return [
+        {
+            kind: "value",
+            key: "speed",
+            label: "Speed",
+            panel: "speed",
+            step: "stepBpm",
+            less: "One BPM slower",
+            more: "One BPM faster",
+            shortcut: actionKeys.speed,
+            settingsKey: settingsKeys.speed,
+            fields: [
+                { command: "bpm", label: "Tempo in BPM", value: s.bpm, unit: "BPM", min: s.minBpm, max: s.maxBpm },
+                { command: "speed", label: "Speed in percent", value: s.speed, unit: "%", min: MIN_SPEED, max: MAX_SPEED },
+            ],
+        },
+        { kind: "button", key: "loop", label: "Loop", icon: "repeat", command: "loop", pressed: s.loop, value: s.loopLabel, detail: "Drag on the score to choose the notes", shortcut: actionKeys.loop },
+        {
+            kind: "button",
+            key: "countIn",
+            label: "Count in",
+            icon: "stopwatch",
+            command: "countIn",
+            panel: "countIn",
+            pressed: s.countIn,
+            value: s.countIn ? String(s.countInBars) : "",
+            detail: s.countInLaps,
+            shortcut: actionKeys.countIn,
+            settingsKey: settingsKeys.countIn,
+        },
     ];
-    if (s.hasCues) {
-        controls.push(
-            { label: "Cues", panel: "cues", icon: "comment" },
-            { label: "Strumming", command: "strumming", pressed: s.strumming, icon: "guitar" },
-        );
-    }
-    if (s.ready) controls.push({ label: "View", panel: "view", icon: "eye" });
-    if (s.canEdit) controls.push({ label: "Edit", command: "edit", icon: "pen" });
-    return controls;
 });
 
-function activate(control: Control) {
+const tools = computed<Control[]>(() => {
+    const s = props.state;
+    return [
+        {
+            kind: "button",
+            key: "metronome",
+            label: "Metronome",
+            icon: "drum",
+            command: "metronome",
+            panel: "metronome",
+            pressed: s.metronome,
+            value: s.metronomeLevel === FULL_VOLUME ? "" : s.metronomeLevel + "%",
+            reason: s.metronomeReason,
+            shortcut: actionKeys.metronome,
+            settingsKey: settingsKeys.metronome,
+        },
+        { kind: "button", key: "solo", label: "Solo", icon: "user", command: "solo", pressed: s.solo, reason: s.mixReason },
+        { kind: "button", key: "mute", label: "Mute", icon: "volume-xmark", command: "mute", pressed: s.mute, reason: s.mixReason },
+        {
+            kind: "value",
+            key: "volume",
+            label: "Volume",
+            panel: "volume",
+            step: "stepVolume",
+            less: "Volume down",
+            more: "Volume up",
+            fields: [{ command: "volume", label: "Volume in percent", value: String(s.volume), unit: "%", min: 0, max: FULL_VOLUME }],
+        },
+        {
+            kind: "value",
+            key: "transpose",
+            label: "Transpose",
+            panel: "transpose",
+            step: "stepTranspose",
+            less: "One semitone down",
+            more: "One semitone up",
+            reason: s.mixReason,
+            fields: [{ command: "transpose", label: "Semitones", value: (s.transpose > 0 ? "+" : "") + s.transpose, unit: "", min: -MAX_TRANSPOSE, max: MAX_TRANSPOSE }],
+        },
+        ...(s.hasCues
+            ? [
+                { kind: "button", key: "cues", label: "Cues", icon: "comment", command: "cues", panel: "cues", pressed: s.cues, value: s.cueCount ? String(s.cueCount) : "" },
+                { kind: "button", key: "strum", label: "Strumming", icon: "guitar", command: "strumming", panel: "strum", pressed: s.strumming },
+            ] as ButtonControl[]
+            : []),
+        { kind: "button", key: "audio", label: "Audio", caption: s.source, panel: "audio", icon: "headphones" },
+    ];
+});
+
+function activate(control: ButtonControl) {
     if (control.command) {
-        if (props.panel === "more") emit("update:panel", null);
         emit("command", control.command);
     } else if (control.panel) open(control.panel);
 }
@@ -66,167 +148,226 @@ function open(panel: Panel) {
 
 function anchor(panel: Panel) {
     const key = panel === "sync" ? "audio" : panel;
-    const button = bar.value?.querySelector<HTMLElement>('[data-control="' + key + '"] .button');
-    if (button?.offsetWidth && !button.closest(".in-more")) return button;
-    return bar.value?.querySelector<HTMLElement>(".more-button .button");
+    const control = bar.value?.querySelector<HTMLElement>('[data-control="' + key + '"]');
+    if (control?.offsetWidth && !control.closest(".in-more")) return control;
+    return bar.value?.querySelector<HTMLElement>('[data-control="more"]');
 }
 
+/** Over its button, inside the window and never over the video or the strumming guide. */
 function place() {
     const box = popup.value;
-    if (!box || !props.panel) return;
-    const button = anchor(props.panel);
-    if (!button) return;
+    const button = props.panel && anchor(props.panel);
+    if (!box || !button || !bar.value) return;
     const rect = button.getBoundingClientRect();
-    const available = document.documentElement.clientWidth;
-    const left = rect.left + (rect.width - box.offsetWidth) / 2;
-    box.style.left = Math.max(8, Math.min(left, available - box.offsetWidth - 8)) + "px";
+    const middle = rect.left + rect.width / 2;
+    const dock = document.querySelector(".corner-dock")?.getBoundingClientRect();
+    let min = 8;
+    let max = document.documentElement.clientWidth - 8;
+    let lift = 0;
+    if (dock?.width && dock.height) {
+        const isRight = dock.left > max / 2;
+        const free = isRight ? dock.left - 8 - min : max - dock.right - 8;
+        if (free >= box.offsetWidth) {
+            if (isRight) max = dock.left - 8;
+            else min = dock.right + 8;
+        } else {
+            lift = dock.height + 8;
+        }
+    }
+    const left = Math.max(min, Math.min(middle - box.offsetWidth / 2, max - box.offsetWidth));
+    const base = bar.value.offsetHeight - (rect.top - bar.value.getBoundingClientRect().top);
+    // Without a dock under it, it rests on its button, over the strip
+    const bottom = lift ? bar.value.offsetHeight + lift : base + GAP;
+    box.style.left = left + "px";
+    box.style.bottom = bottom + "px";
+    box.style.setProperty("--room", window.innerHeight - bottom - 8 + "px");
+    const point = middle - left;
+    tip.value!.hidden = !!lift || point < 14 || point > box.offsetWidth - 14;
+    tip.value!.style.left = point + "px";
 }
 
 function resize() {
-    narrow.value = window.innerWidth < (touch.matches ? 1550 : props.state.hasCues ? 1280 : 1180);
+    narrow.value = window.innerWidth < (props.state.hasCues ? WIDE : WIDE_WITHOUT_CUES);
     nextTick(place);
 }
 
 function closeOutside(event: PointerEvent) {
-    if (!props.panel || !(event.target instanceof Element)) return;
-    // Their bar is chosen on the score, so they stay until closed
-    if (props.panel === "cues" || props.panel === "strum") return;
-    if (popup.value?.contains(event.target) || bar.value?.contains(event.target) && event.target.closest(".control, .in-more")) return;
+    const { target } = event;
+    if (!props.panel || props.panel === "settings" || STAYING.includes(props.panel) || !(target instanceof Element)) return;
+    if (popup.value?.contains(target) || bar.value?.contains(target) && target.closest(".control, .in-more")) return;
     emit("update:panel", null);
 }
 
 function closeWithFocus() {
     if (!props.panel) return;
-    const trigger = anchor(props.panel);
+    const control = anchor(props.panel);
+    const trigger = control?.querySelector<HTMLElement>(".button, input");
     emit("update:panel", null);
     nextTick(() => trigger?.focus({ preventScroll: true }));
 }
 
 watch(() => props.panel, async (panel) => {
-    if (!panel) return;
+    if (!panel || panel === "settings") return;
     await nextTick();
     if (props.panel !== panel) return;
     place();
-    if (panel === "more") bar.value?.querySelector<HTMLElement>(".in-more .button")?.focus({ preventScroll: true });
+    if (panel === "more") bar.value?.querySelector<HTMLElement>(".in-more button")?.focus({ preventScroll: true });
     else popup.value?.focus({ preventScroll: true });
 });
-
 watch(() => props.state.hasCues, resize);
-watch([compact, () => props.state.video], () => {
-    if (!compact.value && props.panel === "more") emit("update:panel", null);
+watch([narrow, () => props.state.compact, () => props.state.video, () => props.state.strumming], () => {
+    if (!narrow.value && props.panel === "more") emit("update:panel", null);
     nextTick(place);
+});
+
+const sizes = new ResizeObserver(() => {
+    if (bar.value) emit("height", bar.value.offsetHeight);
+    place();
 });
 onMounted(() => {
     resize();
+    sizes.observe(bar.value!);
     window.addEventListener("resize", resize);
     document.addEventListener("pointerdown", closeOutside, true);
 });
 onBeforeUnmount(() => {
+    sizes.disconnect();
     window.removeEventListener("resize", resize);
     document.removeEventListener("pointerdown", closeOutside, true);
 });
-defineExpose({ closeWithFocus });
+// Its content may change of size while it is open
+watch(popup, (box, before) => {
+    if (before) sizes.unobserve(before);
+    if (box) sizes.observe(box);
+});
+defineExpose({ closeWithFocus, place });
 </script>
 
 <template>
-    <div ref="bar" class="toolbar" :class="{ compact, video: state.video }" aria-label="Rehearsal controls" role="group">
-        <div class="transport">
-            <ControlButton
-                v-for="control in transport" :key="control.command || control.panel"
-                :data-control="control.command || control.panel"
-                :class="{ 'track-selector': control.panel === 'track' }"
-                :control="control" :expanded="panel === control.panel && !!panel"
-                @activate="activate(control)"
-            />
+    <div ref="bar" class="toolbar rehearsal-dark" :class="{ compact: state.compact, narrow, video: state.video || state.strumming }" aria-label="Rehearsal controls" role="group">
+        <PositionStrip :sections="sections" :bar="cursorBar" :bar-count="barCount" :loop="loop" :compact="state.compact" :get-map="getMap" :get-tick="getTick"
+            @section="emit('section', $event)" @resize="emit('command', 'resize')" />
+        <div class="controls">
+            <div class="transport">
+                <ControlButton
+                    v-for="control in transport" :key="control.key"
+                    :data-control="control.key"
+                    :class="{ 'track-selector': control.key === 'track' }"
+                    :control="control" :expanded="!!panel && panel === control.panel"
+                    @activate="activate(control)" @configure="open(control.panel!)"
+                />
+            </div>
+            <div v-for="group in narrow ? [main] : [main, tools]" :key="group[0].key" class="tools" :class="{ main: group === main }">
+                <template v-for="control in group" :key="control.key">
+                    <ControlButton v-if="control.kind === 'button'" :data-control="control.key" :class="{ 'audio-selector': control.key === 'audio' }" :control="control"
+                        :expanded="!!panel && panel === control.panel" @activate="activate(control)" @configure="open(control.panel!)" />
+                    <ValueControl v-else :data-control="control.key" :control="control" :expanded="!!panel && panel === control.panel" @command="(command, value) => emit('command', command, value)"
+                        @configure="open(control.panel!)" />
+                </template>
+            </div>
+            <ControlButton v-if="narrow" class="more-button" data-control="more"
+                :control="{ kind: 'button', key: 'more', label: 'All controls', caption: panel === 'more' ? 'Fewer' : 'All controls', panel: 'more', icon: 'ellipsis' }"
+                :expanded="panel === 'more'" @activate="open('more')" @configure="open('more')" />
         </div>
 
-        <div class="tools" v-if="!compact || panel === 'more'" :role="compact ? 'dialog' : undefined" :aria-label="compact ? 'More controls' : undefined" :class="{ 'in-more': compact }">
-            <ControlButton
-                v-for="control in tools" :key="control.command || control.panel"
-                :data-control="control.panel || control.command"
-                :control="control"
-                :class="{ 'audio-selector': control.panel === 'audio', 'practice-button': control.panel === 'practice', metronome: control.panel === 'metronome' }"
-                :expanded="!!panel && panel === control.panel"
-                @activate="activate(control)" @configure="open(control.panel!)"
-            />
-            <select v-if="state.sections.length" class="form-select section-select" aria-label="Go to section" :value="state.section"
-                @change="emit('section', Number(($event.target as HTMLSelectElement).value)); ($event.target as HTMLSelectElement).blur()">
-                <option value="" disabled>Section</option>
-                <option v-for="section in state.sections" :key="section.index + section.name" :value="section.index">{{ section.name }}</option>
-            </select>
+        <div v-if="narrow && panel === 'more'" class="in-more" role="dialog" aria-label="All controls">
+            <template v-for="control in tools" :key="control.key">
+                <ControlButton v-if="control.kind === 'button'" :data-control="control.key" :class="{ 'audio-selector': control.key === 'audio' }" :control="control" :expanded="false"
+                    @activate="activate(control)" @configure="open(control.panel!)" />
+                <ValueControl v-else :data-control="control.key" :control="control" :expanded="false" @command="(command, value) => emit('command', command, value)" @configure="open(control.panel!)" />
+            </template>
         </div>
-        <ControlButton v-if="compact" class="more-button" data-control="more" :control="{ label: 'More', panel: 'more', icon: 'ellipsis' }"
-            :expanded="panel === 'more'" @activate="open('more')" />
 
-        <div v-if="panel && panel !== 'more'" ref="popup" class="popup" :class="panel" tabindex="-1" role="dialog"
-            :aria-label="tools.find(c => c.panel === panel)?.label || (panel === 'track' ? 'Tracks and mix' : panel === 'strum' ? 'Strumming patterns' : 'Sync marks')">
-            <slot />
+        <div v-if="panel && panel !== 'more' && panel !== 'settings'" ref="popup" class="popup" :class="panel" tabindex="-1" role="dialog" :aria-label="panelNames[panel]">
+            <div class="popup-body"><slot /></div>
+            <i ref="tip" class="tip"></i>
         </div>
-        <slot name="media" />
     </div>
 </template>
 
 <style scoped lang="scss">
 .toolbar {
-    // Every button but the track and Play has this width
-    --button-width: 59px;
+    --row-height: 86px;
+    --tab-height: 32px;
+    --strip-height: 34px;
+    --button-width: 72px;
+    --help-gap: calc(var(--strip-height) + 6px);
     position: fixed;
     bottom: 0;
     left: 0;
     width: 100%;
-    height: var(--bar-height);
-    padding: 0 14px;
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    background: #191c23;
+    background: var(--surface);
     color: var(--ink);
-    border-top: 1px solid var(--edge);
-    box-shadow: 0 -4px 20px #0002;
+    border-top: 1px solid var(--line);
     z-index: 1003;
+
+    // Only icons and values
+    &.compact {
+        --row-height: 58px;
+        --tab-height: 26px;
+        --strip-height: 26px;
+        :deep(.control:not([data-control="track"]) .caption) {
+            display: none;
+        }
+    }
+    // The help may not cover the video (N13) nor the strumming guide
+    &.video {
+        --help-gap: calc(var(--strip-height) + var(--dock-height, 0px) + 6px);
+    }
 }
 
+.controls,
 .transport,
 .tools {
     display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
 }
 
 .transport {
     flex: 1 1 0;
+    min-width: 0;
 }
+
 .tools {
     flex: none;
 }
+
 .track-selector {
     flex: 1;
-    min-width: 115px;
-    max-width: 320px;
+    min-width: 96px;
+    border-left: 0;
     :deep(.button) {
-        justify-content: flex-start;
-        background: var(--raised);
-        width: 100%;
-        padding: 4px 12px;
-        font-size: .85rem;
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
-        grid-template-rows: auto auto;
-        gap: 0 12px;
-        align-content: center;
-        justify-items: start;
+        align-items: flex-start;
+        gap: 1px;
+        min-width: 0;
+        padding: 0 14px;
         text-align: left;
-        line-height: 1.24;
+        overflow: hidden;
     }
-    :deep(svg) {
-        grid-row: 1 / -1;
+    :deep(.icon) {
+        display: none;
     }
-    :deep(.detail) {
-        display: block;
-        grid-column: 2;
-        font-weight: 400;
-        font-size: .73rem;
+    :deep(.top) {
+        width: 100%;
+    }
+    :deep(.arrow) {
+        flex: none;
+    }
+    :deep(.value) {
+        display: -webkit-box;
+        overflow: hidden;
+        font-size: 1.07rem;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+
+        .narrow & {
+            font-size: .88rem;
+        }
+    }
+    :deep(.caption) {
+        color: var(--muted);
     }
     :deep(.help) {
         left: 0;
@@ -234,123 +375,158 @@ defineExpose({ closeWithFocus });
     }
 }
 
-[data-control="edit"] :deep(.help),
-[data-control="view"] :deep(.help),
+[data-control="start"] :deep(.caption),
+[data-control="play"] :deep(.caption) {
+    display: none;
+}
+
+[data-control="start"] {
+    --button-width: 50px;
+}
+
+[data-control="audio"] {
+    :deep(.caption) {
+        max-width: 90px;
+    }
+}
+
+[data-control="audio"] :deep(.help),
 .more-button :deep(.help) {
     left: auto;
     right: 0;
     transform: none;
 }
 
-.section-select {
-    width: 100px;
-    margin-left: 4px;
-    font-size: .8rem;
-}
-.popup,
-.in-more {
-    position: absolute;
-    bottom: calc(100% + 8px);
-    width: min(410px, calc(100vw - 16px));
-    max-height: calc(100dvh - var(--bar-height) - 16px);
-    overflow: auto;
-    overscroll-behavior: contain;
-    border: 1px solid #424751;
-    background: var(--surface);
-    border-radius: 15px;
-    box-shadow: 0 12px 50px #0007;
-    outline: none;
-    z-index: 3;
-}
-
-.popup.speed {
-    width: min(340px, calc(100vw - 16px));
-}
-.popup.track,
-.popup.strum {
-    width: min(660px, calc(100vw - 16px));
-}
-.popup.sync,
-.popup.cues {
-    width: min(480px, calc(100vw - 16px));
-}
-
-.in-more {
-    right: 8px;
-    padding: 12px;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    .section-select {
-        width: 100%;
-        margin-left: 0;
-        grid-column: 1 / -1;
-    }
-    :deep(.control) {
-        justify-content: flex-start;
-    }
-    :deep(.button) {
-        flex: 1;
-        min-width: 0;
-        height: 48px;
-        padding: 4px 12px;
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
-        align-content: center;
-        justify-items: start;
-        gap: 0 10px;
-        font-size: .85rem;
-        background: var(--raised);
-    }
-    :deep(.configure) {
-        position: static;
-        visibility: visible;
-        width: 34px;
-        height: 42px;
-    }
-    :deep(.icon) { grid-row: 1 / span 2; }
-    :deep(.caption:nth-last-child(1)),
-    :deep(.caption:has(+ .check)) { grid-row: 1 / span 2; }
-    :deep(.detail) { display: block; grid-column: 2; }
-    :deep(.badge-value) { display: none; }
-    :deep(.help) { display: none; }
-}
-
 @media (min-width: 1440px) {
-    .toolbar { --button-width: 66px; }
-    .control:not([data-control="track"], [data-control="play"]) :deep(.button) { font-size: .69rem; }
+    .toolbar { --button-width: 82px; }
 }
 
 @media (min-width: 1680px) {
-    .toolbar { --button-width: 72px; }
+    .toolbar { --button-width: 100px; }
 }
 
-@media (max-width: 650px) {
-    .toolbar {
-        --button-width: 52px;
-        padding: 0 8px;
-        gap: 4px;
+.popup {
+    position: absolute;
+    width: min(340px, calc(100vw - 16px));
+    border: 1px solid var(--edge);
+    background: var(--surface);
+    border-radius: 3px;
+    outline: none;
+    z-index: 3;
+
+    &.track {
+        width: min(500px, calc(100vw - 16px));
     }
-    .track-selector { min-width: 72px; }
-    [data-control="play"] :deep(.button) { width: 70px; }
-    .in-more { gap: 6px; padding: 10px; }
+    &.strum {
+        width: min(520px, calc(100vw - 16px));
+    }
+    &.sync,
+    &.cues {
+        width: min(480px, calc(100vw - 16px));
+    }
 }
 
-@media (max-width: 380px) {
-    .toolbar { --button-width: 44px; }
-    .track-selector { min-width: 50px; }
-    .track-selector :deep(.button) { padding-inline: 6px; gap: 0 4px; }
-    .in-more { grid-template-columns: 1fr; }
+.popup-body {
+    max-height: calc(var(--room, 80vh) - 2px);
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
-.video {
-    .popup,
-    .in-more {
-        bottom: calc(100% + var(--video-height) + 8px);
-        max-height: calc(100dvh - var(--bar-height) - var(--video-height) - 16px);
+.tip {
+    position: absolute;
+    bottom: -7px;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
+    transform: rotate(45deg);
+    background: var(--surface);
+    border: solid var(--edge);
+    border-width: 0 1px 1px 0;
+}
+
+.in-more {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    max-height: calc(100dvh - var(--bar-height, 136px));
+    overflow-y: auto;
+    background: var(--surface);
+    border-top: 1px solid var(--edge);
+    z-index: 3;
+
+    :deep(.control) {
+        border-bottom: 1px solid var(--line);
+    }
+    :deep(.caption) {
+        display: block !important;
+        max-width: 100%;
     }
     :deep(.help) {
-        bottom: calc(100% + var(--video-height) + 28px);
+        display: none !important;
+    }
+}
+
+// Two rows, with the thumb on the transport
+@media (max-width: 780px) {
+    .toolbar {
+        --button-width: 48px;
+        --tab-height: 38px;
+        --row-height: 92px;
+    }
+    .toolbar .transport :deep(.control) {
+        height: 60px;
+    }
+    .toolbar .more-button {
+        height: 60px;
+    }
+    .controls {
+        flex-wrap: wrap;
+    }
+    // With a width of its own it goes to the second row, and not to the end of the first one
+    .transport {
+        flex-basis: 60%;
+    }
+    :deep(.help) {
+        display: none !important;
+    }
+    .main {
+        flex: 1 0 100%;
+        order: -1;
+        border-bottom: 1px solid var(--line);
+        :deep(.control) {
+            flex: 1;
+        }
+        :deep(.value-control) {
+            flex: 1.6;
+        }
+        :deep(.fields) {
+            padding: 0 5px;
+        }
+        :deep(.fields input) {
+            width: 34px;
+        }
+        :deep(#bpm) {
+            width: 40px;
+        }
+    }
+    .toolbar.compact .main {
+        border-bottom: 0;
+    }
+}
+
+@media (max-width: 430px) {
+    .in-more {
+        grid-template-columns: repeat(3, 1fr);
+    }
+    .main :deep(.button) {
+        min-width: 0;
+        padding: 0 3px;
+    }
+    .main :deep(.value) {
+        font-size: .75rem;
     }
 }
 </style>

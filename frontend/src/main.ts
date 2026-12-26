@@ -12,6 +12,7 @@ import { i18n } from "./i18n.ts";
 import { connect, cloud } from "./library/cloud.ts";
 
 // CSS
+import "@fontsource-variable/archivo/wdth.css";
 import "./styles/main.scss";
 
 await connect().catch(error => cloud.error = String(error));

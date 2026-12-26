@@ -269,7 +269,7 @@ dialog {
     width: min(1120px, 96vw);
     max-width: none;
     max-height: 94dvh;
-    border-radius: 20px;
+    border-radius: 6px;
     overflow: hidden;
 }
 form { display: flex; flex-direction: column; max-height: 94dvh; }
@@ -307,7 +307,7 @@ h2 { font-size: 1.06rem; margin: 0; }
 .paper {
     background: #faf9f5;
     color: #242831;
-    border-radius: 12px;
+    border-radius: 3px;
     overflow: auto;
     min-height: 190px;
 }
@@ -319,7 +319,7 @@ h2 { font-size: 1.06rem; margin: 0; }
     padding: 8px;
     background: var(--surface);
     border: 1px solid var(--edge);
-    border-radius: 9px;
+    border-radius: 3px;
     font-size: .8rem;
     color: var(--muted);
     &.selected, &:focus-within { border-color: var(--accent); }

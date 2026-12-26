@@ -2,6 +2,8 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { generalError, getSetting, successMessage } from "../app.ts";
+import KeepPracticing from "../components/KeepPracticing.vue";
+import ListsDialog from "../components/ListsDialog.vue";
 import SongRow from "../components/SongRow.vue";
 import {
     type Entry,
@@ -23,7 +25,9 @@ import {
 } from "../library/catalog.ts";
 import { cloud, importGuests } from "../library/cloud.ts";
 import { exportSong } from "../library/files.ts";
+import { saveOrder } from "../library/order.ts";
 import { keepShell } from "../library/shell.ts";
+import { shownLists as lists } from "../library/shown-lists.ts";
 import {
     changed,
     createList,
@@ -54,7 +58,6 @@ const artist = view === "artist" ? String(route.params.artist) : "";
 
 const entries = shallowRef<Entry[]>([]);
 const deleted = shallowRef<Entry[]>([]);
-const lists = shallowRef<SongList[]>([]);
 const ready = ref(false);
 
 /** What to recover when coming back to this view */
@@ -69,6 +72,7 @@ try {
 }
 function saveState() {
     sessionStorage.setItem(stateKey, JSON.stringify({ ...state, scroll: window.scrollY }));
+    if (view !== "trash") saveOrder({ path: route.fullPath, ids: results.value.map(({ id }) => id) });
 }
 // Before the page changes, while the position is still the one of the list
 const stopSaving = router.beforeEach(saveState);
@@ -106,6 +110,10 @@ const rows = computed(() => {
         return { entry, heading, matches: filtersTracks(state) ? matchingTracks(entry, state) : [] };
     });
 });
+/** Offered on the first page, unless something is being looked for */
+/** The song under the pointer or with the focus */
+const pointed = shallowRef<Entry>();
+const last = computed(() => view === "all" && !filtered.value ? sortEntries(entries.value.filter((entry) => entry.lastAccessAt), "opened")[0] : undefined);
 const filtered = computed(() => !!state.query.trim() || filtersTracks(state));
 const unread = computed(() => entries.value.filter((entry) => !entry.tracks));
 const tunings = computed(() => {
@@ -239,21 +247,7 @@ function moveEntry(entry: Entry, offset: number) {
     if (target) run(`Could not move “${nameOf(entry)}” in “${heading.value}”.`, () => moveInList(listId, entry.id, target.id));
 }
 
-const listDialog = ref<HTMLDialogElement>();
 const choosing = shallowRef<Entry>();
-function chooseLists(entry: Entry) {
-    choosing.value = entry;
-    listDialog.value!.showModal();
-}
-async function toggleInList(target: SongList, event: Event) {
-    const box = event.target as HTMLInputElement;
-    const entry = choosing.value!;
-    const saved = await run(
-        `Could not ${box.checked ? "add" : "remove"} “${nameOf(entry)}” ${box.checked ? "to" : "from"} “${target.name}”.`,
-        () => setInList(target.id, entry.id, box.checked),
-    );
-    if (!saved) box.checked = !box.checked;
-}
 
 const reading = ref(0);
 async function readTracks() {
@@ -316,26 +310,39 @@ onBeforeUnmount(() => {
             </div>
         </dialog>
 
+        <Teleport defer to="#library-search">
+            <input
+                v-model="state.query"
+                type="search"
+                class="form-control search-input"
+                placeholder="Title, artist, arrangement or folder"
+                aria-label="Search tabs"
+            >
+        </Teleport>
+
+        <KeepPracticing v-if="ready && last" :entry="pointed ?? last" />
+
         <div class="columns" v-if="ready">
             <nav aria-label="Library">
-                <div class="location">{{ cloud.connected ? cloud.email : "Local library · This browser" }}</div>
-                <button v-if="cloud.guests.length" class="btn btn-primary mb-3" @click="uploadDialog!.showModal()">Upload local songs ({{ cloud.guests.length }})</button>
-                <router-link to="/"><font-awesome-icon icon="folder" /> All tabs <span>{{ entries.length }}</span></router-link>
-                <router-link to="/recent"><font-awesome-icon icon="clock" /> Recent <span>{{ counts.recent }}</span></router-link>
-                <router-link to="/favorites"><font-awesome-icon icon="star" /> Favorites <span>{{ counts.favorites }}</span></router-link>
-                <router-link to="/created"><font-awesome-icon icon="music" /> My creations <span>{{ counts.created }}</span></router-link>
-                <router-link to="/trash"><font-awesome-icon icon="trash" /> Trash <span>{{ deleted.length }}</span></router-link>
-                <h2>Lists</h2>
-                <router-link v-for="item in lists" :key="item.id" class="list-link"
-                    :to="`/list/${item.id}`"><font-awesome-icon icon="list" /> {{ item.name }} <span>{{ listEntries(item).length }}</span></router-link>
-                <form class="input-group input-group-sm mt-2" @submit.prevent="addList">
-                    <input v-model="newList" class="form-control" placeholder="New list" aria-label="New list name" maxlength="512">
-                    <button class="btn btn-outline-secondary" :disabled="!newList.trim()">Create</button>
-                </form>
+                <router-link to="/">All tabs <span>{{ entries.length }}</span></router-link>
+                <router-link to="/recent">Recent <span>{{ counts.recent }}</span></router-link>
+                <router-link to="/favorites">Favorites <span>{{ counts.favorites }}</span></router-link>
+                <router-link to="/created">My creations <span>{{ counts.created }}</span></router-link>
+                <router-link to="/trash">Trash <span>{{ deleted.length }}</span></router-link>
+                <div class="lists">
+                    <router-link v-for="item in lists" :key="item.id" class="list-link" :to="`/list/${item.id}`">{{ item.name }} <span>{{ listEntries(item).length }}</span></router-link>
+                    <form @submit.prevent="addList">
+                        <input v-model="newList" class="form-control" placeholder="New list" aria-label="New list name" maxlength="512">
+                        <button class="btn btn-secondary" :disabled="!newList.trim()">Create</button>
+                    </form>
+                </div>
+                <div class="location">{{ cloud.connected ? cloud.email : "Kept in this browser" }}</div>
+                <button v-if="cloud.guests.length" class="btn btn-primary" @click="uploadDialog!.showModal()">Upload local songs ({{ cloud.guests.length }})</button>
             </nav>
 
             <main class="home-col-tablist">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <h1 v-if='view === "all"' class="visually-hidden">{{ heading }}</h1>
+                <div v-else class="heading">
                     <form v-if="renaming !== null" class="d-flex gap-2" @submit.prevent="rename">
                         <input v-model="renaming" class="form-control" aria-label="List name" maxlength="512">
                         <button class="btn btn-primary" :disabled="!renaming.trim()">Save</button>
@@ -344,43 +351,44 @@ onBeforeUnmount(() => {
                     <template v-else>
                         <h1>{{ heading }}</h1>
                         <template v-if="currentList">
-                            <button class="btn btn-sm btn-outline-secondary" @click="renaming = currentList.name">Rename list</button>
-                            <button class="btn btn-sm btn-outline-secondary" :disabled="lists[0] === currentList" @click="moveCurrentList(-1)">Move list up</button>
-                            <button class="btn btn-sm btn-outline-secondary" :disabled="lists[lists.length - 1] === currentList" @click="moveCurrentList(1)">Move list down</button>
-                            <button class="btn btn-sm btn-outline-danger" @click="removeList">Delete list</button>
+                            <button class="btn btn-secondary" @click="renaming = currentList.name">Rename list</button>
+                            <button class="btn btn-secondary" :disabled="lists[0] === currentList" @click="moveCurrentList(-1)">Move list up</button>
+                            <button class="btn btn-secondary" :disabled="lists[lists.length - 1] === currentList" @click="moveCurrentList(1)">Move list down</button>
+                            <button class="btn btn-danger" @click="removeList">Delete list</button>
                         </template>
                     </template>
                 </div>
 
                 <search class="filters">
-                    <div class="query">
-                        <font-awesome-icon icon="magnifying-glass" />
-                        <input
-                            v-model="state.query"
-                            type="search"
-                            class="form-control search-input"
-                            placeholder="Search by title, artist, arrangement or folder..."
-                            aria-label="Search tabs"
-                        >
+                    <div role="group" aria-label="Instrument" class="instruments">
+                        <button type="button" :aria-pressed="!state.instrument" @click='state.instrument = ""'>All</button>
+                        <button v-for="name in families" :key="name" type="button" :aria-pressed="state.instrument === name" @click="state.instrument = name">{{ name[0].toUpperCase() + name.slice(1) }}</button>
                     </div>
-                    <select v-model="state.instrument" class="form-select" aria-label="Instrument">
-                        <option value="">Any instrument</option>
-                        <option v-for="name in families" :key="name" :value="name">{{ name[0].toUpperCase() + name.slice(1) }}</option>
-                    </select>
-                    <select :value='state.custom ? "custom" : state.tuning' class="form-select" aria-label="Tuning" @change="chooseTuning(($event.target as HTMLSelectElement).value)">
-                        <option value="">Any tuning</option>
-                        <option v-for="tuning in tunings" :key="tuning" :value="tuning">{{ tuningLabel(tuning.split(",").map(Number)) }}</option>
-                        <option value="custom">Custom tuning…</option>
-                    </select>
-                    <select v-model="state.level" class="form-select" aria-label="Level">
-                        <option value="">Any level</option>
-                        <option v-for="level in levels" :key="level" :value="level">{{ level[0].toUpperCase() + level.slice(1) }}</option>
-                        <option value="unknown">Level unknown</option>
-                    </select>
-                    <select v-model="state.sort" class="form-select" aria-label="Sort by">
-                        <option v-if='view === "list"' value="list">List order</option>
-                        <option v-for="(name, key) in sorts" :key="key" :value="key">{{ name }}</option>
-                    </select>
+                    <label>
+                        Tuning
+                        <select :value='state.custom ? "custom" : state.tuning' class="form-select" aria-label="Tuning" @change="chooseTuning(($event.target as HTMLSelectElement).value)">
+                            <option value="">Any</option>
+                            <option v-for="tuning in tunings" :key="tuning" :value="tuning">{{ tuningLabel(tuning.split(",").map(Number)) }}</option>
+                            <option value="custom">Custom tuning…</option>
+                        </select>
+                    </label>
+                    <label>
+                        Level
+                        <select v-model="state.level" class="form-select" aria-label="Level">
+                            <option value="">Any</option>
+                            <option v-for="level in levels" :key="level" :value="level">{{ level[0].toUpperCase() + level.slice(1) }}</option>
+                            <option value="unknown">Unknown</option>
+                        </select>
+                    </label>
+                    <label>
+                        Sort
+                        <select v-model="state.sort" class="form-select" aria-label="Sort by">
+                            <option v-if='view === "list"' value="list">List order</option>
+                            <option v-for="(name, key) in sorts" :key="key" :value="key">{{ name }}</option>
+                        </select>
+                    </label>
+                    <span class="result-count" role="status">{{ filtered ? `${results.length} of ${inView.length}` : inView.length }} {{ inView.length === 1 ? "tab" : "tabs" }}</span>
+                    <button v-if="filtered" class="btn btn-secondary" @click="clearFilters">Clear filters</button>
                 </search>
 
                 <fieldset v-if="state.custom" class="custom-tuning">
@@ -404,52 +412,52 @@ onBeforeUnmount(() => {
                     <button class="btn btn-sm btn-primary" :disabled="reading > 0" @click="readTracks">{{ reading ? `Reading… ${reading} left` : "Read tracks" }}</button>
                 </div>
 
-                <div class="result-count d-flex align-items-center gap-2" role="status">
-                    {{ filtered ? `${results.length} of ${inView.length}` : `Total Tabs: ${inView.length}` }}
-                    <button v-if="filtered" class="btn btn-sm btn-outline-secondary" @click="clearFilters">Clear filters</button>
-                </div>
-
-                <ul class="songs">
-                    <template v-for='{ entry, heading: folder, matches } in rows' :key="entry.id">
-                        <li v-if="folder" class="folder">
-                            <h2>{{ folder }}</h2>
-                        </li>
-                        <SongRow :entry="entry" :matches="matches" @fav="toggleFav(entry)">
-                            <template v-if='view === "trash"'>
-                                <button class="btn btn-sm btn-primary" @click="run(`Could not restore “${nameOf(entry)}”.`, () => restoreSong(entry.id), 'Restored')">Restore</button>
-                                <button class="btn btn-sm btn-danger" @click="purge(entry)">Delete permanently</button>
-                            </template>
-                            <template v-else>
-                                <template v-if='view === "list"'>
-                                    <template v-if='state.sort === "list" && !filtered'>
-                                        <button class="btn btn-sm btn-outline-secondary" :disabled="inView[0] === entry" @click="moveEntry(entry, -1)" aria-label="Move up">↑</button>
-                                        <button class="btn btn-sm btn-outline-secondary" :disabled="inView[inView.length - 1] === entry" @click="moveEntry(entry, 1)" aria-label="Move down">↓</button>
-                                    </template>
-                                    <button class="btn btn-sm btn-outline-secondary" @click="removeFromList(entry)">Remove</button>
+                <table v-if="results.length" class="songs">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="star"><span class="visually-hidden">Favorite</span></th>
+                            <th scope="col">Title</th>
+                            <th scope="col" class="wide tracks">Tracks</th>
+                            <th scope="col" class="wide">Tuning</th>
+                            <th scope="col" class="wide">Level</th>
+                            <th scope="col" class="wide">Opened</th>
+                            <th scope="col" :class="view"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody @mouseleave="pointed = undefined" @focusout="pointed = undefined">
+                        <template v-for='{ entry, heading: folder, matches } in rows' :key="entry.id">
+                            <tr v-if="folder" class="folder">
+                                <th colspan="7" scope="colgroup">{{ folder }}</th>
+                            </tr>
+                            <SongRow :entry="entry" :matches="matches" @mouseenter="pointed = entry" @focusin="pointed = entry" @fav="toggleFav(entry)">
+                                <template v-if='view === "trash"'>
+                                    <button class="btn btn-sm btn-primary" @click="run(`Could not restore “${nameOf(entry)}”.`, () => restoreSong(entry.id), 'Restored')">Restore</button>
+                                    <button class="btn btn-sm btn-danger" @click="purge(entry)">Delete permanently</button>
                                 </template>
-                                <button class="btn btn-sm btn-outline-secondary" @click="chooseLists(entry)">Lists…</button>
-                                <button class="btn btn-sm btn-outline-secondary" @click="duplicate(entry)">Duplicate</button>
-                                <button class="btn btn-sm btn-outline-secondary" @click="download(entry, false)"
-                                    title="Export original score">{{ entry.originalFilename.split(".").pop()!.toUpperCase() }}</button>
-                                <button class="btn btn-sm btn-outline-secondary" @click="download(entry, true)" title="Export song with media and settings">GPC</button>
-                                <button class="btn btn-sm btn-outline-secondary" @click="exporting = entry.id">Export…</button>
-                                <router-link class="btn btn-sm btn-secondary" :to="`/tab/${entry.id}/edit/info`" aria-label="Edit">
-                                    <font-awesome-icon icon="pen" />
-                                </router-link>
-                                <button class="btn btn-sm btn-danger" @click="remove(entry)" aria-label="Delete"><font-awesome-icon icon="trash" /></button>
-                            </template>
-                        </SongRow>
-                    </template>
-                </ul>
+                                <template v-else-if='view === "list" && state.sort === "list" && !filtered'>
+                                    <button class="btn btn-sm btn-secondary" :disabled="inView[0] === entry" @click="moveEntry(entry, -1)" aria-label="Move up">↑</button>
+                                    <button class="btn btn-sm btn-secondary" :disabled="inView[inView.length - 1] === entry" @click="moveEntry(entry, 1)" aria-label="Move down">↓</button>
+                                </template>
+                                <template v-if='view !== "trash"' #menu>
+                                    <router-link :to="`/tab/${entry.id}/edit/info`">Edit details</router-link>
+                                    <button type="button" @click="choosing = entry">Lists…</button>
+                                    <button v-if='view === "list"' type="button" @click="removeFromList(entry)">Remove from this list</button>
+                                    <button type="button" @click="duplicate(entry)">Duplicate</button>
+                                    <button type="button" @click="download(entry, false)">Original file ({{ entry.originalFilename.split(".").pop()!.toUpperCase() }})</button>
+                                    <button type="button" @click="download(entry, true)">Song with media (GPC)</button>
+                                    <button type="button" @click="exporting = entry.id">Export…</button>
+                                    <button type="button" class="danger" @click="remove(entry)">Move to trash</button>
+                                </template>
+                            </SongRow>
+                        </template>
+                    </tbody>
+                </table>
 
-                <button v-if="results.length > state.limit" class="btn btn-outline-secondary w-100 my-3" @click="state.limit += PAGE">
+                <button v-if="results.length > state.limit" class="btn btn-secondary w-100 my-3" @click="state.limit += PAGE">
                     Show {{ Math.min(PAGE, results.length - state.limit) }} more
                 </button>
 
-                <div v-if="!results.length" class="empty-state text-center py-5">
-                    <div class="empty-mark">
-                        <font-awesome-icon :icon="filtered ? 'magnifying-glass' : 'music'" />
-                    </div>
+                <div v-if="!results.length" class="empty-state">
                     <h2>{{ filtered ? "No tabs match these filters" : "Nothing here yet" }}</h2>
                     <p v-if="!filtered && view !== 'trash'" class="text-muted">Drop a tab file here to open it.</p>
                     <router-link v-if='view !== "trash"' to="/new-tab" class="btn btn-primary">Create or import a tab</router-link>
@@ -457,194 +465,204 @@ onBeforeUnmount(() => {
             </main>
         </div>
 
-        <dialog ref="listDialog" class="rounded border p-4" aria-labelledby="list-dialog-title">
-            <h4 id="list-dialog-title">Lists with {{ choosing && nameOf(choosing) }}</h4>
-            <p v-if="!lists.length">There are no lists yet.</p>
-            <label v-for="item in lists" :key="item.id" class="d-flex gap-2 mb-2">
-                <input type="checkbox" :checked="!!choosing && item.songs.includes(choosing.id)" @change="toggleInList(item, $event)">
-                {{ item.name }}
-            </label>
-            <form class="input-group my-3" @submit.prevent="addList">
-                <input v-model="newList" class="form-control" placeholder="New list" aria-label="Name of a new list" maxlength="512">
-                <button class="btn btn-outline-secondary" :disabled="!newList.trim()">Create</button>
-            </form>
-            <button class="btn btn-primary" @click="listDialog!.close()">Done</button>
-        </dialog>
+        <ListsDialog v-if="choosing" :id="choosing.id" :name="nameOf(choosing)" @changed="refresh" @close="choosing = undefined" />
         <ExportDialog v-if="exporting" :id="exporting" @close="exporting = ''" />
     </div>
 </template>
 
 <style scoped lang="scss">
-.library {
-    max-width: 1368px;
-    margin: auto;
-    padding: 0 24px;
-}
-
 .columns {
-    display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: clamp(24px, 4vw, 60px);
-    align-items: start;
+    display: flex;
+    gap: 20px 48px;
+    padding: 26px var(--gutter) 48px;
 }
 
 nav {
-    position: sticky;
-    top: 20px;
-    max-height: calc(100dvh - 40px);
-    overflow-y: auto;
+    flex: 0 0 200px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
 
     a {
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 11px 14px;
-        border-radius: 10px;
-        color: var(--muted);
-        font-weight: 500;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 44px;
+        border-bottom: 2px solid transparent;
         overflow-wrap: anywhere;
 
-        svg {
-            width: 16px;
-            flex-shrink: 0;
-        }
         span {
-            margin-left: auto;
-            font-size: .82rem;
+            color: var(--muted);
+            font-weight: 400;
         }
         &:hover {
-            background: var(--surface);
-            color: var(--ink);
+            text-decoration: underline;
+            text-underline-offset: 4px;
         }
         &.router-link-exact-active {
-            background: var(--soft-accent);
-            color: var(--accent);
+            border-color: var(--mark);
+            font-weight: 700;
         }
     }
 
-    h2,
-    .location {
-        color: var(--muted);
-        margin: 24px 12px 8px;
-        font-size: .83rem;
-        letter-spacing: .01em;
-        overflow-wrap: anywhere;
-    }
-
-    .location {
+    form {
+        display: flex;
+        gap: 6px;
         margin-top: 8px;
+
+        .form-control {
+            padding-inline: 10px;
+        }
+        .btn {
+            --bs-btn-padding-x: .6rem;
+            flex: none;
+        }
     }
 }
 
-h1 {
-    margin: 0 16px 0 0;
+.lists {
+    margin-top: 24px;
+}
+
+.location {
+    margin: 24px 0 8px;
+    color: var(--muted);
+    font-size: .87rem;
+    overflow-wrap: anywhere;
+}
+
+main {
+    flex: 1;
+    min-width: 0;
+}
+
+.heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+
+    h1 {
+        margin: 0 14px 0 0;
+    }
 }
 
 .filters {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 21px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    margin-bottom: 10px;
 
-    .query {
-        position: relative;
-        grid-column: 1 / -1;
-        svg {
-            position: absolute;
-            left: 18px;
-            top: 17px;
-            color: var(--muted);
-        }
-        input {
-            padding: 14px 16px 14px 46px;
-        }
+    label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
     }
-
     select {
-        font-size: .88rem;
+        width: auto;
+        max-width: 170px;
+        height: 44px;
     }
+}
+
+.instruments {
+    display: flex;
+    flex-wrap: wrap;
+
+    button {
+        min-height: 44px;
+        margin-right: -1px;
+        padding: 0 16px;
+        border: 1px solid var(--ink);
+        background: none;
+        color: var(--ink);
+
+        &:hover {
+            background: var(--raised);
+        }
+        &[aria-pressed="true"] {
+            background: var(--ink);
+            color: var(--canvas);
+        }
+    }
+}
+
+.result-count {
+    margin-left: auto;
+    color: var(--muted);
 }
 
 .custom-tuning {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    margin-top: 16px;
+    margin: 16px 0;
     legend {
         font-size: 1rem;
     }
     label {
-        font-size: 13px;
+        font-size: .87rem;
     }
-}
-
-.result-count {
-    min-height: 48px;
-    margin-top: 12px;
-    color: var(--muted);
-    font-size: .86rem;
 }
 
 .songs {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+
+    thead th {
+        padding: 10px 12px 10px 0;
+        border-bottom: 2px solid var(--ink);
+        font-weight: 600;
+    }
+    .star {
+        width: 57px;
+    }
+    .wide {
+        width: 12%;
+    }
+    .tracks {
+        width: 19%;
+    }
 }
-.folder h2 {
-    margin: 20px 0 10px;
-    font-size: 1rem;
+
+.folder th {
+    padding: 22px 0 8px;
+    border-bottom: 1px solid var(--line);
+    font-weight: 700;
 }
 
 .empty-state {
-    background: var(--surface);
-    border: 1px dashed #424752;
-    border-radius: 18px;
-    padding: 20px;
+    margin-top: 28px;
 }
 
-.empty-mark {
-    display: grid;
-    place-items: center;
-    width: 60px;
-    height: 60px;
-    border-radius: 18px;
-    background: var(--soft-accent);
-    color: var(--accent);
-    font-size: 1.5rem;
-    margin: 0 auto 20px;
-}
-
-@media (max-width: 980px) {
-    .filters {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 768px) {
-    .library {
-        padding: 0 16px;
-    }
+@media (max-width: 900px) {
     .columns {
-        grid-template-columns: minmax(0, 1fr);
+        flex-direction: column;
     }
     nav {
-        position: static;
-        max-height: none;
+        flex: none;
         flex-flow: row wrap;
-        a {
-            padding: 8px;
-            font-size: .85rem;
-            gap: 6px;
-        }
-        .location,
-        h2,
-        form {
-            width: 100%;
-            margin: 0;
-        }
+        gap: 0 20px;
+    }
+    .lists {
+        display: contents;
+    }
+    nav form,
+    .location {
+        width: 100%;
+        margin: 8px 0 0;
+    }
+    main {
+        width: 100%;
+    }
+    .songs .wide {
+        display: none;
+    }
+    .songs .star {
+        width: 44px;
     }
 }
 </style>

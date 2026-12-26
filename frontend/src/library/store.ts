@@ -153,6 +153,10 @@ export function setTracks(data: Manifest, score: { tracks: CatalogTrack[]; conte
     const known = matchTracks(score.tracks, data.tracks ?? []);
     data.tracks = score.tracks.map((track) => ({ ...track, level: known.get(track)?.level }));
     data.content = score.content;
+    const { defaultTrack } = data.practice;
+    if (typeof defaultTrack === "number") {
+        data.practice.defaultTrack = [...known].find(([, old]) => old.index === defaultTrack)?.[0].index ?? null;
+    }
 }
 
 export async function recordAccess(id: string) {

@@ -68,7 +68,7 @@ Deno.test("a spoken cue saved before there were clicks gets them, and one withou
 
 Deno.test("CA-R58 the master volume does not travel, and an older mix opens with the guide at 100", () => {
     const data = manifest.parse(song({ practice: { masterVolume: 20, mix: { metronome: 50, tracks: [] } } as ManifestInput["practice"] }));
-    assertEquals(data.practice, { mix: { metronome: 50, cues: 100, tracks: [] } });
+    assertEquals(data.practice, { mix: { metronome: 50, instruments: 100, cues: 100, tracks: [] } });
 });
 
 Deno.test("CA-R60 CA-R70 references to nothing are refused", () => {
@@ -115,14 +115,17 @@ Deno.test("CA-R65 a mix travels as a file, and one with a wrong value changes no
     const source = new Mixer(tracks);
     source.setPan(0, -60);
     source.setPan(1, 60);
-    source.setVolume(2, 35);
+    source.setVolume(2, 135);
     source.setCues(70);
+    source.setInstruments(55);
     const file = exportMix(source.save());
 
     const target = new Mixer(tracks);
     assertEquals(importMix(file, target.save()), source.save());
     const old = JSON.parse(file);
-    assertEquals(importMix(JSON.stringify({ ...old, version: 1, pan: undefined, cues: undefined }), source.save()).tracks.map(({ pan, volume }) => [pan, volume]), [[0, 100], [0, 100], [0, 35]]);
+    assertEquals(importMix(JSON.stringify({ ...old, version: 1, pan: undefined, cues: undefined }), source.save()).tracks.map(({ pan, volume }) => [pan, volume]), [[0, 100], [0, 100], [0, 135]]);
+    // Before there was a volume for all of them
+    assertEquals(importMix(JSON.stringify({ ...old, version: 2, instruments: undefined }), source.save()).instruments, 100);
     const keys = Object.keys(old.pan);
     for (const pan of [{ ...old.pan, [keys[0]]: 101 }, { ...old.pan, [keys[0]]: "5" }, { [keys[0]]: 1 }]) {
         assertThrows(() => importMix(JSON.stringify({ ...old, pan }), target.save()));

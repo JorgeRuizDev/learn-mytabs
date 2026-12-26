@@ -97,12 +97,12 @@ Se propone separar cuatro grupos de datos. Una identidad local estable permite c
 | Entidad propuesta | Campos mínimos propuestos | Duración de vida propuesta |
 |---|---|---|
 | Transporte | Estado, versión o borrador, pista enfocada, compás, fracción, pasada, fuente, multiplicador de velocidad y semitonos | En memoria mientras se ensaya. Al reabrir nunca iniciar sonido espontáneo. |
-| Bucle | Identidad de los compases A y último incluido, activo, posición de vuelta | Por sesión. Su límite interno final es el instante posterior al último incluido. |
-| Preparación | Compases iniciales 0–8, último valor positivo, modo de vueltas, cantidad de vuelta 1–8, clic continuo, acento, destino, compás y pulso pendientes | Preferencias separadas del contador efímero. |
-| Mezcla | Por arreglo e identidad de pista, nivel de reproducción de 0 a 100 % y panorama de −100 a +100. Niveles propios del clic, cues y fuente local. Maestro local por dispositivo. | Persistir niveles y panoramas de pista y niveles de auxiliares. Solo, silencios, visibilidad y cambio de foco son estados de sesión. |
+| Bucle | Primera y última nota incluidas, cada una como identidad de compás y fracción, activo, posición de vuelta | El rango se guarda con la canción. La posición de vuelta es de sesión. Su límite interno final es el instante posterior al último incluido. |
+| Preparación | Compases iniciales 0–8, último valor positivo, vueltas con o sin cuenta, clic continuo, acento, destino, compás y pulso pendientes | Preferencias separadas del contador efímero. |
+| Mezcla | Por arreglo e identidad de pista, nivel de reproducción de 0 a 200, donde 100 es el de la partitura y se muestra como 50 %, y panorama de −100 a +100. Volumen general de instrumentos con la misma escala. Niveles propios del clic, cues y fuente local. Maestro local por dispositivo. | Persistir niveles y panoramas de pista, volumen general de instrumentos y niveles de auxiliares. Solo, silencios, visibilidad y cambio de foco son estados de sesión. |
 | Progreso | Arreglo, versión de referencia, pista, compás, marca y fecha | Local y duradero. Si se altera la música marcada, indicar que requiere revisión. |
 | Grabación y anclaje | Referencia a archivo autorizado, duración, posición musical con pasada y instante de audio en ms | Opcional. Los anclajes deben avanzar en el orden de escucha. Marcar los afectados por cambios de estructura. |
-| Preferencias | Tema, presentación, tamaño, disposición de controles y compensación por salida de audio | Locales y ajenas al contenido musical. |
+| Preferencias | Tema, presentación, tamaño de la barra, lado de los elementos de esquina y compensación por salida de audio | Locales y ajenas al contenido musical. |
 | Banco de sonidos | Identidad y versión, formato, licencia, inventario de programas y kits, estado de preparación local y disponibilidad | Recurso de síntesis reutilizable entre arreglos. Conservar su referencia en el documento y preparar las muestras antes de reproducir. El proyecto informa si falta un banco o programa solicitado. |
 
 ### Recuperación e intercambio
@@ -128,7 +128,7 @@ Se propone separar cuatro grupos de datos. Una identidad local estable permite c
 | Contando | Pausa o cancelar | Preparado en el destino. Cancelar clics programados. |
 | Reproduciendo | Pausa | Pausado. Conservar posición y cortar voces activas. |
 | Pausado | Reanudar | Reproduciendo desde la posición conservada, sin otra preparación. |
-| Reproduciendo | Final del intervalo con bucle | Volver a A. Usar la cantidad de vuelta resuelta en F08, solo si la entrada general está activa. |
+| Reproduciendo | Final del intervalo con bucle | Volver a A. Repetir la cuenta solo si la entrada y la cuenta en las vueltas están activas, según F08. |
 | Reproduciendo | Fin sin bucle | Finalizado. El siguiente inicio usa el comienzo. |
 | Cualquiera | Volver al inicio | Preparado en A o en el comienzo. Invalidar eventos futuros. |
 | Cualquiera | Fuente perdida | Pausado. Mantener posición y permitir cambiar de fuente. |
@@ -197,19 +197,19 @@ El volumen maestro se guarda solo en el dispositivo.
 
 ## 5. Mezclador y documento portable · P
 
-**Cadena de audio.** Una pista independiente agrupa todas sus voces. Tras la dinámica escrita, aplicar nivel de pista, compuerta de solo o silencio y panorama antes de sumar al maestro local. Una pista a cero permanece en cero al activar solo. El metrónomo, la cuenta de entrada y los avisos usan canales auxiliares. El clic de preparación comparte el nivel de metrónomo. La captura para análisis tiene su propia ruta. Mantener el audio del vídeo en el reproductor oficial.
+**Cadena de audio.** Una pista independiente agrupa todas sus voces. Tras la dinámica escrita, aplicar nivel de pista, compuerta de solo o silencio y panorama. Sumar las pistas, aplicar el volumen general de instrumentos y pasar al maestro local. Una pista a cero permanece en cero al activar solo. El metrónomo, la cuenta de entrada y los avisos usan canales auxiliares. El clic de preparación comparte el nivel de metrónomo. La captura para análisis tiene su propia ruta. Mantener el audio del vídeo en el reproductor oficial.
 
 **Escala de partida.** Para un nivel p entre 0 y 100, usar un factor de amplitud p/100 antes de sumar canales. A 100 % se mantiene la amplitud de la fuente y a 0 % queda inaudible. Una pista al 50 % y un maestro al 80 % producen un factor 0,40 antes del reparto estéreo y de la protección de salida. El porcentaje representa amplitud, no sonoridad percibida. Aplicar rampas cortas también al silenciar. Empezar con 10 ms y medir. Reservar margen para la suma de voces.
 
-**Persistencia.** Identificar cada fila por arreglo e identidad estable de pista, nunca por nombre, timbre o índice visual. Una pista nueva empieza al 100 % y centrada. Una pista duplicada hereda nivel y panorama y recibe otra identidad. Reordenar conserva ambos valores. Deshacer una eliminación recupera la fila. El botón de porcentaje restablece solo el volumen y el de centrar solo el panorama. Restablecer la mezcla devuelve los niveles de pistas y auxiliares al 100 %, centra las pistas y limpia solo y silencios de pista. Conserva el maestro del dispositivo. Los ajustes de ensayo no modifican la partitura ni crean revisiones musicales.
+**Persistencia.** Identificar cada fila por arreglo e identidad estable de pista, nunca por nombre, timbre o índice visual. Una pista nueva empieza al 100 % y centrada. Una pista duplicada hereda nivel y panorama y recibe otra identidad. Reordenar conserva ambos valores. Deshacer una eliminación recupera la fila. El botón de porcentaje restablece solo el volumen y el de centrar solo el panorama. Restablecer la mezcla devuelve los niveles de pistas, instrumentos y auxiliares al 100 %, centra las pistas y limpia solo y silencios de pista. Conserva el maestro del dispositivo. Los ajustes de ensayo no modifican la partitura ni crean revisiones musicales.
 
-**Perfil de mezcla propuesto, versión 2.** Conservar en el archivo .mezcla.json los niveles por pista y el nivel del clic de la versión 1. Añadir un mapa `pan` por identidad de pista con valores enteros de −100 a +100. Al importar la versión 1, centrar todas las pistas. Para la versión 2 exigir exactamente las mismas identidades en el mapa de niveles y en el de panorama. Rechazar valores ausentes, no numéricos o fuera de rango antes de aplicar cambios. Conservar el maestro y los estados de sesión locales. La versión del perfil de mezcla es independiente de la del proyecto .gpc.
+**Perfil de mezcla propuesto, versión 2.** Conservar en el archivo .mezcla.json los niveles por pista y el nivel del clic de la versión 1. Añadir un mapa `pan` por identidad de pista con valores enteros de −100 a +100. Al importar la versión 1, centrar todas las pistas. Para la versión 2 exigir exactamente las mismas identidades en el mapa de niveles y en el de panorama. Rechazar valores ausentes, no numéricos o fuera de rango antes de aplicar cambios. Conservar el maestro y los estados de sesión locales. La versión 3 añade el volumen general de instrumentos. Al importar las versiones 1 y 2, usar 100 %. La versión del perfil de mezcla es independiente de la del proyecto .gpc.
 
 | Sección del paquete portable | Contenido | Comprobación al abrir |
 |---|---|---|
 | Manifiesto | Versión del formato, identidad de origen, revisión actual, lista de entradas, tamaño y comprobación de integridad | Rechazar versiones futuras desconocidas, contenido incoherente o demasiado grande antes de reemplazar nada. |
 | Música | Canción, arreglo, pistas, versiones, borrador con su base, cues y anclajes | Validar referencias y aplicar migraciones sobre una copia. |
-| Práctica | Niveles y panoramas por pista, niveles de clic y cues, cuenta de entrada, patrones de rasgueo, asignaciones y preferencias del arreglo | Reasignar identidades de la copia de forma consistente. No importar el maestro, micrófono, dispositivos ni calibración. |
+| Práctica | Niveles y panoramas por pista, volumen general de instrumentos, niveles de clic y cues, cuenta de entrada, patrones de rasgueo, asignaciones y preferencias del arreglo | Reasignar identidades de la copia de forma consistente. No importar el maestro, micrófono, dispositivos ni calibración. |
 | Recursos | Grabaciones autorizadas incluidas a elección y referencias a recursos externos | Distinguir recurso opcional ausente de música dañada. Excluir señal de micrófono, cachés y contenido de YouTube. |
 
 El archivo portable es la vía de traslado elegida. La persistencia privada del navegador queda vinculada al origen. Guardar localmente y preparar una copia exportable son acciones distintas.
@@ -225,6 +225,8 @@ El archivo portable es la vía de traslado elegida. La persistencia privada del 
 | cues.json | Colecciones por revisión y borrador. Una identidad estable por aviso dentro de cada estado, alcance, destino exacto, texto, modos, antelación, volumen, voz o tono, filtros, activación, estado y procedencia. Es la fuente de los cues al abrir el paquete. |
 | media/ | Recursos propios autorizados y seleccionados. Una voz sintetizada conserva idioma, preferencia de voz y texto. Incluir clips propios vinculados a cues para recuperarlos sin archivos auxiliares. Si la voz no existe en destino, conservar la preferencia y permitir otra voz o aviso visual. |
 | exchange/score.gp | Copia opcional de la versión elegida. Se puede extraer para Guitar Pro. No se importa automáticamente sobre los datos del proyecto. |
+
+**Entrada y mezcla de proyectos anteriores.** Un .gpc o una canción guardada con clics por compás propios conserva sus compases de entrada y pasa a usar los pulsos del metrónomo. Si tenía otra cantidad para las vueltas, se convierte en contar otra vez. Si falta el volumen general de instrumentos, usar 100 %.
 
 **Rasgueo en GPC v1.** Añadir a la configuración de ensayo un bloque opcional con las definiciones y sus asignaciones. En el manifiesto actual se guarda en practice y en el proyecto portable ampliado en la configuración de ensayo de project.json. En el formato actual, identificar la pista y el compás por índice desde cero en la partitura original, antes de desplegar repeticiones. En el proyecto con editor usar identidades estables. Al cambiar la partitura, revisar las asignaciones cuyo destino ya no se pueda identificar. Validar referencias, compatibilidad de duración y posiciones antes de aplicar la importación. Un proyecto antiguo sin bloque usa la guía automática. Las indicaciones importadas se leen del original y la inferencia se recalcula al cambiar la música. Solo se conserva una copia editable cuando el músico guarda un patrón.
 

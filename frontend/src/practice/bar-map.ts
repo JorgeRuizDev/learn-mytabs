@@ -147,17 +147,18 @@ export class BarMap {
     }
 }
 
-/** Keep a loop inside the score and never empty or inverted: the edited end gives way. */
-export function moveLoopEdge(range: LoopRange, edge: "from" | "to", value: number, barCount: number): LoopRange {
-    if (!Number.isFinite(value)) {
-        return range;
-    }
-    value = Math.round(value);
-    // The edited end takes the whole bar and the other one stays on its note
-    const { start, end, ...bars } = range;
-    return edge === "from"
-        ? { ...bars, from: Math.max(0, Math.min(value, range.to)), ...(end !== undefined && { end }) }
-        : { ...bars, to: Math.min(barCount - 1, Math.max(value, range.from)), ...(start !== undefined && { start }) };
+/** Where a loop starts and ends, as bar.beat, with the last beat it plays: "9.3–12.4". */
+export function loopLabel(map: BarMap, loop: LoopRange): string {
+    const place = (index: number, ticks: number | undefined, isEnd: boolean) => {
+        const bar = map.first(index);
+        if (!bar) {
+            return `${index + 1}`;
+        }
+        const beat = (bar.end - bar.start) / bar.numerator;
+        const last = isEnd ? Math.ceil((ticks ?? Infinity) / beat - 0.001) : Math.floor((ticks ?? 0) / beat + 0.001) + 1;
+        return `${index + 1}.${Math.max(1, Math.min(bar.numerator, last))}`;
+    };
+    return `${place(loop.from, loop.start, false)}–${place(loop.to, loop.end, true)}`;
 }
 
 /** Put an end of the loop on a note, which stays inside. Null if nothing would be left. */

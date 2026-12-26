@@ -1,7 +1,6 @@
 <script>
 import { ActionBuffer, baseURL, checkFetch, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../app.js";
-import { defineComponent } from "vue";
-import { BDropdown, BDropdownDivider, BDropdownItem } from "bootstrap-vue-next";
+import { defineComponent, markRaw } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { editSong, recordAccess, serverMode } from "../library/store.ts";
@@ -10,10 +9,16 @@ import { checkClip, openLocal, saveCues, saveFile, saveLocalSync } from "../libr
 import { isLoggedIn } from "../auth-client.js";
 import { connectSocketIO } from "../socket.ts";
 import { getKeySignature } from "../util.ts";
-import { clampCountInBars, clickClock, countIn, planCountIn, readCountInClicks, resolveCountInBars, setCountInLevel, setGuideLevel } from "../count-in.ts";
+import { clickClock, countIn, planCountIn, readCountIn, resolveCountInBars, setCountInLevel, setGuideLevel } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
 import { firstChangedBar, formatMarks, formatRoute, MIN_MARKS, parseMarks, resolveMarks } from "../../../backend/sync-map.ts";
-import { BarMap, moveLoopEdge, readBarMap, routeOf } from "../practice/bar-map.ts";
+import { saveLastPractice } from "../library/last-practice.ts";
+import { readPreview } from "../practice/preview.ts";
+import { BarMap, loopLabel, readBarMap, routeOf } from "../practice/bar-map.ts";
+import { setupBeatCursor } from "../practice/beat-cursor.ts";
+import { setupStringNames } from "../practice/string-names.ts";
+import { readTextChords, separateChordNames, setupChordMarks } from "../practice/chord-marks.ts";
+import { prepareLyrics, setupLyrics } from "../practice/lyrics.ts";
 import { CueGuide } from "../practice/cue-guide.ts";
 import { setupCueMarks } from "../practice/cue-marks.ts";
 import { CueHistory } from "../practice/cues.ts";
@@ -24,21 +29,27 @@ import { YoutubeSource } from "../practice/youtube-source.ts";
 import { drumLegend, instrument, loadLinearMidi, routeProblems, scoreWarnings, techniques } from "../practice/score-view.ts";
 import { delayCursor, getAudioLatency, setAudioLatency } from "../practice/cursor-delay.ts";
 import { setupFollowCursor } from "../practice/follow-cursor.ts";
-import { exportMix, getMasterVolume, importMix, matchTracks, Mixer, setMasterVolume } from "../practice/mixer.ts";
+import { clampVolume, exportMix, getMasterVolume, importMix, matchTracks, Mixer, setMasterVolume } from "../practice/mixer.ts";
 import { isTextField, resolveShortcut } from "../practice/shortcuts.ts";
-import { clampSpeed, effectiveBpm, formatNumber, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
+import { clampSpeed, effectiveBpm, formatNumber, MAX_SPEED, MIN_SPEED, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
 import { sendMix, useSynthWorker } from "../practice/synth.ts";
 import { Transport } from "../practice/transport.ts";
 import { decodeClip } from "../practice/voice.ts";
+import { neighbors, readOrder } from "../library/order.ts";
+import ChordPopover from "../components/ChordPopover.vue";
 import CueBanner from "../components/CueBanner.vue";
 import CuePanel from "../components/CuePanel.vue";
 import StrumEditor from "../components/StrumEditor.vue";
 import StrumGuide from "../components/StrumGuide.vue";
 import { readAttacks, readFingering } from "../practice/strum-score.ts";
 import ExportDialog from "../components/ExportDialog.vue";
+import ListsDialog from "../components/ListsDialog.vue";
+import { MAX_TRANSPOSE } from "../ui/rehearsal/controls.ts";
+import ControlPanel from "../ui/rehearsal/ControlPanel.vue";
+import CornerDock from "../ui/rehearsal/CornerDock.vue";
 import RehearsalBar from "../ui/rehearsal/RehearsalBar.vue";
-import PlaybackSettings from "../ui/rehearsal/PlaybackSettings.vue";
-import PracticePanel from "../components/PracticePanel.vue";
+import SettingsPanel from "../ui/rehearsal/SettingsPanel.vue";
+import TopBar from "../ui/rehearsal/TopBar.vue";
 import SyncEditor from "../components/SyncEditor.vue";
 import TrackMixer from "../components/TrackMixer.vue";
 
@@ -54,6 +65,8 @@ const SETTLE_TIMEOUT_MS = 10_000;
 /** Shorter gaps in the click are not worth a message */
 const NOTICE_DELAY_MS = 1000;
 const PREVIEW_MS = 6000;
+/** Steps of the volume on the bar */
+const VOLUME_STEP = 5;
 /** Time to stop typing before showing the speed the recording really has */
 const RATE_SETTLE_MS = 1200;
 
@@ -102,14 +115,35 @@ export default defineComponent({
 
     undoCursorDelay: null,
 
-    components: { CueBanner, CuePanel, ExportDialog, PlaybackSettings, PracticePanel, RehearsalBar, StrumEditor, StrumGuide, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: {
+        ChordPopover,
+        ControlPanel,
+        CornerDock,
+        CueBanner,
+        CuePanel,
+        ExportDialog,
+        FontAwesomeIcon,
+        ListsDialog,
+        RehearsalBar,
+        SettingsPanel,
+        StrumEditor,
+        StrumGuide,
+        SyncEditor,
+        TopBar,
+        TrackMixer,
+    },
     data() {
         return {
             isLoggedIn: false,
             serverMode,
             pendingRange: null,
-            title: "",
-            artist: "",
+            /** Sizes of the bar and of the corner, in pixels, to leave them room */
+            barHeight: 84,
+            dockHeight: 0,
+            /** Chord of the score whose fingering is open */
+            chord: null,
+            isChoosingLists: false,
+            neighbors: {},
             youtube: {},
             tabID: -1,
             tracks: [],
@@ -121,12 +155,16 @@ export default defineComponent({
             fontStatus: "Loading Sonivox…",
             presets: [],
             techniques,
+            /** Index of the track that the song always opens on, null without one */
+            defaultTrack: null,
+            /** Tracks that are seen at once, null with a single one. The selected one goes first. */
+            shownTracks: null,
             scoreWarnings: [],
             panel: null,
             libraryPath: "/",
             tab: {},
             playing: false,
-            countInSettings: { enabled: false, bars: 1, lapMode: "same", lapBars: 1, subdivide: false, clicks: 0 },
+            countInSettings: { enabled: false, bars: 1, lapMode: "same" },
             enableMetronome: false,
             isCountingIn: false,
             // The recording is not in place yet, so the count has not started
@@ -156,7 +194,6 @@ export default defineComponent({
             isExporting: false,
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
-            areMarksVisible: true,
             shownCues: [],
             canUndoCues: false,
             // Counts the voices that become ready
@@ -164,7 +201,6 @@ export default defineComponent({
             enableBackingTrack: true,
             isLooping: false,
             speed: NORMAL_SPEED,
-            speedText: formatNumber(NORMAL_SPEED),
             ready: false,
             selectedTrack: 0,
             mixer: new Mixer(),
@@ -185,7 +221,12 @@ export default defineComponent({
             keyEvents: (e) => {
                 if (e.key === "Escape" && this.panel) {
                     e.preventDefault();
-                    this.$refs.bar.closeWithFocus();
+                    if (this.panel === "settings") {
+                        this.closeAllList();
+                        document.querySelector(".settings-button")?.focus({ preventScroll: true });
+                    } else {
+                        this.$refs.bar.closeWithFocus();
+                    }
                     return;
                 }
                 const action = resolveShortcut(e);
@@ -214,47 +255,56 @@ export default defineComponent({
             return {
                 track: track?.name || "Loading…",
                 instrument: track?.instrument || "",
+                source: this.sourceName,
                 playing: this.playing,
                 counting: this.isCountingIn,
-                selected: !!this.playbackRange,
-                ready: this.ready,
                 transpose: this.transpose,
                 speed: formatNumber(this.speed),
                 bpm: this.practiceTempo,
+                minBpm: effectiveBpm(this.cursor.bpm, MIN_SPEED),
+                maxBpm: effectiveBpm(this.cursor.bpm, MAX_SPEED),
+                volume: this.masterVolume,
                 loop: this.isLooping,
+                loopLabel: this.isLooping && this.loopBars ? loopLabel(this.getBarMap(), this.loopBars) : "",
                 countIn: this.countInSettings.enabled,
+                countInBars: this.countInSettings.bars,
                 metronome: this.enableMetronome,
+                metronomeLevel: this.mixer.metronome,
                 metronomeReason: this.metronomeReason,
                 solo: this.mixer.isSolo(this.selectedTrack),
                 mute: this.mixer.isMuted(this.selectedTrack),
                 mixReason: this.synthOnlyReason,
-                canEdit: this.isLoggedIn,
-                compact: this.setting.toolbarAutoHide,
+                compact: !!this.setting.toolbarAutoHide,
                 video: this.isVideo,
-                sections: this.sections,
-                section: this.currentSection,
                 countInLaps: this.countInLaps,
                 hasCues: !serverMode && this.ready,
+                cues: !!this.tab.cues?.length && !this.mixer.isGuideMuted,
+                cueCount: this.tab.cues?.length ?? 0,
                 strumming: this.isStrumVisible,
             };
         },
 
-        animatedCursor() {
-            return this.setting.cursor === "animated" || this.setting.scrollMode === ScrollMode.Smooth;
+        sourceName() {
+            const names = { synth: "Synth", none: "No sound", backingTrack: "Backing track" };
+            return names[this.currentAudio] ?? (this.isVideo ? "YouTube" : this.currentAudio.substring(6));
+        },
+
+        cornerSide() {
+            return this.setting.cornerSide ?? "right";
+        },
+
+        /** The video or a recording that asks for its offset */
+        hasMediaCorner() {
+            return this.isVideo || (this.hasSyncOffset && this.currentAudio.startsWith("audio-"));
+        },
+
+        hasSyncOffset() {
+            return this.syncMethod === "simple" && this.isLoggedIn && this.setting.showSyncOffset;
         },
 
         /** Selected bars, zero-based and both included, with the notes where they start and end */
         loopBars() {
             return this.playbackRange ? this.getBarMap().loopOf(this.playbackRange) : null;
-        },
-
-        /** Where the loop starts and ends inside its bars, empty with whole bars */
-        loopNotes() {
-            const beatOf = (index, ticks) => {
-                const bar = ticks !== undefined && this.getBarMap().first(index);
-                return bar ? formatNumber(1 + ticks / ((bar.end - bar.start) / bar.numerator)) : "";
-            };
-            return { from: beatOf(this.loopBars?.from, this.loopBars?.start), to: beatOf(this.loopBars?.to, this.loopBars?.end) };
         },
 
         /** With a loop, whether the count comes back */
@@ -263,10 +313,6 @@ export default defineComponent({
                 return "";
             }
             return resolveCountInBars(this.countInSettings).lap > 0 ? "every lap" : "first lap only";
-        },
-
-        currentSection() {
-            return this.sections.findLast((section) => section.index <= this.cursor.bar)?.index ?? "";
         },
 
         writtenTempo() {
@@ -278,8 +324,8 @@ export default defineComponent({
         },
 
         countInPreview() {
-            const { enabled, bars, subdivide, clicks } = this.countInSettings;
-            return enabled ? planCountIn(bars, { ...this.cursor, speed: clampSpeed(this.speed) / 100 }, subdivide, clicks) : null;
+            const { enabled, bars } = this.countInSettings;
+            return enabled ? planCountIn(bars, { ...this.cursor, speed: clampSpeed(this.speed) / 100 }) : null;
         },
 
         /** Why the synthesizer-only options are off, empty when they work */
@@ -408,27 +454,6 @@ export default defineComponent({
                 releaseWakeLock();
             }
 
-            // Hide the cursor when playing
-            if (this.setting.cursor === "invisible" || this.setting.cursor === "bar") {
-                const cursor = document.querySelector(".at-cursor-beat");
-                if (cursor) {
-                    if (this.playing) {
-                        console.log("Hide cursor");
-                        cursor.classList.add("invisible");
-                    } else {
-                        console.log("Show cursor");
-                        cursor.classList.remove("invisible");
-                    }
-                }
-            }
-
-            // Show the bar cursor if enabled
-            if (this.setting.cursor === "bar") {
-                const barCursor = document.querySelector(".at-cursor-bar");
-                if (barCursor) {
-                    barCursor.classList.add("enable");
-                }
-            }
         },
 
         countInSettings(settings) {
@@ -464,10 +489,6 @@ export default defineComponent({
             this.setConfig("enableMetronome", this.enableMetronome);
         },
 
-        areMarksVisible() {
-            this.showCueMarks();
-        },
-
         isLooping() {
             if (!this.api) {
                 return;
@@ -491,13 +512,6 @@ export default defineComponent({
                 }
                 this.api.playbackSpeed = speed / 100;
             });
-        },
-
-        // Typed by the user. The value is only tidied up when leaving the field.
-        speedText(text) {
-            if (String(text) !== formatNumber(this.speed)) {
-                this.speed = clampSpeed(text);
-            }
         },
 
         // Switch Audio Source
@@ -560,7 +574,13 @@ export default defineComponent({
         this.setting = getSetting();
         this.tabID = this.$route.params.id;
         const origin = history.state?.back;
-        if (!serverMode && origin && this.$router.resolve(origin).meta.library) this.libraryPath = origin;
+        if (!serverMode) {
+            const order = readOrder();
+            const isFromLibrary = origin && this.$router.resolve(origin).meta.library;
+            // Going from a song to the next one does not lose the view they come from
+            this.libraryPath = isFromLibrary ? origin : origin?.startsWith("/tab/") ? order.path : "/";
+            this.neighbors = neighbors(order, this.tabID);
+        }
         const urlParams = new URLSearchParams(window.location.search);
 
         try {
@@ -578,10 +598,12 @@ export default defineComponent({
                 await recordAccess(this.tabID);
             }
             // Override trackID if provided in URL
+            let requested;
             const trackParam = urlParams.get("track");
             if (trackParam) {
                 const id = parseInt(trackParam);
                 if (!isNaN(id)) {
+                    requested = id;
                     this.setConfig("trackID", id);
                 }
             }
@@ -592,15 +614,18 @@ export default defineComponent({
                 this.setConfig("audio", audioParam);
             }
 
-            const trackID = this.getConfig("trackID", -1);
+            this.defaultTrack = this.getConfig("defaultTrack", null) ?? null;
+            const trackID = requested ?? this.defaultTrack ?? this.getConfig("trackID", -1);
 
             // Load the AlphaTab
             await this.load(trackID);
 
             window.addEventListener("keydown", this.keyEvents);
+            window.addEventListener("pagehide", this.rememberPractice);
 
             // Warm up the audio device on first interaction
             window.addEventListener("pointerdown", this.keepAudioDeviceAwake, { once: true });
+            window.addEventListener("pointerdown", this.wakeClock, { once: true });
         } catch (e) {
             notify({
                 type: "error",
@@ -618,21 +643,49 @@ export default defineComponent({
     },
     beforeUnmount() {
         console.log("Before unmount");
+        this.rememberPractice();
+        window.removeEventListener("pagehide", this.rememberPractice);
         this._isLeaving = true;
         this.destroyContainer();
         this.dispose?.();
         if (this.scoreURL) URL.revokeObjectURL(this.scoreURL);
         window.removeEventListener("keydown", this.keyEvents);
         window.removeEventListener("pointerdown", this.keepAudioDeviceAwake);
+        window.removeEventListener("pointerdown", this.wakeClock);
         this.closeKeepAwakeContext();
 
         this.socket?.disconnect();
     },
     methods: {
+        /** For the library to offer going on from here. */
+        rememberPractice() {
+            if (serverMode || !this.ready || !this.api?.score) return;
+            try {
+                const map = this.getBarMap();
+                const range = this.isLooping ? this.api.playbackRange : null;
+                const loop = range ? map.loopOf(range) : null;
+                const tick = range?.startTick ?? this.api.tickPosition;
+                const bar = loop?.from ?? map.at(tick)?.index ?? 0;
+                saveLastPractice({
+                    id: this.tabID,
+                    from: bar + 1,
+                    to: loop ? loop.to + 1 : undefined,
+                    bpm: Math.round(map.tempoAt(tick) * clampSpeed(this.speed) / 100),
+                    preview: readPreview(this.api.score.tracks[this.selectedTrack], bar),
+                });
+            } catch (error) {
+                // Leaving goes on without it
+                console.warn("Could not remember the practice", error);
+            }
+        },
+
         async load(trackID) {
             if (this.api) {
                 this.destroyContainer();
             }
+            // alphaTab measures the texts once, so the letters have to be there. Without them it uses Arial.
+            await Promise.all(["400", "700"].map((weight) => document.fonts.load(`${weight} 15px "Archivo Variable"`))).catch(console.warn);
+            if (this._isLeaving) return;
 
             if (!serverMode) {
                 const track = await this.initContainer(null, trackID);
@@ -682,8 +735,9 @@ export default defineComponent({
         },
 
         /**
-         * Turn the loop on or off. Without a selection it starts with the
-         * current bar. Turning it off lets the music go on past the selection.
+         * Turn the loop on or off. It comes back to the last one if the cursor
+         * is inside, or takes the current bar. Turning it off lets the music go
+         * on past the selection.
          */
         toggleLoop() {
             if (!this.api || !this.ready) {
@@ -693,8 +747,13 @@ export default defineComponent({
             if (!this.isLooping) {
                 this.selectionController.clearLoop();
             } else if (!this.api.playbackRange) {
-                const bar = this.getBarMap().at(this.api.tickPosition);
-                if (bar) {
+                const map = this.getBarMap();
+                const tick = this.api.tickPosition;
+                const last = this._lastLoop && map.ticksOf(this._lastLoop);
+                const bar = map.at(tick);
+                if (last && tick >= last.startTick && tick <= last.endTick) {
+                    this.selectionController.setLoop(this._lastLoop);
+                } else if (bar) {
                     this.selectionController.setLoop({ from: bar.index, to: bar.index });
                 }
             }
@@ -704,22 +763,6 @@ export default defineComponent({
         currentLoopBars() {
             const range = this.api?.playbackRange;
             return range ? this.getBarMap().loopOf(range) : null;
-        },
-
-        /**
-         * @param {"from" | "to"} edge
-         * @param {number} bar Zero-based bar
-         */
-        setLoopEdge(edge, bar) {
-            const bars = this.currentLoopBars();
-            if (bars) {
-                // Before playing, the start follows the loop
-                this.selectionController.setLoop(moveLoopEdge(bars, edge, bar, this.barCount), this.transport.state !== "ready");
-            }
-        },
-
-        stepLoopEdge(edge, delta) {
-            this.setLoopEdge(edge, this.currentLoopBars()?.[edge] + delta);
         },
 
         stepLoopNote(edge, delta) {
@@ -847,7 +890,7 @@ export default defineComponent({
         },
 
         showCueMarks() {
-            this.cueMarks?.show(this.areMarksVisible ? this.tab.cues : []);
+            this.cueMarks?.show(this.setting.showCueMarks ? this.tab.cues : []);
         },
 
         /** Start again from where the cursor is: every cue can come again. */
@@ -889,13 +932,6 @@ export default defineComponent({
 
         setSpeed(speed) {
             this.speed = clampSpeed(speed);
-            this.speedText = formatNumber(this.speed);
-        },
-
-        tidySpeedText() {
-            if (String(this.speedText) !== formatNumber(this.speed)) {
-                this.setSpeed(this.speedText);
-            }
         },
 
         stepTempo(delta) {
@@ -910,7 +946,6 @@ export default defineComponent({
         runShortcut(action) {
             const actions = {
                 configureSpeed: () => this.setPanel("speed"),
-                configureLoop: () => this.setPanel("loop"),
                 configureCountIn: () => this.setPanel("countIn"),
                 configureMetronome: () => this.setPanel("metronome"),
                 playPause: () => this.playPause(),
@@ -925,10 +960,6 @@ export default defineComponent({
                 },
                 playFirstNotes: () => this.playFromFirstBarContainingNotes(-2),
                 toggleLoop: () => this.toggleLoop(),
-                extendLoop: () => this.stepLoopEdge("to", 1),
-                shortenLoop: () => this.stepLoopEdge("to", -1),
-                extendLoopStart: () => this.stepLoopEdge("from", -1),
-                shortenLoopStart: () => this.stepLoopEdge("from", 1),
                 nextLoopNote: () => this.stepLoopNote("to", 1),
                 previousLoopNote: () => this.stepLoopNote("to", -1),
                 nextLoopStartNote: () => this.stepLoopNote("from", 1),
@@ -939,6 +970,10 @@ export default defineComponent({
                 slower: () => this.stepTempo(-1),
                 follow: () => this.resumeFollow(),
                 escape: () => {
+                    if (this.chord) {
+                        this.closeChord();
+                        return;
+                    }
                     if (this.$refs.strumGuide?.closeFingering()) {
                         return;
                     }
@@ -1095,8 +1130,6 @@ export default defineComponent({
             const plan = planCountIn(
                 bars,
                 { numerator: bar?.numerator ?? 4, denominator: bar?.denominator ?? 4, bpm: map.tempoAt(from), speed: clampSpeed(this.speed) / 100, into },
-                this.countInSettings.subdivide,
-                this.countInSettings.clicks,
             );
             const show = (bar, beat) => {
                 this.countInProgress = { bar, bars, beat, beatsPerBar: plan.beatsPerBar, durationMs: plan.durationMs };
@@ -1229,7 +1262,7 @@ export default defineComponent({
                 if (!rate || !this.api) {
                     return;
                 }
-                if (document.activeElement?.id === "speed") {
+                if (["speed", "bpm"].includes(document.activeElement?.id)) {
                     this.checkMediaRate();
                     return;
                 }
@@ -1485,11 +1518,6 @@ export default defineComponent({
             notify({ type: "success", text: "Sync marks confirmed. The metronome can follow this recording." });
         },
 
-        setMetronomeLevel(value) {
-            this.mixer.setMetronome(value);
-            this.changeMix();
-        },
-
         changeMix() {
             this.applyMix();
             this.setConfig("mix", this.mixer.save());
@@ -1569,6 +1597,11 @@ export default defineComponent({
          * Keep the audio endpoint awake with a silent WebAudio graph.
          * Firefox drops the device while external audio is paused (~0.5-1s to wake).
          */
+        /** It needs a gesture and some time, so it does not wait for Play. */
+        wakeClock() {
+            clickClock.ready().catch(console.warn);
+        },
+
         keepAudioDeviceAwake() {
             if (!isFirefox()) {
                 return;
@@ -1723,29 +1756,6 @@ export default defineComponent({
                     reject(new Error("Container element not found"));
                 }
 
-                let displayResources = {
-                    tablatureFont: "bold 14px Arial",
-                    barNumberColor: "#6D6D6D",
-                };
-
-                if (this.setting.scoreColor === "dark") {
-                    displayResources = {
-                        ...displayResources,
-                        staffLineColor: "#777f8d",
-                        barSeparatorColor: "#777f8d",
-                        mainGlyphColor: "#e0e3e9",
-                        secondaryGlyphColor: "#e0e3e9",
-                        scoreInfoColor: "#c1c6d1",
-                        barNumberColor: "#a7adbb",
-                    };
-                }
-
-                let layoutMode = undefined;
-
-                if (this.setting.scoreStyle === "horizontal-tab") {
-                    layoutMode = alphaTab.LayoutMode.Horizontal;
-                }
-
                 this.api = new alphaTab.AlphaTabApi(this.$refs.bassTabContainer, {
                     notation: {
                         // Hide tab rhythm when the score staff is visible (Tab + Score)
@@ -1772,7 +1782,7 @@ export default defineComponent({
 
                         // Always enable, so we can navigate to any position
                         enableCursor: true,
-                        enableAnimatedBeatCursor: this.animatedCursor,
+                        enableAnimatedBeatCursor: true,
                         enableUserInteraction: true,
                         soundFont: "/soundfont/sonivox.sf2",
                         // Avoid initial scroll jump in scroll mode, which make it unable to see the title
@@ -1782,19 +1792,37 @@ export default defineComponent({
                     },
                     display: {
                         staveProfile: this.getStaveProfile(),
-                        resources: displayResources,
-                        layoutMode,
+                        resources: { tablatureFont: '700 15px "Archivo Variable", Arial' },
+                        layoutMode: this.getLayoutMode(),
                         // 0 means as many as fit
                         barsPerRow: this.setting.barsPerRow || -1,
                         scale: this.setting.scale,
+                        // Room between the notes, and between the lines of text over them
+                        stretchForce: 1.5,
+                        effectBandPaddingBottom: 4,
+                        systemPaddingTop: 8,
+                        systemPaddingBottom: 6,
                     },
                 });
 
                 // Exposing api to window for debugging
                 window.api = this.api;
 
+                this.applyFonts();
+                this.applyPaper();
+                setupBeatCursor(this.api);
+                setupStringNames(alphaTab.Environment, alphaTab.model.Font.withFamilyList(['"Archivo Variable"', "Arial"], 13, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
+                separateChordNames(alphaTab.Environment, alphaTab.NotationElement.EffectChordNames);
+                setupChordMarks(this.$refs.bassTabContainer, this.api, alphaTab.NotationElement.EffectChordNames, { press: this.toggleChord, enter: (chord) => this.isOpenChord(chord) || this.showChord(chord), leave: this.leaveChord });
+                setupLyrics(alphaTab.Environment, alphaTab.NotationElement.EffectLyrics);
+                // What is drawn again leaves the open fingering without its place
+                this.api.renderStarted.on(() => this.chord = null);
+
                 // Custom selection handles + "click keeps the selection" behavior
-                this.selectionController = setupSelection(this.$refs.bassTabContainer, this.api, () => this.getBarMap());
+                this.selectionController = setupSelection(this.$refs.bassTabContainer, this.api, () => this.getBarMap(), {
+                    onCreated: () => this.isLooping = true,
+                    onCleared: () => this.isLooping = false,
+                });
 
                 this.transport = this.createTransport();
                 if (!serverMode) {
@@ -1819,9 +1847,13 @@ export default defineComponent({
                     }
                 });
 
-                // Used for showing/hiding the "Restart" button
                 this.api.playbackRangeChanged.on(() => {
+                    // It may come after leaving the page
+                    if (!this.api) {
+                        return;
+                    }
                     this.playbackRange = this.api.playbackRange;
+                    this._lastLoop = this.currentLoopBars() ?? this._lastLoop;
                     this.mediaClick?.setRange(this.api.playbackRange);
                     this.refreshGuide();
                     if (!serverMode && this.ready && !this.savedPlaybackRange && !this.pendingRange) {
@@ -1929,6 +1961,7 @@ export default defineComponent({
                 // Score Loaded
                 this.api.scoreLoaded.on(async (score) => {
                     console.log("Score loaded");
+                    readTextChords(score, alphaTab.model.Chord);
                     this.scoreWarnings = [...routeProblems(score), ...scoreWarnings(score)];
 
                     this.applyColors(score);
@@ -1950,7 +1983,11 @@ export default defineComponent({
                     this.overrideHiddenStaves(score);
                     this.applyStaveProfile();
 
-                    this.api.renderTracks([this.api.score.tracks[trackID]]);
+                    const shown = this.getConfig("shownTracks", null)?.filter((id) => id !== trackID && id < score.tracks.length);
+                    this.shownTracks = shown ? [trackID, ...shown] : null;
+                    this.applyStaveProfile();
+
+                    this.renderShownTracks();
 
                     // Always show tempo automation on the master bar
                     if (api.score.masterBars.length > 0 && api.score.masterBars[0].tempoAutomations.length > 0) {
@@ -1980,15 +2017,7 @@ export default defineComponent({
                     this.enableMetronome = this.getConfig("enableMetronome", false);
 
                     // Count in
-                    const savedCountIn = this.getConfig("countIn", {});
-                    this.countInSettings = {
-                        enabled: this.getConfig("enableCountIn", false),
-                        bars: clampCountInBars(savedCountIn.bars ?? 1),
-                        lapMode: ["none", "same", "custom"].includes(savedCountIn.lapMode) ? savedCountIn.lapMode : "same",
-                        lapBars: clampCountInBars(savedCountIn.lapBars ?? 1),
-                        subdivide: savedCountIn.subdivide === true,
-                        clicks: readCountInClicks(savedCountIn.clicks),
-                    };
+                    this.countInSettings = readCountIn(this.getConfig("enableCountIn", false), this.getConfig("countIn", {}));
                     this.transpose = this.getConfig("transpose", 0);
 
                     // Looping
@@ -1997,13 +2026,7 @@ export default defineComponent({
                     // Speed
                     this.setSpeed(this.getConfig("speed", NORMAL_SPEED));
 
-                    // Scroll Mode
-                    // Force Smooth from horizontal tab
-                    if (this.setting.scoreStyle === "horizontal-tab") {
-                        this.scrollMode = ScrollMode.Smooth;
-                    } else {
-                        this.scrollMode = this.setting.scrollMode;
-                    }
+                    this.scrollMode = this.getScrollMode();
 
                     this.tracks = [];
 
@@ -2059,6 +2082,8 @@ export default defineComponent({
             // Remove custom selection handles + restore alphaTab's default method
             this.selectionController?.clear();
             this.selectionController = null;
+            this._lastLoop = null;
+            this.chord = null;
 
             // Reset states
             this.ready = false;
@@ -2097,6 +2122,42 @@ export default defineComponent({
             console.log("Applying advanced sync points:", syncPoints);
         },
 
+        getLayoutMode() {
+            return this.setting.scoreStyle === "horizontal-tab" ? alphaTab.LayoutMode.Horizontal : alphaTab.LayoutMode.Page;
+        },
+
+        /** A horizontal tab only makes sense if it moves by itself. */
+        getScrollMode() {
+            return this.setting.scoreStyle === "horizontal-tab" ? ScrollMode.Smooth : this.setting.scrollMode;
+        },
+
+        /** Colors of the lines and the symbols, and what is written over them. */
+        /** The score is written with the letters of the application. */
+        applyFonts() {
+            const { NotationElement } = alphaTab;
+            const { Font, FontStyle, FontWeight } = alphaTab.model;
+            const { resources } = this.api.settings.display;
+            const family = '"Archivo Variable", Arial, sans-serif';
+            for (const [element, font] of resources.elementFonts) {
+                resources.elementFonts.set(element, new Font(family, font.size, FontStyle.Plain, font.weight));
+            }
+            for (const [element, size] of [[NotationElement.EffectMarker, 16], [NotationElement.EffectChordNames, 16]]) {
+                resources.elementFonts.set(element, new Font(family, size, FontStyle.Plain, FontWeight.Bold));
+            }
+            resources.elementFonts.set(NotationElement.EffectLyrics, new Font(family, 14, FontStyle.Plain, FontWeight.Regular));
+        },
+
+        applyPaper() {
+            const isDark = this.setting.scoreColor === "dark";
+            const [lines, glyphs, texts, numbers] = isDark ? ["#777773", "#ececea", "#c9c9c4", "#a5a5a0"] : ["#a5a5a5", "#141414", "#141414", "#5c5c58"];
+            const { resources } = this.api.settings.display;
+            const colors = { staffLineColor: lines, barSeparatorColor: lines, mainGlyphColor: glyphs, secondaryGlyphColor: glyphs, scoreInfoColor: texts, barNumberColor: numbers };
+            for (const [name, color] of Object.entries(colors)) {
+                resources[name] = alphaTab.model.Color.fromJson(color);
+            }
+            this.api.settings.notation.elements.set(alphaTab.NotationElement.EffectLyrics, this.setting.showLyrics !== false);
+        },
+
         // Style the score with custom colors
         applyColors(score) {
             let stringColors = {
@@ -2115,8 +2176,6 @@ export default defineComponent({
             // traverse hierarchy and apply colors as desired
             for (const track of score.tracks) {
                 for (const staff of track.staves) {
-                    console.log(this.setting.noteColor, staff.stringTuning.tunings.length);
-
                     // Coloring 5string bass line for louis-bass-v
                     if (this.setting.noteColor === "louis-bass-v" && staff.stringTuning.tunings.length === 5) {
                         stringColors = {
@@ -2131,11 +2190,13 @@ export default defineComponent({
                     for (const bar of staff.bars) {
                         for (const voice of bar.voices) {
                             for (const beat of voice.beats) {
-                                if (this.setting.noteColor !== "none") {
-                                    for (const note of beat.notes) {
-                                        note.style = new alphaTab.model.NoteStyle();
-                                        note.style.colors.set(alphaTab.model.NoteSubElement.GuitarTabFretNumber, stringColors[note.string]);
+                                for (const note of beat.notes) {
+                                    if (this.setting.noteColor === "none") {
+                                        note.style = undefined;
+                                        continue;
                                     }
+                                    note.style = new alphaTab.model.NoteStyle();
+                                    note.style.colors.set(alphaTab.model.NoteSubElement.GuitarTabFretNumber, stringColors[note.string]);
                                 }
                             }
                         }
@@ -2364,7 +2425,9 @@ export default defineComponent({
             this.hasStrings = track.staves.some(this.hasTablature);
             this.drumHits = drumLegend(track);
             this.keyboardStaves = !this.hasStrings && !track.staves.some((s) => s.isPercussion) && track.staves.length > 1 ? track.staves.filter((s) => s.showStandardNotation).length : 0;
-            this.api.settings.display.staveProfile = this.hasStrings ? this.getStaveProfile() : StaveProfile.Score;
+            // A profile leaves out the tracks that do not have that kind of staff
+            const isMixed = this.displayedTracks().some((shown) => shown.staves.some(this.hasTablature) !== this.hasStrings);
+            this.api.settings.display.staveProfile = isMixed ? StaveProfile.Default : this.hasStrings ? this.getStaveProfile() : StaveProfile.Score;
             this.api.updateSettings();
         },
 
@@ -2375,39 +2438,144 @@ export default defineComponent({
             } else {
                 this.setting[key] = value;
                 localStorage.setItem("userSetting", JSON.stringify(this.setting));
-                this.api.settings.display.scale = this.setting.scale;
-                this.api.settings.display.barsPerRow = this.setting.barsPerRow || -1;
+                if (key === "showCueMarks") {
+                    this.showCueMarks();
+                }
+                // They are around the score
+                if (["showCueMarks", "toolbarAutoHide", "cornerSide"].includes(key)) {
+                    return;
+                }
+                const { display } = this.api.settings;
+                display.scale = this.setting.scale;
+                display.barsPerRow = this.setting.barsPerRow || -1;
+                display.layoutMode = this.getLayoutMode();
+                this.scrollMode = this.getScrollMode();
+                this.applyPaper();
+                this.applyColors(this.api.score);
                 this.overrideHiddenStaves(this.api.score);
             }
             this.applyStaveProfile();
-            this.api.renderTracks([track]);
+            this.renderShownTracks();
+        },
+
+        /** The song always opens on this track. Again, and it opens on the last one that was seen. */
+        toggleDefaultTrack(track) {
+            this.defaultTrack = this.defaultTrack === track ? null : track;
+            this.setConfig("defaultTrack", this.defaultTrack);
+        },
+
+        displayedTracks() {
+            return (this.shownTracks ?? [this.selectedTrack]).map((id) => this.api.score.tracks[id]);
+        },
+
+        renderShownTracks() {
+            const tracks = this.displayedTracks();
+            prepareLyrics(tracks, this.api.score.tracks);
+            this.api.renderTracks(tracks);
         },
 
         /** Change the displayed track. The music goes on and the mix stays as it is. */
         changeTrack(trackID) {
-            this.selectionController.prepareTrackChange();
-            this.selectedTrack = trackID;
-            this.applyStaveProfile();
-            this.api.renderTracks([this.api.score.tracks[trackID]]);
-            this.setConfig("trackID", trackID);
-
+            if (this.shownTracks) {
+                this.toggleShownTrack(trackID);
+                return;
+            }
+            this.showTracks([trackID], false);
             this.closeAllList();
         },
 
-        toolbarCommand(command) {
+        /** With several tracks, each one is added or taken away. The last one stays. What is heard does not change. */
+        toggleShownTrack(trackID) {
+            const isShown = this.shownTracks.includes(trackID);
+            const tracks = isShown ? this.shownTracks.filter((id) => id !== trackID) : [...this.shownTracks, trackID];
+            if (tracks.length) this.showTracks(tracks, true);
+        },
+
+        toggleMultitrack() {
+            this.showTracks([this.selectedTrack], !this.shownTracks);
+        },
+
+        showTracks([main, ...others], isMultitrack) {
+            this.selectionController.prepareTrackChange();
+            this.selectedTrack = main;
+            this.shownTracks = isMultitrack ? [main, ...others] : null;
+            this.applyStaveProfile();
+            this.renderShownTracks();
+            this.setConfig("trackID", main);
+            this.setConfig("shownTracks", this.shownTracks);
+        },
+
+        async toggleFavorite() {
+            const fav = !this.tab.fav;
+            try {
+                await editSong(this.tabID, (data) => data.fav = fav);
+                this.tab.fav = fav;
+            } catch (e) {
+                generalError(e);
+            }
+        },
+
+        // --- Chords of the score ---
+
+        isOpenChord(chord) {
+            return this.chord?.track === chord.track && this.chord.bar === chord.bar && this.chord.tick === chord.tick;
+        },
+
+        /** While the pointer is over its name. One that was pressed stays until another is looked up. */
+        showChord(chord, isPinned = false) {
+            this.chord = { ...chord, isPinned, button: markRaw(chord.button), fingering: this.fingeringAt(chord.track, chord.bar, chord.tick) };
+        },
+
+        leaveChord(chord) {
+            if (this.isOpenChord(chord) && !this.chord.isPinned) this.chord = null;
+        },
+
+        /** Pressing keeps it open, and pressing again closes it. */
+        toggleChord(chord) {
+            if (this.isOpenChord(chord) && this.chord.isPinned) this.chord = null;
+            else this.showChord(chord, true);
+        },
+
+        closeChord() {
+            this.chord = null;
+        },
+
+        /** @param value Of the controls with a number: what was typed, or the direction of the step */
+        toolbarCommand(command, value) {
             const commands = {
                 start: this.returnToStart,
                 play: this.playPause,
-                restart: this.playFromHighlightedRange,
                 loop: this.toggleLoop,
                 countIn: this.toggleCountIn,
                 metronome: this.toggleMetronome,
-                edit: this.edit,
+                stepBpm: () => this.stepTempo(value),
+                bpm: () => this.setSpeed((value / this.cursor.bpm) * 100),
+                speed: () => this.setSpeed(value),
+                stepVolume: () => this.setMaster(clampVolume(this.masterVolume + value * VOLUME_STEP)),
+                volume: () => this.setMaster(value),
+                stepTranspose: () => this.setTranspose(this.transpose + value),
+                transpose: () => this.setTranspose(value),
+                cues: this.toggleCues,
+                resize: () => this.updateView("toolbarAutoHide", !this.setting.toolbarAutoHide),
                 solo: () => this.toggleTrackMix("solo"),
                 mute: () => this.toggleTrackMix("mute"),
                 strumming: () => this.isStrumVisible = !this.isStrumVisible,
             };
             commands[command]();
+        },
+
+        setTranspose(semitones) {
+            this.transpose = Math.round(Math.max(-MAX_TRANSPOSE, Math.min(MAX_TRANSPOSE, semitones)));
+        },
+
+        /** Without any cue there is nothing to turn on, so it offers to write one. */
+        toggleCues() {
+            if (!this.tab.cues.length) {
+                this.setPanel("cues");
+                return;
+            }
+            this.mixer.toggleGuideMute();
+            this.changeMix();
         },
 
         toggleTrackMix(command) {
@@ -2539,21 +2707,56 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="main" :class='{ "light": this.setting.scoreColor === "light", "with-video": isVideo, "with-strum": isStrumVisible }'>
-        <router-link class="library-link" :to="libraryPath"><font-awesome-icon icon="arrow-left" /> Library</router-link>
-        <h1>{{ tab.title }}</h1>
-        <h2 v-if="tab.artist">
-            <router-link v-if="!serverMode && tab.artist" :to="{ name: 'artist', params: { artist: tab.artist } }">{{ tab.artist }}</router-link>
-            <template v-else>{{ tab.artist }}</template>
-        </h2>
-        <div v-if="tab.arrangement" class="text-center text-muted">{{ tab.arrangement }}</div>
-        <div class="key-signature badge bg-secondary" v-if="keySignature && setting.showKeySignature">
-            {{ keySignature }}
+    <div
+        class="main rehearsal"
+        :class='{ light: setting.scoreColor === "light", "with-corner": isVideo || isStrumVisible, "corner-left": cornerSide === "left" }'
+        :style="{ '--bar-height': `${barHeight}px`, '--dock-height': `${dockHeight}px` }"
+    >
+        <TopBar is-song :library-path="libraryPath" :settings='panel === "settings"' @settings='setPanel(panel === "settings" ? null : "settings")' />
+        <SettingsPanel
+            v-if='panel === "settings" && ready'
+            :setting="setting"
+            :has-strings="hasStrings"
+            :keyboard-staves="keyboardStaves"
+            :latency="audioLatency"
+            :has-cues="!serverMode"
+            :sound="`${tracks[selectedTrack].name}: ${tracks[selectedTrack].instrument} · Sonivox ${soundingPreset}`"
+            :drum-hits="drumHits"
+            :written-route="writtenRoute"
+            :linear="linearMidi"
+            :warnings="scoreWarnings"
+            :techniques="techniques"
+            @change="updateView"
+            @latency="setLatency"
+            @close="closeAllList()"
+        />
+
+        <div class="heading">
+            <div class="names">
+                <h1>{{ tab.title }}</h1>
+                <h2 v-if="tab.artist || tab.arrangement">
+                    <router-link v-if="!serverMode && tab.artist" :to="{ name: 'artist', params: { artist: tab.artist } }">{{ tab.artist }}</router-link>
+                    <template v-else>{{ tab.artist }}</template>
+                    <span v-if="tab.arrangement">{{ tab.artist ? " · " : "" }}{{ tab.arrangement }}</span>
+                </h2>
+                <div class="key-signature badge bg-secondary" v-if="keySignature && setting.showKeySignature">{{ keySignature }}</div>
+            </div>
+            <div class="song-actions" v-if="ready">
+                <template v-if="!serverMode">
+                    <button type="button" :aria-pressed="!!tab.fav" aria-label="Favorite" @click="toggleFavorite()"><font-awesome-icon :icon='[tab.fav ? "fas" : "far", "star"]' /> <span>Favorite</span></button>
+                    <button type="button" aria-label="Lists" @click="isChoosingLists = true"><font-awesome-icon icon="list" /> <span>Lists</span></button>
+                </template>
+                <button type="button" v-if="isLoggedIn" aria-label="Edit" @click="edit()"><font-awesome-icon icon="pen" /> <span>Edit</span></button>
+                <template v-if="!serverMode">
+                    <button type="button" aria-label="Export" @click="openExport()"><font-awesome-icon icon="arrow-up-from-bracket" /> <span>Export</span></button>
+                    <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`" aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
+                    <router-link v-if="neighbors.next" :to="`/tab/${neighbors.next}`" aria-label="Next song"><span>Next</span> <font-awesome-icon icon="chevron-right" /></router-link>
+                </template>
+            </div>
         </div>
         <div ref="bassTabContainer" v-pre></div>
 
-        <!-- Just add a margin, don't let youtube player overlay the tab -->
-        <div v-if="isVideo" class="yt-margin"></div>
+        <ChordPopover v-if="chord" :key="`${chord.bar} ${chord.tick}`" :name="chord.name" :fingering="chord.fingering" :button="chord.button" @close="closeChord()" />
 
         <div class="count-in-display" v-if="isWaitingForMedia" role="status">Waiting for the recording…</div>
         <div class="count-in-display" v-else-if="countInProgress">
@@ -2571,108 +2774,96 @@ export default defineComponent({
 
         <CueBanner v-if="!serverMode && ready" :cues="shownCues" :tracks="tracks" :visible="isGuideVisible" />
 
-        <StrumGuide
-            v-if="isStrumVisible && ready"
-            ref="strumGuide"
-            :book="strumBook"
-            :track="selectedTrack"
-            :track-name="tracks[selectedTrack].name"
-            :get-map="getBarMap"
-            :get-tick="currentTick"
-            :get-rate="currentRate"
-            :get-range="currentRange"
-            :latency="audioLatency"
-            :attacks-of="attacksOf"
-            :fingering-at="fingeringAt"
-            @edit="editStrums()"
-            @close="isStrumVisible = false"
-        />
+        <ListsDialog v-if="isChoosingLists" :id="tabID" :name="tab.title" @close="isChoosingLists = false" />
 
-        <div class="click-notice" role="status" v-if="clickNotice && !isCountingIn">{{ clickNotice }}</div>
-
-        <div class="media-problem" role="alert" v-if="mediaProblem">
-            <span>{{ mediaProblem.text }}</span>
-            <button type="button" class="btn btn-primary" @click="audioSynth()">Use Synth</button>
-            <button type="button" class="btn btn-secondary" v-for="audio in audioList.filter((audio) => currentAudio !== `audio-${audio.filename}`).slice(0, 2)" :key="audio.filename"
-                @click="audioFile(audio.filename)">
-                Use {{ audio.filename }}
-            </button>
-            <button type="button" class="btn btn-secondary" v-if="mediaProblem.isFatal" @click="retryMedia()">Try again</button>
-            <button type="button" class="btn btn-secondary" v-else @click="mediaProblem = null">Close</button>
+        <div class="notices">
+            <div class="media-problem" role="alert" v-if="mediaProblem">
+                <span>{{ mediaProblem.text }}</span>
+                <button type="button" class="btn btn-primary" @click="audioSynth()">Use Synth</button>
+                <button type="button" class="btn btn-secondary" v-for="audio in audioList.filter((audio) => currentAudio !== `audio-${audio.filename}`).slice(0, 2)" :key="audio.filename"
+                    @click="audioFile(audio.filename)">
+                    Use {{ audio.filename }}
+                </button>
+                <button type="button" class="btn btn-secondary" v-if="mediaProblem.isFatal" @click="retryMedia()">Try again</button>
+                <button type="button" class="btn btn-secondary" v-else @click="mediaProblem = null">Close</button>
+            </div>
+            <div class="click-notice" role="status" v-if="clickNotice && !isCountingIn">{{ clickNotice }}</div>
+            <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
         </div>
 
-        <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
-
-        <RehearsalBar ref="bar" :state="toolbarState" :panel="panel" @update:panel="setPanel"
-            @command="toolbarCommand" @section="goToSection" @mousedown="keepFocus">
-            <section class="score-view" v-if="panel === 'view' && ready">
-                <button type="button" class="btn btn-secondary float-end" @click="closeAllList()">Close</button>
-                <h4>{{ tracks[selectedTrack].name }}</h4>
-                <p>Requested {{ tracks[selectedTrack].instrument }} · Sonivox {{ soundingPreset }}</p>
-                <label v-if="hasStrings">Notation
-                    <select :value="setting.scoreStyle" @change="updateView('scoreStyle', $event.target.value)">
-                        <option value="tab">Tablature</option>
-                        <option value="score">Staff</option>
-                        <option value="score-tab">Both</option>
-                        <option value="auto">As written</option>
-                        <option value="horizontal-tab">Horizontal tab</option>
-                    </select>
-                </label>
-                <label v-if="keyboardStaves">Keyboard staves
-                    <select :value="keyboardStaves" @change="updateView('keyboardStaves', Number($event.target.value))">
-                        <option :value="1">One</option><option :value="2">Two</option>
-                    </select>
-                </label>
-                <label>Zoom
-                    <select :value="setting.scale" @change="updateView('scale', Number($event.target.value))">
-                        <option v-for="zoom in [0.5, 0.75, 1, 1.25, 1.5, 2]" :key="zoom" :value="zoom">{{ zoom * 100 }}%</option>
-                    </select>
-                </label>
-                <label>Bars per line
-                    <select :value="setting.barsPerRow" @change="updateView('barsPerRow', Number($event.target.value))">
-                        <option :value="0">Automatic</option>
-                        <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
-                    </select>
-                </label>
-                <details v-if="drumHits.length">
-                    <summary>Drum legend</summary>
-                    <div v-for="hit in drumHits" :key="hit">{{ hit }}</div>
-                </details>
-                <details v-if="writtenRoute"><summary>Written playback order</summary>{{ writtenRoute }}</details>
-                <details v-if="scoreWarnings.length">
-                    <summary>Score warnings</summary>
-                    <p v-for="warning in scoreWarnings" :key="warning">{{ warning }}</p>
-                </details>
-                <details>
-                    <summary>Technique playback</summary>
-                    <table>
-                        <tbody>
-                            <tr v-for="[name, sound] in techniques" :key="name">
-                                <th scope="row">{{ name }}</th>
-                                <td>{{ sound }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </details>
-                <p v-if="linearMidi">Rehearsal loop · straight through the selection</p>
-            </section>
-
-            <PlaybackSettings
-                v-if="panel === 'speed' || panel === 'loop' || panel === 'metronome'"
-                :panel="panel" v-model:speed-text="speedText" :speed="speed" :bpm="practiceTempo" :written-bpm="writtenTempo"
-                :loop="loopBars" :loop-notes="loopNotes" :bar-count="barCount" :current-bar="cursor.bar + 1"
-                :metronome-level="mixer.metronome" :metronome-reason="metronomeReason"
-                @tidy-speed="tidySpeedText" @step="stepTempo" @reset="setSpeed(100)" @edge="setLoopEdge"
-                @level="setMetronomeLevel" @close="closeAllList"
-            />
-            <PracticePanel
-                v-if="panel === 'practice' || panel === 'countIn' || panel === 'transpose'" :section="panel"
-                v-model:count-in="countInSettings"
-                v-model:transpose="transpose"
-                :plan="countInPreview"
-                :transpose-blocked="synthOnlyReason"
+        <CornerDock :side="cornerSide" :empty="!hasMediaCorner && !isStrumVisible" @height="dockHeight = $event"
+            @move='updateView("cornerSide", cornerSide === "right" ? "left" : "right")' @mousedown="keepFocus">
+            <StrumGuide
+                v-if="isStrumVisible && ready"
+                ref="strumGuide"
+                :book="strumBook"
+                :track="selectedTrack"
+                :track-name="tracks[selectedTrack].name"
+                :get-map="getBarMap"
+                :get-tick="currentTick"
+                :get-rate="currentRate"
+                :get-range="currentRange"
                 :latency="audioLatency"
-                @update:latency="setLatency"
+                :attacks-of="attacksOf"
+                :fingering-at="fingeringAt"
+                @edit="editStrums()"
+                @close="isStrumVisible = false"
+            />
+            <!-- USE v-show, because youtube player is not vue  -->
+            <div v-show='isVideo || currentAudio.startsWith("audio-")' class="player-container">
+                <!-- Simple sync edit -->
+                <div class="sync-offset ps-3 pe-3 p-2" v-if="hasSyncOffset">
+                    Sync Offset: <input type="number" class="form-control" min="-100000" max="100000" step="0.1" v-model="simpleSyncSecond" /> s
+                </div>
+
+                <!-- Youtube Player -->
+                <div v-show="isVideo">
+                    <div ref="youtube" class="player"></div>
+                </div>
+
+                <!-- Audio Player -->
+                <audio ref="audioPlayer" class="player" controls v-show='currentAudio.startsWith("audio-")' hidden></audio>
+            </div>
+        </CornerDock>
+
+        <RehearsalBar
+            ref="bar"
+            :state="toolbarState"
+            :panel="panel"
+            :sections="sections"
+            :cursor-bar="cursor.bar"
+            :bar-count="barCount"
+            :loop="loopBars"
+            :get-map="getBarMap"
+            :get-tick="currentTick"
+            @update:panel="setPanel"
+            @command="toolbarCommand"
+            @section="goToSection"
+            @height="barHeight = $event"
+            @mousedown="keepFocus"
+        >
+            <ControlPanel
+                v-if='["speed", "countIn", "metronome", "volume", "transpose"].includes(panel)'
+                :panel="panel"
+                :speed="speed"
+                :bpm="practiceTempo"
+                :written-bpm="writtenTempo"
+                v-model:count-in="countInSettings"
+                :plan="countInPreview"
+                :metronome="enableMetronome"
+                :metronome-reason="metronomeReason"
+                :mixer="mixer"
+                :master="masterVolume"
+                :master-muted="isMasterMuted"
+                :has-guide="!serverMode"
+                v-model:transpose="transpose"
+                :blocked="synthOnlyReason"
+                @speed="setSpeed"
+                @step-bpm="stepTempo"
+                @toggle-metronome="toggleMetronome()"
+                @mix="changeMix()"
+                @master="setMaster"
+                @toggle-master-mute="toggleMasterMute()"
                 @close="closeAllList()"
             />
 
@@ -2735,13 +2926,16 @@ export default defineComponent({
                 :blocked="synthOnlyReason"
                 :master="masterVolume"
                 :master-muted="isMasterMuted"
+                :shown-tracks="shownTracks"
+                @toggle-multitrack="toggleMultitrack"
+                :default-track="defaultTrack"
+                @toggle-default="toggleDefaultTrack"
                 @select="changeTrack"
                 @change="changeMix"
                 @update:master="setMaster"
                 @toggle-master-mute="toggleMasterMute"
                 :has-guide="!serverMode"
                 v-model:guide-visible="isGuideVisible"
-                v-model:marks-visible="areMarksVisible"
                 @edit-cues='setPanel("cues")'
                 @export-mix="exportMix()"
                 @import-mix="$refs.mixFile.click()"
@@ -2790,51 +2984,95 @@ export default defineComponent({
                 </div>
             </div>
 
-            <template #media>
-                <!-- USE v-show, because youtube player is not vue  -->
-                <div v-show='currentAudio.startsWith("youtube-") || currentAudio.startsWith("audio-")' class="player-container">
-                    <!-- Simple sync edit -->
-                    <div class="sync-offset ps-3 pe-3 p-2" v-if='syncMethod === "simple" && isLoggedIn && setting.showSyncOffset'>
-                    Sync Offset: <input type="number" class="form-control" min="-100000" max="100000" step="0.1" v-model="simpleSyncSecond" /> s
-                </div>
-
-                    <!-- Youtube Player -->
-                    <div v-show='currentAudio.startsWith("youtube-")'>
-                        <div ref="youtube" class="player"></div>
-                    </div>
-
-                    <!-- Audio Player -->
-                    <audio ref="audioPlayer" class="player" controls v-show='currentAudio.startsWith("audio-")' hidden></audio>
-                </div>
-            </template>
         </RehearsalBar>
     </div>
 </template>
 
 <style scoped lang="scss">
 .main {
-    width: 100%;
-    --bar-height: 72px;
     --video-height: 200px;
+    position: relative;
+    width: 100%;
     min-height: 100dvh;
+    padding-bottom: calc(var(--bar-height) + 20px);
     overflow-wrap: anywhere;
     color: var(--ink);
-    padding-bottom: var(--bar-height);
+}
 
-    &.light {
-        background-color: #f1f1f1;
-        color: #242831;
+// The last lines can be read over the corner
+.with-corner {
+    padding-bottom: calc(var(--bar-height) + var(--dock-height) + 20px);
+}
 
-        h1,
-        h2 {
-            color: #333;
+.heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 32px;
+    margin: 0 var(--gutter) 14px;
+    padding: 12px 0;
+    border-bottom: 2px solid var(--ink);
+}
+
+.names {
+    flex: 1 1 340px;
+    min-width: 0;
+}
+
+h1 {
+    margin: 0;
+    font-size: clamp(1.6rem, 2.6vw, 2.2rem);
+    font-weight: 750;
+    line-height: 1.1;
+}
+
+h2 {
+    margin: 4px 0 0;
+    font-size: 1rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--muted);
+
+    a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+}
+
+.song-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    > * {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--edge);
+        border-radius: 3px;
+        background: none;
+        color: var(--ink);
+
+        &:hover {
+            background: var(--raised);
+        }
+    }
+
+    @media (max-width: 680px) {
+        span {
+            display: none;
         }
     }
 }
 
-.yt-margin {
-    width: 1px;
-    height: var(--video-height);
+.key-signature {
+    margin-top: 6px;
 }
 
 .count-in-display {
@@ -2844,8 +3082,8 @@ export default defineComponent({
     transform: translateX(-50%);
     z-index: 1002;
     padding: 10px 22px;
-    border-radius: 6px;
-    background-color: var(--raised);
+    border-radius: 3px;
+    background-color: #141414;
     color: white;
     text-align: center;
     max-width: 95vw;
@@ -2869,23 +3107,35 @@ export default defineComponent({
     }
 }
 
-.follow-button {
+// On the side that the corner leaves free
+.notices {
     position: fixed;
-    bottom: calc(var(--bar-height) + 20px);
-    right: 20px;
-    z-index: 1001;
+    bottom: calc(var(--bar-height) + 16px);
+    left: 16px;
+    z-index: 1002;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: min(420px, calc(100vw - 32px));
+    pointer-events: none;
+
+    > * {
+        pointer-events: auto;
+    }
+}
+
+.corner-left .notices {
+    left: auto;
+    right: 16px;
+    align-items: flex-end;
 }
 
 .click-notice,
 .media-problem {
-    position: fixed;
-    bottom: calc(var(--bar-height) + 20px);
-    left: 20px;
-    z-index: 1002;
-    max-width: min(420px, calc(100vw - 40px));
     padding: 10px 16px;
-    border-radius: 6px;
-    background-color: var(--raised);
+    border-radius: 3px;
+    background-color: #141414;
     color: white;
 }
 
@@ -2906,135 +3156,58 @@ export default defineComponent({
     }
 }
 
-// Room for the strumming guide, whose buttons take two lines on narrow screens
-.with-strum {
-    --strum-height: 160px;
-    padding-bottom: calc(var(--bar-height) + var(--strum-height));
-
-    @media (max-width: 900px) {
-        --strum-height: 200px;
-    }
-
-    .count-in-display,
-    .follow-button,
-    .click-notice,
-    .media-problem {
-        bottom: calc(var(--bar-height) + var(--strum-height) + 20px);
-    }
+.follow-button {
+    --bs-btn-color: var(--canvas);
+    --bs-btn-bg: var(--ink);
+    --bs-btn-border-color: var(--ink);
+    --bs-btn-hover-color: var(--canvas);
+    --bs-btn-hover-bg: var(--ink);
+    --bs-btn-hover-border-color: var(--ink);
 }
 
-// Nothing may cover the video (N13)
-.with-video {
-    .count-in-display,
-    .follow-button,
-    .click-notice,
-    .media-problem {
-        bottom: calc(var(--bar-height) + var(--video-height) + 12px);
-    }
-
-    .strum-guide {
-        bottom: calc(var(--bar-height) + var(--video-height));
-    }
-
-    &.with-strum {
+// There is no free side: over the corner (N13)
+@media (max-width: 1100px) {
+    .with-corner {
         .count-in-display,
-        .follow-button,
-        .click-notice,
-        .media-problem {
-            bottom: calc(var(--bar-height) + var(--video-height) + var(--strum-height) + 12px);
+        .notices {
+            bottom: calc(var(--bar-height) + var(--dock-height) + 12px);
         }
     }
-}
-
-.library-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin: 16px 20px 0;
-    padding: 8px 14px;
-    color: var(--ink);
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-radius: 10px;
-    font-weight: 550;
-    &:hover {
-        color: var(--accent);
-    }
-}
-
-h1,
-h2 {
-    text-align: center;
-    padding-inline: 16px;
-}
-h1 {
-    margin: 6px 0;
-    font-size: clamp(1.6rem, 3vw, 2.45rem);
-}
-h2 {
-    font-size: 1.05rem;
-    font-weight: 450;
-    color: var(--muted);
-}
-.light h2 a {
-    color: #242831;
-}
-.key-signature {
-    position: absolute;
-    margin-left: 16px;
-}
-
-.score-view {
-    padding: 20px;
-    label {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        margin-bottom: 14px;
-    }
-    select {
-        padding: 8px;
-        background: var(--raised);
-        border: 1px solid var(--edge);
-        border-radius: 8px;
-        max-width: 55%;
-    }
-    details { border-top: 1px solid var(--edge); padding: 10px 0; }
-    p { color: var(--muted); font-size: .9rem; }
 }
 
 .audio-list {
-    padding: 12px;
+    padding: 12px 16px 16px;
+
     .item {
         display: block;
         width: 100%;
-        text-align: left;
+        margin-bottom: 2px;
         padding: 12px;
+        border: 0;
+        background: var(--raised);
         color: var(--ink);
-        background: transparent;
-        border: 1px solid transparent;
-        border-radius: 9px;
+        text-align: left;
+
         &:hover {
-            background: var(--raised);
+            background: var(--edge);
         }
         &.active {
-            color: var(--accent);
-            background: var(--soft-accent);
+            background: var(--accent);
+            color: var(--on-accent);
         }
     }
 }
 
 .player-container {
-    position: absolute;
-    bottom: 100%;
-    right: 0;
     display: flex;
-    align-items: flex-end;
+    flex-direction: column;
+    align-items: stretch;
     white-space: nowrap;
+
     .player:not([hidden]) {
-        height: var(--video-height);
+        display: block;
         width: min(356px, 100vw);
+        height: var(--video-height);
     }
     :deep(iframe) {
         display: block;
@@ -3044,6 +3217,8 @@ h2 {
         display: flex;
         align-items: center;
         background: var(--surface);
+        color: var(--ink);
+
         input {
             margin: 0 5px;
             max-width: 100px;

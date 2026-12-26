@@ -6,6 +6,7 @@ const TRACKS = {
     "Guitar 1": { instrument: 25, tuning: "e4 b3 g3 d3 a2 e2" },
     "Guitar 2": { instrument: 25, tuning: "e4 b3 g3 d3 a2 e2" },
     Bass: { instrument: 33, tuning: "g2 d2 a1 e1" },
+    "John Frusciante | Gretsch White Falcon | Clean solo and outro": { instrument: 26, tuning: "e4 b3 g3 d3 a2 e2" },
 };
 
 /** Four bars of long notes. */
@@ -32,6 +33,8 @@ async function openBand(page: Page, request, names: (keyof typeof TRACKS)[] = ["
 async function openMixer(page: Page) {
     await page.click(".track-selector .button");
     await expect(page.locator(".track-list")).toBeVisible();
+    const pan = page.getByRole("switch", { name: "Track pan" });
+    if (await pan.getAttribute("aria-checked") === "false") await pan.click();
 }
 
 /** Listen to the synthesizer from now on. */
@@ -41,7 +44,7 @@ async function record(page: Page) {
         const addSamples = output.addSamples;
         window.heard = [0, 0, 0];
         output.addSamples = function (samples: Float32Array) {
-            for (let i = 0; i < samples.length; i += 2) {
+            for (let i = 0; i < samples.length && window.heard[2] < (window.heardLimit ?? Infinity); i += 2) {
                 window.heard[0] += samples[i] ** 2;
                 window.heard[1] += samples[i + 1] ** 2;
                 window.heard[2]++;
@@ -132,23 +135,48 @@ test("CA-R57 CA-R65 the mix survives a reload and the tracks changing order", as
 
     for (const order of [["Guitar 1", "Guitar 2", "Bass"], ["Bass", "Guitar 2", "Guitar 1"]] as (keyof typeof TRACKS)[][]) {
         await openBand(page, request, order);
-        await expect(page.locator(".track-list .name")).toHaveText(order);
+        await expect(page.locator(".track-list .name")).toHaveText(["All instruments", ...order]);
         expect(await values("Guitar 1")).toEqual(["25", "Left 60"]);
         expect(await values("Guitar 2")).toEqual(["70", "Right 60"]);
         expect(await values("Bass")).toEqual(["0", "Center"]);
         await expect(page.getByLabel("Metronome and lead-in")).toHaveValue("30");
     }
 
-    await page.getByRole("button", { name: "Back to 100 %, Guitar 1" }).click();
-    expect(await values("Guitar 1")).toEqual(["100", "Left 60"]);
+    // Without its slider the value is still there, and it is said
+    await page.getByRole("switch", { name: "Track pan" }).click();
+    await expect(page.getByLabel("Pan of Guitar 1")).toHaveCount(0);
+    await row(page, "Guitar 1").getByRole("button", { name: "Solo" }).click();
+    await row(page, "Bass").getByRole("button", { name: "Solo" }).click();
+    await expect(row(page, "Guitar 1")).toContainText("Left 60");
+    await page.getByRole("switch", { name: "Track pan" }).click();
+
+    await page.getByRole("button", { name: "Back to 50 %, Guitar 1" }).click();
+    expect(await values("Guitar 1")).toEqual(["50", "Left 60"]);
     expect(await values("Guitar 2")).toEqual(["70", "Right 60"]);
     await page.getByRole("button", { name: "Reset mix" }).click();
-    for (const track of Object.keys(TRACKS)) {
-        expect(await values(track)).toEqual(["100", "Center"]);
+    for (const track of ["Guitar 1", "Guitar 2", "Bass"]) {
+        expect(await values(track)).toEqual(["50", "Center"]);
     }
     await expect(page.getByLabel("Metronome and lead-in")).toHaveValue("100");
     await expect(page.getByLabel("Master volume")).toHaveValue("80");
     expect(await page.evaluate(() => window.api.masterVolume)).toBe(0.8);
+});
+
+test("CA-R18 a long track name is read whole, also on a phone", async ({ page, request }) => {
+    const name = "John Frusciante | Gretsch White Falcon | Clean solo and outro";
+    await openBand(page, request, ["Guitar 1", name]);
+    for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        const label = row(page, name).locator(".name");
+        await expect(label).toBeVisible();
+        const [text, box] = await label.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return [range.getBoundingClientRect(), el.closest(".who")!.getBoundingClientRect()].map(({ right, bottom }) => ({ right, bottom }));
+        });
+        expect(text.right).toBeLessThanOrEqual(box.right + 1);
+        expect(text.bottom).toBeLessThanOrEqual(box.bottom + 1);
+    }
 });
 
 test("CA-R64 panning by keyboard in a loop is heard and does not cut the music", async ({ page, request }) => {
@@ -188,6 +216,50 @@ test("CA-R64 panning by keyboard in a loop is heard and does not cut the music",
     expect(left / right).toBeCloseTo(1, 1);
     expect(await page.evaluate(() => window.states)).toEqual([1]);
     expect(await tickPosition(page)).toBeLessThan(3840);
+});
+
+test("CA-R58 the volume of all instruments scales the band and leaves the clicks alone", async ({ page, request }) => {
+    await openBand(page, request, ["Guitar 1"]);
+    await record(page);
+    await page.evaluate(() => {
+        window.api.playbackRange = { startTick: 0, endTick: 3839 };
+        window.api.isLooping = true;
+    });
+    // Exactly a lap of 4 s, wherever it starts, because the note fades away
+    const lap = async () => {
+        await page.evaluate(() => {
+            window.heardLimit = window.api.player.output.sampleRate * 4;
+            window.heard.fill(0);
+        });
+        await page.waitForFunction(() => window.heard[2] === window.heardLimit);
+        return await page.evaluate(() => Math.sqrt(window.heard[0] / window.heard[2]));
+    };
+    await page.keyboard.press("Space");
+    await expect.poll(() => playerState(page)).toBe(1);
+    const full = await lap();
+    await page.getByLabel("Volume of all instruments").fill("25");
+    await page.waitForTimeout(300);
+    const half = await lap();
+    await page.evaluate(() => window.heardLimit = undefined);
+    console.log("All instruments at half of the usual:", (half / full).toFixed(3));
+    expect(Math.abs(half / full - 0.5)).toBeLessThan(0.02);
+    await expect(page.getByLabel("Metronome and lead-in")).toHaveValue("100");
+    await expect(page.getByLabel("Volume of Guitar 1")).toHaveValue("50");
+    // One can be raised without lowering the others
+    await page.getByLabel("Volume of all instruments").fill("50");
+    await setVolume(page, "Guitar 1", 100);
+    await page.waitForTimeout(300);
+    const raised = await lap();
+    await page.evaluate(() => window.heardLimit = undefined);
+    console.log("One instrument at 100 %:", (raised / full).toFixed(3));
+    expect(Math.abs(raised / full - 2)).toBeLessThan(0.08);
+    await setVolume(page, "Guitar 1", 50);
+    const all = row(page, "All instruments").getByRole("button", { name: "Mute" });
+    await all.click();
+    await expect(row(page, "Guitar 1")).toContainText("All instruments are muted");
+    expect(await listen(page)).toEqual([0, 0]);
+    await all.click();
+    expect((await listen(page))[0]).toBeGreaterThan(0.001);
 });
 
 test("CA-R58 a recording has a master volume but no track levels", async ({ page, request }) => {

@@ -1,7 +1,7 @@
 // Clicks, lead-in and problems with a video: CA-R54, R55, R56 and N13 of specs/05.
 // YouTube is replaced by a simulated player, so the times are known. youtube.spec.ts uses the real one.
 import { expect, type Page, test } from "./fixtures.ts";
-import { clicks, findTabId, gaps, logClicks, login, openTab, playerState, selectBars, waitForDemoTab } from "./helpers.ts";
+import { browserLibrary, clicks, findTabId, gaps, logClicks, login, openTab, playerState, selectBars, waitForDemoTab } from "./helpers.ts";
 
 const TIMING = { tag: "@timing" };
 const VIDEO = "simulated-video";
@@ -198,28 +198,28 @@ test("CA-R55 0.75 is followed, and a speed the video does not offer is not shown
     await expect(page.locator(".vue-notification").last()).toContainText("75 %");
 });
 
-test("CA-R56 eight clicks before a late video, which is said, and four before the next lap", TIMING, async ({ page, request }) => {
+test("CA-R56 eight clicks before a late video, which is said, and eight before the next lap", TIMING, async ({ page, request }) => {
     await openVideo(page, request);
     await page.evaluate(() => window.video.startDelay = 600);
     await selectBars(page, 0, 0);
-    await page.locator(".practice-button").click();
+    await page.keyboard.press("Shift+c");
     await page.locator("#countInBars").fill("2");
     await page.locator("#countInBars").press("Enter");
-    await page.locator("#lapMode").selectOption("custom");
     await page.keyboard.press("Escape");
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.getByRole("button", { name: "Loop", exact: true }).click();
 
-    await page.getByRole("button", { name: "Restart" }).click();
+    await page.getByRole("button", { name: "Return to the start", exact: true }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.video.state), { timeout: 10_000 }).toBe(1);
     expect((await clicks(page)).length).toBe(8);
     await expect(page.locator(".click-notice")).toContainText("late. Join in at the next beat");
-    await clickCount(page, 12);
+    await clickCount(page, 16);
     await page.waitForTimeout(1300);
     const list = await clicks(page);
-    expect(list.length).toBe(12);
-    expect(list.map((c) => c.accent)).toEqual([0, 1, 2].flatMap(() => [true, false, false, false]));
+    expect(list.length).toBe(16);
+    expect(list.map((c) => c.accent)).toEqual([0, 1, 2, 3].flatMap(() => [true, false, false, false]));
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(1);
     expect(await page.evaluate(() => window.video.ms)).toBeLessThan(11500);
 });
@@ -283,9 +283,9 @@ test("CA-N13 nothing covers the video, also in a narrow window, and leaving stop
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     for (const width of [1280, 600, 390]) {
         await page.setViewportSize({ width, height: 800 });
-        for (const button of [".audio-selector .button", ".track-selector .button", ".practice-button"]) {
-            if (width < 1180 && button !== ".track-selector .button") {
-                await page.getByRole("button", { name: "More", exact: true }).click();
+        for (const button of [".audio-selector .button", ".track-selector .button", ".settings-button", '[aria-label="Configure Count in"]', '[aria-label="Configure Volume"]']) {
+            if (!await page.locator(button).isVisible()) {
+                await page.getByRole("button", { name: "All controls", exact: true }).click();
             }
             await page.locator(button).click();
             expect(await coveredPoints(page), `${button} at ${width}`).toEqual([]);
@@ -302,11 +302,68 @@ test("CA-N13 nothing covers the video, also in a narrow window, and leaving stop
     await page.keyboard.press("c");
     await play(page);
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(1);
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: "All controls", exact: true }).click();
     await page.locator(".audio-selector .button").click();
     await page.locator(".audio-list .audio.item", { hasText: "Synth" }).click();
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(5);
     await expect(page.locator(".player iframe")).toBeHidden();
+});
+
+test("CA-R68 the video and the strumming guide share a corner, and nothing goes over the video", async ({ page }) => {
+    await browserLibrary(page);
+    // The last route is the first one to be asked
+    await page.route("https://www.youtube.com/player_api", (route) => route.fulfill({ contentType: "text/javascript", body: `(${simulatedApi})();` }));
+    await page.goto("/new-tab");
+    await page.locator('input[type="file"]').setInputFiles("../extra/e2e-test.gp");
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
+    await page.waitForURL(/\/tab\/[\w-]+$/);
+    await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
+    const song = page.url();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("link", { name: "Media" }).click();
+    await page.locator("#basic-url").fill("https://youtu.be/M7lc1UVf-VE");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.locator(".youtube-item")).toHaveCount(1);
+    await page.goto(song);
+    await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
+    await page.getByRole("button", { name: "Audio", exact: true }).click();
+    await page.locator(".audio-list .audio.item", { hasText: "M7lc1UVf-VE" }).click();
+    await page.waitForFunction(() => window.video?.state === 5 && window.api.boundsLookup?.isFinished);
+
+    const all = page.getByRole("button", { name: "All controls", exact: true });
+    const press = async (name: string) => {
+        const control = page.getByRole("button", { name, exact: true });
+        if (!await control.isVisible()) await all.click();
+        await control.click();
+    };
+    const guide = page.getByRole("region", { name: "Strumming guide" });
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        if (!await guide.isVisible()) await press("Strumming");
+        for (const side of ["right", "left"]) {
+            await page.keyboard.press("Escape");
+            const frame = (await page.locator(".player iframe").boundingBox())!;
+            const strums = (await guide.boundingBox())!;
+            expect(strums.y + strums.height).toBeLessThanOrEqual(frame.y + 1);
+            expect(frame.y + frame.height).toBeLessThanOrEqual((await page.locator(".toolbar").boundingBox())!.y + 1);
+            expect(Math.round(side === "right" ? frame.x + frame.width : frame.x)).toBe(side === "right" ? width : 0);
+            for (const name of ["Audio", "Configure Cues", "Configure Strumming", "Configure Speed", "Configure Volume", "Settings"]) {
+                await press(name);
+                await expect(page.getByRole("dialog").last()).toBeVisible();
+                expect(await coveredPoints(page), `${name} at ${width}, ${side}`).toEqual([]);
+                await page.keyboard.press("Escape");
+            }
+            // The last line can be read over the corner
+            await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+            const bottom = await page.evaluate(() => {
+                const lines = window.api.boundsLookup!.staffSystems.at(-1)!.realBounds;
+                return document.querySelector(".at-surface")!.getBoundingClientRect().y + lines.y + lines.h;
+            });
+            expect(bottom).toBeLessThanOrEqual((await page.locator(".corner-dock").boundingBox())!.y);
+            await page.getByRole("button", { name: side === "right" ? "Move to the left corner" : "Move to the right corner" }).click();
+        }
+    }
 });
 
 /** Points of the video where something else would get the click. pointer-events does not hide it from here. */

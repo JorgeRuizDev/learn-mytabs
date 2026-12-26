@@ -4,7 +4,8 @@ import { assign, countOf, divisionsFor, guess, guideFor, newPattern, parseBars, 
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
-const { exporter, importer, Settings } = await import("@coderline/alphatab");
+const { exporter, importer, model, Settings } = await import("@coderline/alphatab");
+const { readTextChords } = await import("../frontend/src/practice/chord-marks.ts");
 const { readAttacks, readFingering } = await import("../frontend/src/practice/strum-score.ts");
 
 const four = { numerator: 4, denominator: 4 };
@@ -56,7 +57,32 @@ Deno.test("CA-R69 the fingering is the written one, or the one of the tab, and i
     assertEquals(readFingering(guitar, 1, 0).name, "Am");
     const plain = track('\\ts 4 4 (0.1 1.2 0.3 2.4 3.5).1 | r.2{ch "Bm7"} r.2');
     assertEquals(readFingering(plain, 0, 100).frets, [0, 1, 0, 2, 3, null]);
-    assertEquals([readFingering(plain, 0, 100).origin, readFingering(plain, 1, 0).origin, readFingering(plain, 1, 0).name], ["tab", "none", "Bm7"]);
+    assertEquals([readFingering(plain, 0, 100).origin, readFingering(plain, 1, 0).origin, readFingering(plain, 1, 0).name], ["tab", "usual", "Bm7"]);
+    // Two notes of an arpeggio are not the chord, and without a known name nothing is made up
+    const arpeggio = track('\\ts 4 4 0.5.8{ch "Am"} 2.4.8 0.2.4 1.2.2 | 1.6.8{ch "Fmaj7"} 3.5.8 0.3.4 2.3.2 | r.1{ch "Raro"}');
+    assertEquals([0, 1].map((bar) => readFingering(arpeggio, bar, 0).frets), [[0, 1, 2, 2, 0, null], [0, 1, 2, 3, null, null]]);
+    assertEquals(readFingering(arpeggio, 2, 0).origin, "none");
+});
+
+Deno.test("CA-R75 the chords written as loose texts are chords too, and other texts are not", () => {
+    const bars = '\\ts 4 4 3.5.4{ch "Am"} 5.4.4{txt "C"} 5.2.4{txt "Suave"} 3.6.4{txt "Am"}';
+    const { score } = track(bars);
+    readTextChords(score, model.Chord);
+    const beats = score.tracks[0].staves[0].bars[0].voices[0].beats;
+    assertEquals(beats.map(({ chord, text }) => [chord?.name, text || null]), [["Am", null], ["C", null], [undefined, "Suave"], ["Am", null]]);
+    assertEquals(readFingering(score.tracks[0], 0, 960), { name: "C", origin: "usual", frets: [0, 1, 0, 2, 3, null], fingers: Array(6).fill(null) });
+    // Without written chords it can be the name of anything
+    const plain = track('\\ts 4 4 3.5.1{txt "A"}').score;
+    readTextChords(plain, model.Chord);
+    assertEquals(plain.tracks[0].staves[0].bars[0].voices[0].beats[0].text, "A");
+});
+
+Deno.test("CA-R75 the same diagram in every chord is not theirs", () => {
+    const guitar = track('\\chord ("Am" 3 1 2 2 0 x) \\chord ("Fmaj7" 3 1 2 2 0 x) \\ts 4 4 0.5.2{ch "Am"} 0.3.2 | 1.6.2{ch "Fmaj7"} 0.3.2');
+    assertEquals([0, 1].map((bar) => readFingering(guitar, bar, 0)).map(({ name, origin, frets }) => [name, origin, frets]), [
+        ["Am", "usual", [0, 1, 2, 2, 0, null]],
+        ["Fmaj7", "usual", [0, 1, 2, 3, null, null]],
+    ]);
 });
 
 Deno.test("CA-R70 patterns: assigned to bars, shared, and taken away", () => {

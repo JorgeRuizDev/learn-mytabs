@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import type { EmittedCue } from "../src/practice/cue-player.ts";
 import { expect, type Page, test } from "./fixtures.ts";
-import { browserLibrary } from "./helpers.ts";
+import { browserLibrary, chooseAction, extendLoopTo } from "./helpers.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
@@ -86,7 +86,7 @@ const saved = (page: Page, count: number) =>
 
 async function openCues(page: Page) {
     if (!await panel(page).isVisible()) {
-        await button(page, "Cues").click();
+        await button(page, "Configure Cues").click();
     }
 }
 
@@ -138,8 +138,8 @@ test("CA-R63 a clip of 0.7 s starts 1 s before bar 5, and 1.333 s at 75 % @timin
     await expect(panel(page)).toContainText("From bar 4, beat 3 · 1.0 s before · voice of 0.7 s · 0.3 s free");
 
     for (const [speed, lead] of [[100, 1000], [75, 4000 / 3]]) {
-        if (!await page.locator("#speed").isVisible()) await button(page, "Speed").click();
         await page.locator("#speed").fill(String(speed));
+        await page.locator("#speed").press("Enter");
         await page.waitForFunction((speed) => window.api.playbackSpeed === speed / 100, speed);
         await button(page, "Return to the start").click();
         await page.evaluate(() => {
@@ -214,6 +214,9 @@ test("CA-R51 the guide, its text and its editor", async ({ page }) => {
     await expect(page.locator(".cue-mark")).toHaveText(["Respira"]);
     await guide.getByRole("button", { name: "Mute" }).click();
     await expect(guide.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
+    // The button of the bar is the same switch, and says how many there are
+    await expect(button(page, "Cues")).toHaveAttribute("aria-pressed", "false");
+    await expect(button(page, "Configure Cues")).toContainText("3");
     await button(page, "Play").click();
     // Muting the guide keeps the text
     await expect(banner(page)).toContainText("Respira");
@@ -237,9 +240,7 @@ test("CA-R52 CA-R56 laps, a pause and the count-in", async ({ page }) => {
     await panel(page).getByRole("button", { name: "Close" }).click();
     await button(page, "Return to the start").click();
     await button(page, "Loop").click();
-    await page.keyboard.press("Shift+l");
-    await page.getByLabel("Last bar").fill("2");
-    await page.getByLabel("Last bar").blur();
+    await extendLoopTo(page, 2);
 
     await button(page, "Play").click();
     // The first time there is no room before the bar: it is shown
@@ -275,6 +276,7 @@ test("CA-R60 CA-R65 a project keeps its cues and a mix travels alone", async ({ 
     await panel(page).getByRole("button", { name: "Close" }).click();
 
     await page.locator(".track-selector button").click();
+    await page.getByRole("switch", { name: "Track pan" }).click();
     const pan = page.getByLabel("Pan of Guitarra");
     await pan.fill("-60");
     const pending = page.waitForEvent("download");
@@ -292,7 +294,7 @@ test("CA-R60 CA-R65 a project keeps its cues and a mix travels alone", async ({ 
 
     await page.goto("/");
     const download = page.waitForEvent("download");
-    await page.locator(".home-col-tablist").getByRole("button", { name: "GPC", exact: true }).click();
+    await chooseAction(page.locator(".song-row"), "Song with media (GPC)");
     const gpc = readFileSync(await (await download).path());
     // Another browser
     await page.evaluate(() => indexedDB.deleteDatabase("mytabs-library"));

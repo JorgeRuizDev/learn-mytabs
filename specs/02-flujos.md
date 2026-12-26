@@ -21,7 +21,7 @@ En cada flujo, **O** identifica lo visto, **D** lo documentado y **P** los pasos
 
 **O01–O03, O06.** La consulta por “wonderwall” ofreció arreglos sencillos, de digitación y versiones de otros artistas. Al seleccionar bajo cambió el destino del resultado. En la cabecera de la demo el artista era un enlace. **D07.** Hay índices por artista con filtro instrumental.
 
-**P.** 1. Escribir parte del título o artista. 2. Revisar filas con título, intérprete, nombre de arreglo, instrumentos y tipo de lectura. 3. Combinar instrumento, afinación y nivel. Ofrecer afinación personalizada con número y orden de cuerdas explícitos. 4. Abrir la parte que coincide o elegir entre varias. 5. Desde la cabecera abrir el índice de ese artista y regresar con el contexto previo. Si no hay resultados, distinguir entre limpiar filtros y crear un arreglo. Si hay homónimos, mostrar sus diferencias antes de abrir.
+**P.** 1. Escribir parte del título o artista. 2. Revisar filas con título, intérprete, nombre de arreglo, instrumentos y tipo de lectura. Pulsar cualquier punto de la fila abre la canción, salvo sus propios enlaces y botones. Los instrumentos ocupan una línea: se nombran los primeros y se cuenta el resto. La franja superior muestra la última canción abierta. Al pasar el ratón por una fila, o al llegar con el teclado, muestra esa canción con lo que se practicaba en ella. 3. Combinar instrumento, afinación y nivel. Ofrecer afinación personalizada con número y orden de cuerdas explícitos. 4. Abrir la parte que coincide o elegir entre varias. 5. Desde la cabecera abrir el índice de ese artista y regresar con el contexto previo. Si no hay resultados, distinguir entre limpiar filtros y crear un arreglo. Si hay homónimos, mostrar sus diferencias antes de abrir.
 
 ### F02 · Organizar el repertorio
 
@@ -41,47 +41,72 @@ En cada flujo, **O** identifica lo visto, **D** lo documentado y **P** los pasos
 
 **O06, O11.** El selector ofrece vista alternativa y muestra información musical al comienzo. **D01, D02.** En tablatura las líneas representan cuerdas, cero indica cuerda al aire y cifras simultáneas pueden constituir un acorde. La percusión tiene leyenda. El seguimiento vertical depende del espacio y del desplazamiento manual.
 
-**P.** 1. Leer nombre de pista, afinación, cejilla, compás y tempo vigentes. 2. Elegir tablatura, partitura compatible o ambas. En batería abrir la leyenda de piezas y articulaciones. 3. Ir a una sección o número de compás. 4. Cambiar escala visual, agrupación de silencios, dinámica o densidad de línea sin alterar la música. 5. Si se desplaza la hoja durante la reproducción, mantener el sonido y ofrecer volver al cursor. Reanudar el seguimiento con una acción explícita o tras pausa e inicio.
+**P.** 1. Leer nombre de pista, afinación, cejilla, compás y tempo vigentes. 2. Elegir tablatura, partitura compatible o ambas. En batería abrir la leyenda de piezas y articulaciones. 3. Ir a una sección o número de compás. 4. Cambiar escala visual, agrupación de silencios, dinámica o densidad de línea sin alterar la música. 5. Seguir la reproducción con el cursor animado descrito abajo. 6. Si se desplaza la hoja durante la reproducción, mantener el sonido y ofrecer volver al cursor. Reanudar el seguimiento con una acción explícita o tras pausa e inicio.
 
 **Vista principal de ensayo.** La superficie de tablatura ocupa el 100 % del ancho visible de la ventana, también al mostrar varias pistas, editar o abrir un panel. Cada sistema usa ese ancho para distribuir los compases. Los márgenes de lectura forman parte de la partitura. El último sistema puede quedar incompleto. Mantener la escritura rítmica, ligaduras, resonancia, cifras, cifrado, secciones y textos alineados con sus posiciones. R07, R12, R19 y R68.
+
+**Cursor de reproducción.** Una barra rectangular translúcida, con borde visible, cubre el alto de todas las cuerdas y el ancho de una cifra. Avanza de forma continua entre una nota y la siguiente según el reloj de audio, sin saltar de nota en nota. La cifra se lee a través de ella. Al terminar un sistema llega hasta su borde y sigue en el siguiente. En la vuelta de un bucle reaparece en la primera nota elegida. En pausa queda quieta en su posición. En pentagrama y batería se comporta igual. R74.
+
+**Afinación en la tablatura.** Al inicio de cada sistema, en lugar de «TAB», se lee la nota al aire de cada cuerda, de la más aguda a la más grave.
+
+**Pista por defecto.** En el panel de pistas se puede marcar una como la primera que se abre en esa canción. Se guarda con el arreglo y en el .gpc. Volver a pulsar la quita. Sin ella se abre la última pista vista y, la primera vez, la del instrumento preferido en Ajustes. Un enlace a una pista concreta tiene prioridad.
+
+**Varias pistas a la vez.** El interruptor «Multipista» del panel de pistas permite leer varias juntas. Pulsar una fila añade o quita esa pista, y las visibles tienen otro color de fondo. La primera es la principal: a ella se aplican solo, silencio, rasgueo y bucle. Siempre queda una. Mostrar u ocultar no cambia lo que suena. La elección se guarda con la canción. R19.
 
 <a id="barra-de-ensayo"></a>
 
 #### Barra inferior y controles de la partitura
 
-En la parte superior hay un único botón **Biblioteca**. Al volver se recuperan búsqueda, filtros, orden y selección. El título pertenece a la partitura. En el borde inferior se mantiene fija una barra de ancho completo. La zona de lectura permite desplazar el último sistema por encima de la barra.
+**Barra superior.** Reúne Biblioteca, Recientes, Favoritos, las listas del músico, la búsqueda, **Ajustes** y Añadir tablatura. En ventanas estrechas los accesos se desplazan en horizontal. Al volver a la biblioteca se recuperan búsqueda, filtros, orden y selección. El título pertenece a la partitura y tiene al lado favorito, listas, edición, exportación, impresión, historial y canción anterior o siguiente.
 
-De izquierda a derecha, agrupar el selector de pista e instrumento con acceso al mezclador, reproducción y fuente, velocidad, bucle, transposición, acordes, solo, silencio, entrada, metrónomo, exportación, impresión, historial, más opciones, favorito, vista y editor. Mostrar las acciones disponibles en cada fase. En ventanas estrechas, mantener accesibles pista y transporte y llevar el resto a **Más** en la misma barra.
+**Barra inferior.** Es fija y de ancho completo. La zona de lectura permite desplazar el último sistema por encima de ella. Tiene dos partes:
 
-El mezclador, la práctica con micrófono, el inspector y los ajustes se abren sobre la partitura desde abajo. La apertura conserva el ancho de los sistemas, la posición musical y el estado de reproducción. Los controles de edición se agrupan en la zona inferior. La biblioteca y las pantallas independientes de gestión tienen su propia distribución.
+1. Una tira con la posición actual, las secciones, el rango del bucle y el avance. Pulsar una sección lleva a ella.
+2. Los controles, todos a la vista y a un clic: pista con acceso al mezclador, volver al inicio, reproducir, velocidad, bucle, entrada, metrónomo, solo, silencio, volumen, transposición, cues, rasgueo y fuente.
+
+Cada control muestra icono, nombre y valor. Encima de cada control con ajustes hay una franja con su valor y una flecha **▲**, que abre su panel. En los controles de valor la franja lleva también − y +. A 1440 píxeles de ancho la barra mide como máximo 122 píxeles de alto, incluida la tira. Un botón la reduce a 86 o menos y deja solo iconos y valores. El tamaño elegido se recuerda en el dispositivo.
+
+En ventanas estrechas quedan a la vista pista, transporte, velocidad, bucle y entrada. **Todos los controles** despliega el resto de una vez, sin submenús.
 
 | Control | Clic izquierdo | Configuración |
 |---|---|---|
-| Configurable, como Velocidad | Abrir el panel de ajustes junto al botón. | Ajustar porcentaje, BPM o restablecer dentro del panel. Abrirlo conserva el valor actual. |
-| Interruptor configurable, como Bucle, Entrada o Metrónomo | Activar o desactivar con el último ajuste. | Clic derecho sobre el botón o clic izquierdo en la burbuja **⋯** que aparece al pasar el ratón. Ambos abren el mismo panel sin cambiar el estado. |
-| Acción directa, como Reproducir | Ejecutar la acción. | Mostrar su ayuda y atajo de ejecución. |
+| Interruptor con ajustes: Entrada, Metrónomo, Cues, Rasgueo | Activar o desactivar con el último ajuste. | Clic derecho sobre el control o clic izquierdo en **▲**. Ambos abren el mismo panel sin cambiar el estado. |
+| Valor: Velocidad, Volumen, Transposición | Escribir el número en el propio control o usar − y +. | Clic derecho o **▲**. Velocidad ofrece un deslizador, − y + y accesos rápidos a porcentajes. Volumen, un nivel por grupo de sonido. Transposición, − y + y volver al tono escrito. |
+| Selector: Pista, Fuente | Abrir su panel. | El mismo panel. |
+| Interruptor sin ajustes: Bucle, Solo, Silencio | Activar o desactivar. | No tiene. Su franja no lleva flecha: muestra el tramo del bucle o el estado. |
+| Acción directa, como Reproducir | Ejecutar la acción. | No tiene. |
 
-Anclar cada panel justo encima de su botón en la parte inferior. Ajustar su posición horizontal para mantenerlo dentro de la ventana. Abrir otro panel sustituye al anterior. Escape o un clic fuera lo cierran. Al cerrar con teclado, devolver el foco al botón de origen. El menú contextual propio se limita a los interruptores configurables.
+**Paneles.** Cada panel es un pop-up situado justo encima de su botón y unido a él con una punta. Ocupa solo lo que necesita su contenido, con los ajustes uno debajo de otro. No se extiende a todo el ancho. Ajustar su posición horizontal para mantenerlo dentro de la ventana y, si no cabe en alto, desplazar su contenido. Abrir otro panel sustituye al anterior. Escape, el botón de cerrar o un clic fuera lo cierran. Los de cues, rasgueo y sincronización siguen abiertos al elegir compases en la partitura. Al cerrar con teclado, devolver el foco al botón de origen. Abrir y cerrar conserva el ancho de los sistemas, la posición musical y el estado de reproducción.
 
-Al pasar el ratón por cualquier control, mostrar **ayuda contextual y atajos** junto al botón. Indicar la acción, el estado y, cuando corresponda, las teclas de activación y configuración por separado. La ayuda debe dejar libres el botón y la burbuja. Mantener la burbuja visible al mover el puntero hasta ella. Al recibir foco por teclado, ofrecer la misma ayuda y acceso a los ajustes. En pantallas táctiles, ofrecer **⋯** sin depender del desplazamiento del ratón.
+**Elementos de esquina.** El reproductor de YouTube y la guía de rasgueo ocupan solo una esquina inferior, uno encima del otro, sin cubrir todo el ancho ni la mitad de la pantalla. Empiezan a la derecha. Un botón los pasa al otro lado. Los paneles, los avisos y la guía dejan libre el vídeo. El seguimiento coloca el sistema que suena fuera de la zona que ocupan.
 
-**Atajos propuestos para ensayo.** Conservar los atajos vigentes del reproductor y añadir los de apertura. La ayuda se obtiene de las asignaciones del modo activo. Para una acción sin tecla asignada, indicar «Sin atajo».
+**Ajustes generales.** Se abren desde la barra superior y reúnen notación, compases por línea, zoom, letra, marcas de cues, colores, tema, tamaño de la barra, latencia, leyenda de batería, avisos de la partitura y lista de atajos. Compases por línea ofrece «Los que quepan», sin máximo fijo, o un número concreto.
+
+Al pasar el ratón por cualquier control, mostrar **ayuda contextual y atajos** junto al botón. Indicar la acción, el estado y, cuando corresponda, las teclas de activación y configuración por separado. La ayuda debe dejar libres el botón y **▲**. Al recibir foco por teclado, ofrecer la misma ayuda y acceso a los ajustes. **▲** está siempre visible, también en pantallas táctiles, y tiene su propia zona de clic y nombre accesible.
+
+**Atajos propuestos para ensayo.** Conservar los atajos vigentes del reproductor salvo los que se indican. La ayuda se obtiene de las asignaciones del modo activo. Para una acción sin tecla asignada, indicar «Sin atajo».
 
 | Control | Activar o ajustar | Abrir configuración |
 |---|---|---|
 | Velocidad | + / − para variar la velocidad | V |
-| Bucle | L | Mayús + L |
+| Bucle | L | — |
+| Final del bucle | Mayús + ← / →, nota a nota | — |
+| Inicio del bucle | Ctrl + Mayús + ← / →, nota a nota | — |
 | Entrada | C | Mayús + C |
 | Metrónomo | N | Mayús + N |
 | Reproducción | Espacio | — |
 
-Ejemplo de ayuda para Bucle activo. «Desactivar bucle · L» y «Configurar bucle · Mayús + L». La burbuja tiene su propia zona de clic y nombre accesible. Accionarla una sola vez abre los ajustes sin alternar el bucle.
+Se retiran Mayús + L y las variantes con Alt para mover el bucle por notas.
 
 ### F05 · Acordes y letra
 
 **O01, O06, O14.** Coexisten resultados de solo acordes, símbolos sobre la tablatura, detección y edición de letra por pista. **D01, D07.** La guía diferencia nombres escritos y sugerencias. La hoja independiente presenta afinación, cejilla, diagramas, simplificación, transporte, desplazamiento e impresión.
 
 **P.** 1. Mostrar cifrado escrito sobre su posición y letra propia alineada. 2. Al activar la detección, inferir automáticamente acordes a partir de las notas de la pista en posiciones sin cifrado. Mostrar las sugerencias con estilo y procedencia distintos. 3. Aceptar una explícitamente para incorporarla al borrador. 4. En una hoja sin detalle instrumental habilitar diagramas, desplazamiento regulable, transporte y simplificación de lectura. Desactivar los controles que requieran notas temporizadas. Conservar siempre el cifrado original.
+
+**Letra en cualquier pista.** Si la pista que se lee no tiene letra, se muestra la de la pista que la lleva. Cada sílaba queda en el momento en que se canta, con espacio entre ella y la siguiente. Con varias pistas a la vez no se repite.
+
+**Consulta rápida de un acorde.** Pasar el ratón por un acorde escrito sobre la tablatura muestra su digitación encima de él, sin mover el cursor ni detener la reproducción. Al salir se oculta. Pulsarlo la deja fija, y es la forma de verla en pantallas táctiles. Volver a pulsarlo, Escape o un clic en la partitura la cierran. Abrir otro acorde la sustituye. El diagrama sigue las reglas de digitación de [F28](#f28--practicar-el-rasgueo-por-compás): escrito, tomado de la tablatura, posición habitual por su nombre o «Digitación no disponible». R75.
 
 ### F06 · Iniciar, pausar, reanudar y volver
 
@@ -93,20 +118,21 @@ Ejemplo de ayuda para Bucle activo. «Desactivar bucle · L» y «Configurar buc
 
 **O09.** Activación y desactivación visibles. **D01, D06.** Se describe selección de compases y ajuste del extremo derecho mediante teclado. **?** No se comprobó la granularidad real ni la primera selección automática.
 
-**P.** 1. Con el cursor en un compás activar bucle. Seleccionar ese compás inicialmente. 2. Marcar la primera y la última nota arrastrando sobre la partitura o moviendo los tiradores. Ambas quedan incluidas, aunque estén a mitad de compás. Los campos numéricos toman compases enteros, por ejemplo 3–5. 3. Ajustar cada extremo por compases o por notas con el teclado y rechazar que el final quede antes del inicio. El mínimo es una nota. 4. Al acabar el último, cortar las notas que cruzan el límite, preparar la entrada si corresponde y volver a A. 5. Pausar conserva el rango. Desactivar durante la reproducción continúa desde el punto actual. Una edición estructural obliga a revisar cualquier extremo afectado.
+**P.** 1. El bucle va siempre de nota a nota. Se crea arrastrando sobre la partitura, y Mayús + clic lo extiende hasta la nota pulsada. Ambos extremos quedan incluidos, aunque estén a mitad de compás. 2. Al activar el botón, recuperar el último rango si el cursor está dentro. En otro caso, proponer desde la primera hasta la última nota del compás actual. 3. Ajustar cada extremo nota a nota con los tiradores o el teclado y rechazar que el final quede antes del inicio. El mínimo es una nota. 4. El botón muestra los extremos como compás y pulso. No hay panel de bucle ni campos de compás. 5. Al acabar el último, cortar las notas que cruzan el límite, preparar la entrada si corresponde y volver a A. 6. Pausar conserva el rango. Desactivar durante la reproducción continúa desde el punto actual. Una edición estructural obliga a revisar cualquier extremo afectado.
+
+En pantallas táctiles, arrastrar un dedo desplaza la hoja. El bucle se crea con su botón y se ajusta con los tiradores.
 
 ### F08 · Preparar la entrada y marcar el pulso
 
 **O08, O09, O11.** Entrada y metrónomo tienen controles distintos. La ayuda emergente de ajustes hace depender la entrada entre vueltas de la activación general de la cuenta. El metrónomo se habilitó con síntesis. **?** No se contó el número de clics reales.
 
-**P · Cuenta configurable.** 1. Elegir de 0 a 8 compases de preparación, con 1 como valor inicial propuesto. Cero equivale a desactivar. 2. Para las vueltas elegir sin entrada, repetir el valor inicial o fijar otro valor de 1 a 8. Si la entrada general vale cero, conservar la preferencia de vueltas inactiva. Mostrar junto al botón si la cuenta se repite en cada vuelta. Elegir también los clics por compás: uno por pulso o un número fijo repartido por igual, sin cambiar la duración. 3. Previsualizar compases, pulsos, acentos y duración a la velocidad real de práctica. 4. Al iniciar, indicar compás actual y total y pulso actual. Acentuar el primero de cada compás. 5. Tras el último intervalo de clic comenzar en el destino. Cancelar durante la preparación deja allí el cursor y descarta clics pendientes.
+**P · Cuenta configurable.** 1. Elegir de 0 a 8 compases de preparación, con 1 como valor inicial propuesto. Cero equivale a desactivar. 2. Para las vueltas elegir entre no contar o contar otra vez los mismos compases. Si la entrada general vale cero, conservar la preferencia de vueltas inactiva. Mostrar junto al botón si la cuenta se repite en cada vuelta. Los clics son los del metrónomo, con sus mismos pulsos, sonido y volumen. No hay un ajuste de clics propio de la entrada. 3. Previsualizar compases, pulsos, acentos y duración a la velocidad real de práctica. 4. Al iniciar, indicar compás actual y total y pulso actual. Acentuar el primero de cada compás. 5. Tras el último intervalo de clic comenzar en el destino. Cancelar durante la preparación deja allí el cursor y descarta clics pendientes.
 
 | Inicio | Entre vueltas | Pulsos antes de iniciar en 3/4 | Pulsos antes de volver a A en 3/4 |
 |---|---|---|---|
 | 0 | Cualquier preferencia | 0 | 0 |
-| 2 | Sin entrada | 6 | 0 |
-| 2 | Repetir valor inicial | 6 | 6 |
-| 2 | Personalizado a 1 | 6 | 3 |
+| 2 | No contar | 6 | 0 |
+| 2 | Contar otra vez | 6 | 6 |
 
 El clic durante la música es independiente. No duplicar el ataque de inicio entre los dos modos. Reanudar desde pausa no repite la entrada. Un cambio de cantidad durante la preparación se aplica en la siguiente entrada y se anuncia. El conmutador rápido recupera el último valor positivo. La métrica y duración de pulso proceden del destino, incluso si el compás previo tenía otra métrica. Para anacrusa se proponen compases preparatorios completos y, después, la anacrusa escrita, sin rellenarla. Si el bucle empieza a mitad de compás, la cuenta dura lo mismo y conduce a esa nota: ante el pulso 3 de un 4/4 se cuenta 3, 4, 1, 2, con el acento en el 1. Ver F25 para vídeo.
 
@@ -114,15 +140,15 @@ El clic durante la música es independiente. No duplicar el ataque de inicio ent
 
 **O07, O08, O11.** La demo distingue porcentaje, BPM de práctica, fuente y transporte de la notación. Los accesos vistos fueron 15, 25, 50, 75, 100, 125, 150 y 175 %. **D06.** Se anuncia variación de velocidad manteniendo la altura y modificación de altura en síntesis.
 
-**P.** 1. Pulsar Velocidad en la barra inferior para abrir el panel anclado al botón. Elegir porcentaje o paso fino. 2. Mostrar simultáneamente tempo escrito y efectivo. Al cambiar de sección conservar la proporción. 3. En un control separado elegir semitonos y si afecta a escucha o también a presentación. 4. Si una digitación no es viable indicar el conflicto. 5. Restaurar los valores de ensayo sin editar la obra. Al cambiar de fuente, indicar qué funciones siguen disponibles y pausar si falta correspondencia temporal.
+**P.** 1. Escribir el BPM o el porcentaje en el propio control de la barra, o usar − y + para variar un BPM. Los dos números se actualizan juntos. Mientras se escribe no se corrige el texto. Un valor fuera de rango se descarta al salir del campo. El panel añade un deslizador, que nunca es la única forma de cambiarlo. 2. Mostrar en el panel el tempo escrito y el efectivo, con accesos rápidos a porcentajes. Al cambiar de sección conservar la proporción. 3. En un control separado elegir semitonos y si afecta a escucha o también a presentación. 4. Si una digitación no es viable indicar el conflicto. 5. Restaurar los valores de ensayo sin editar la obra. Al cambiar de fuente, indicar qué funciones siguen disponibles y pausar si falta correspondencia temporal.
 
 ### F10 · Elegir pistas y preparar el acompañamiento
 
 **O10, O14.** El mezclador separa el instrumento sonoro de la descripción musical. El audio original puede agrupar partes. **D01.** La selección automática puede pasar a otra parte elegible durante descansos de la actual.
 
-**P.** 1. Abrir el mezclador y elegir foco y partes visibles. 2. Ajustar el volumen de cada instrumento en su fila con deslizador, teclado o valor numérico de 0 a 100 %. Ofrecer restablecimiento individual. 3. Probar solo y silencio, que se excluyen entre sí en una fila y conservan su nivel. 4. Ajustar el maestro local, el metrónomo y los avisos por separado. 5. Mostrar por qué una pista está inaudible, incluso si su volumen es cero. 6. Guardar los niveles por arreglo en este dispositivo y ofrecer restablecer la mezcla.
+**P.** 1. Abrir el mezclador y elegir foco y partes visibles. 2. Ajustar el volumen de cada instrumento bajo su nombre con deslizador, teclado o valor numérico de 0 a 100 %. El nombre de cada pista se lee entero, en las líneas que necesite, sin depender del puntero. El valor inicial es 50 y equivale al nivel de la partitura, así que se puede subir uno, hasta el doble, sin bajar los demás. Dos interruptores en la parte superior muestran u ocultan los deslizadores de volumen y de panorama de todas las pistas. Ocultarlos conserva sus valores, que se leen junto al instrumento si no son los normales. Ofrecer restablecimiento individual. 3. Probar solo y silencio, que se excluyen entre sí en una fila y conservan su nivel. 4. Ajustar por separado el volumen general de todos los instrumentos, el metrónomo, los avisos y el maestro local. El volumen general de instrumentos conserva la proporción entre pistas y tiene su propio silencio. 5. Mostrar por qué una pista está inaudible, incluso si su volumen es cero. 6. Guardar los niveles por arreglo en este dispositivo y ofrecer restablecer la mezcla.
 
-Dos pistas con el mismo timbre son independientes. Un cambio de instrumento escrito dentro de la pista mantiene el volumen de esa pista. La selección, el cambio de foco automático, la visibilidad y el dispositivo de entrada no modifican la mezcla. Si una grabación local solo contiene una mezcla, ofrecer un control de fuente. En YouTube usar el volumen del reproductor oficial y mantener clic y avisos locales separados.
+Dos pistas con el mismo timbre son independientes. Un cambio de instrumento escrito dentro de la pista mantiene el volumen de esa pista. La selección, el cambio de foco automático, la visibilidad y el dispositivo de entrada no modifican la mezcla. Si una grabación local solo contiene una mezcla, ofrecer un control de fuente. El volumen general de instrumentos no actúa sobre grabaciones ni vídeo. En YouTube usar el volumen del reproductor oficial y mantener clic y avisos locales separados.
 
 **P · Panear un instrumento.** En el mezclador, ajustar el control «Panorama» de la pista durante la reproducción o en pausa. Mostrar la posición como «Izquierda 60», «Centro» o «Derecha 60». Permitir arrastrar, ajustar con flechas y volver al centro con un botón accesible. Al centrar, mantener el volumen. El cursor, el tempo y las demás pistas siguen igual.
 
@@ -247,7 +273,7 @@ Una parte aislada puede aportar curva de afinación, momento de ataque y duraci�
 
 ### F24 · Sincronizar el metrónomo con YouTube
 
-**T05–T06.** 1. Activar voluntariamente el modo conectado e introducir la dirección del vídeo. Mantener el reproductor oficial visible y los controles de ensayo al lado. 2. Asociar el primer pulso y al menos otro punto de referencia a tiempos visibles del vídeo. Añadir marcas donde cambien tempo, sección o estructura. Para repeticiones indicar la pasada. 3. Preescuchar al principio, en el centro y al final del tramo. Ajustar desplazamiento y corregir el mapa si deriva. 4. Activar el clic independiente cuando el intervalo esté cubierto por un mapa validado y el reproductor avance de manera estable. 5. Consultar posición y velocidad efectivas, programar los próximos clics con el reloj de audio y corregir la proyección periódicamente.
+**T05–T06.** 1. Activar voluntariamente el modo conectado e introducir la dirección del vídeo. Mantener el reproductor oficial visible en una [esquina](#barra-de-ensayo), a 356 × 200 píxeles en escritorio y nunca por debajo de 200 × 200. 2. Asociar el primer pulso y al menos otro punto de referencia a tiempos visibles del vídeo. Añadir marcas donde cambien tempo, sección o estructura. Para repeticiones indicar la pasada. 3. Preescuchar al principio, en el centro y al final del tramo. Ajustar desplazamiento y corregir el mapa si deriva. 4. Activar el clic independiente cuando el intervalo esté cubierto por un mapa validado y el reproductor avance de manera estable. 5. Consultar posición y velocidad efectivas, programar los próximos clics con el reloj de audio y corregir la proyección periódicamente.
 
 **Al cambiar el estado.** Pausar, esperar por carga, saltar o cambiar de velocidad invalida los pulsos programados que dependan del tiempo anterior. Esperar confirmación del reproductor y volver a alinear desde su posición real. Si no se recupera una referencia estable, silenciar el clic y suspender la valoración temporal con aviso visible. No bloquear la lectura. Si el vídeo no se puede insertar o no hay conexión, ofrecer síntesis o grabación local. No asignar una velocidad que el reproductor no haya aceptado.
 
@@ -275,13 +301,13 @@ Una parte aislada puede aportar curva de afinación, momento de ataque y duraci�
 
 ### F28 · Practicar el rasgueo por compás
 
-**P · Guía de púa.** En Ensayo, abrir una vista independiente de la tablatura para la pista enfocada. Mostrar el compás actual, la procedencia del patrón y la secuencia completa de golpes con ↓ para abajo y ↑ para arriba. Distinguir las posiciones sin golpe. Resaltar el pulso actual y avanzar con el transporte al cambiar de velocidad, saltar, repetir o volver al inicio del bucle. En pausa, mostrar la posición seleccionada. Cambiar de pista actualiza la guía.
+**P · Guía de púa.** En Ensayo, abrir para la pista enfocada una vista compacta en una [esquina](#barra-de-ensayo), independiente de la tablatura. Mostrar el compás actual, la procedencia del patrón y la secuencia completa de golpes con ↓ para abajo y ↑ para arriba. Distinguir las posiciones sin golpe. Resaltar el pulso actual y avanzar con el transporte al cambiar de velocidad, saltar, repetir o volver al inicio del bucle. En pausa, mostrar la posición seleccionada. Cambiar de pista actualiza la guía.
 
 ![Guía de rasgueo en 4/4 con ocho posiciones, flechas de dirección y cursor sobre el segundo pulso](guia-rasgueo.png)
 
-**Lectura del compás.** Mostrar una fila de casillas sobre fondo oscuro. En 4/4 con corcheas, rotular la cuenta «1 & 2 & 3 & 4 &» y marcar los pulsos principales bajo la fila. Usar ↓ en ámbar para bajar, ↑ en cian para subir y un punto tenue para las posiciones sin golpe. El cursor vertical avanza con el transporte y deja visible el símbolo de la casilla activa. Adaptar la cuenta a la métrica y subdivisión elegidas.
+**Lectura del compás.** Mostrar una fila de casillas sobre fondo oscuro. En 4/4 con corcheas, rotular la cuenta «1 & 2 & 3 & 4 &» y marcar los pulsos principales bajo la fila. Usar ↓ sobre casilla rellena para bajar, ↑ sobre casilla con contorno para subir y un punto tenue para las posiciones sin golpe. La dirección no depende solo del color. El cursor es una línea vertical fina que cruza el centro de cada casilla cuando suena su golpe. Se desliza de forma continua con el transporte. Tras el último golpe sale por la derecha y entra por la izquierda en el compás siguiente, sin detenerse. Deja visible el símbolo. La guía se ensancha hasta 640 píxeles en compases con muchos golpes. Si no caben, la fila sigue en otra línea. La imagen conserva la disposición de la fila, con los colores y el cursor anteriores. Adaptar la cuenta a la métrica y subdivisión elegidas.
 
-**Digitación.** Junto al nombre del acorde actual, situar un botón con un icono de diapasón y el nombre accesible «Ver digitación». Al pulsarlo, abrir un diagrama compacto sobre la guía, manteniendo visible la fila de golpes. Mostrar cuerdas, trastes, cuerdas al aire y apagadas, y números de dedos cuando estén indicados. Usar el diagrama escrito o las posiciones de la tablatura. Si solo se conoce el nombre del acorde, identificar cualquier posición propuesta como sugerencia. Si faltan posiciones, indicar «Digitación no disponible». Con el diagrama abierto, actualizarlo al cambiar de acorde, incluso dentro del mismo compás. Cerrar con el mismo botón o Escape sin interrumpir el ensayo.
+**Digitación.** Junto al nombre del acorde actual, situar un botón con un icono de diapasón y el nombre accesible «Ver digitación». Al pulsarlo, abrir un diagrama compacto sobre la guía, manteniendo visible la fila de golpes. Mostrar cuerdas, trastes, cuerdas al aire y apagadas, y números de dedos cuando estén indicados. Usar el diagrama escrito o las posiciones de la tablatura. Si solo se conoce el nombre del acorde, o la tablatura solo tiene una o dos de sus notas, mostrar la posición habitual e identificarla como tal. Hay archivos que repiten el mismo diagrama en todos los acordes: ese diagrama se ignora si no corresponde al nombre. Otros escriben parte de los acordes como texto suelto: en una pista que ya tiene acordes, se muestran y se consultan como los demás. Si faltan posiciones, indicar «Digitación no disponible». Con el diagrama abierto, actualizarlo al cambiar de acorde, incluso dentro del mismo compás. Cerrar con el mismo botón o Escape sin interrumpir el ensayo.
 
 **Resolución por compás.** Usar primero el patrón personalizado asignado a esa pista y compás. Si falta, leer las indicaciones de dirección de púa y rasgueo de Guitar Pro en sus posiciones originales. Si son parciales, completar los ataques restantes por inferencia y mostrar ambas procedencias. Sin indicaciones, inferir todo el patrón. Mantener la fase de la alternancia aunque una indicación escrita cambie un golpe.
 

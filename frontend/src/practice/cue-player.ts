@@ -11,6 +11,8 @@ export const POLL_MS = 25;
 const LOOKAHEAD_MS = 200;
 /** A target that just went by still counts */
 const PAST_MS = 60;
+/** The audio clock can take this long to wake up when the music starts. What came meanwhile is still shown. */
+const LATE_START_MS = 1000;
 /** A shown cue stays at least this long, and this long after its target */
 const SHOWN_MS = 1500;
 const SHOWN_AFTER_MS = 600;
@@ -100,6 +102,8 @@ export class CuePlayer {
     private shown: { item: ShownCue; until: number }[] = [];
     /** The music starts at a known time */
     private start: { at: number; ms: number; isExact: boolean } | null = null;
+    /** When the music started, until it stops or jumps */
+    private startedAt: number | null = null;
     private lastMs: number | null = null;
     /** When that was */
     private lastAt = 0;
@@ -175,6 +179,7 @@ export class CuePlayer {
     starting(tick: number, at: number, isExact: boolean): void {
         const ms = this.score?.timeline.msAt(tick);
         this.start = typeof ms === "number" ? { at, ms, isExact } : null;
+        this.startedAt = this.start && at;
         this.lastMs = null;
         this.poll();
     }
@@ -182,6 +187,7 @@ export class CuePlayer {
     /** Silence everything. What already started does not start again when the music goes on. */
     pause(): void {
         this.start = null;
+        this.startedAt = null;
         this.lastMs = null;
         const now = this.clock.now();
         this.cancelClicks(now);
@@ -297,7 +303,8 @@ export class CuePlayer {
         const latency = this.score!.latency();
         const due = now + (planned.fireMs - ms) / this.speed - latency;
         const targetAt = due + leadMs;
-        if (targetAt < now - PAST_MS || due > now + LOOKAHEAD_MS) {
+        const isAtStart = this.startedAt !== null && targetAt >= this.startedAt - PAST_MS && targetAt > now - LATE_START_MS;
+        if ((targetAt < now - PAST_MS && !isAtStart) || due > now + LOOKAHEAD_MS) {
             return;
         }
         const at = Math.max(now, due);

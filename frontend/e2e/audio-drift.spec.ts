@@ -6,7 +6,7 @@ test("synth -> audio: cursor stays inside the range (watched for 10s)", async ({
     await openTab(page, "synth");
 
     const range = await selectBars(page, 5, 6);
-    await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+    await expect(page.locator(".at-selection-handle-start")).toBeVisible();
 
     // Switch to the audio file
     await page.click(".audio-selector .button");

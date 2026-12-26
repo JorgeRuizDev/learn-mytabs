@@ -66,6 +66,13 @@ class Ramp {
     }
 }
 
+/** Raised tracks can go over what the output takes. Their peaks bend here instead of breaking. */
+const KNEE = 0.85;
+export function soften(sample: number): number {
+    const size = Math.abs(sample);
+    return size <= KNEE ? sample : Math.sign(sample) * (KNEE + (1 - KNEE) * Math.tanh((size - KNEE) / (1 - KNEE)));
+}
+
 interface Bus {
     level: Ramp;
     pan: Ramp;
@@ -130,6 +137,10 @@ export class TrackBuses {
             }
             const events = synthesize.call(synth, buffer, offset, frames);
             this.applyMaster(buffer, offset, frames);
+            // Without raised tracks the sound is the one of always
+            if (this.mix.some(({ level }) => level > 1)) {
+                for (let i = offset; i < offset + frames * 2; i++) buffer[i] = soften(buffer[i]);
+            }
             return events;
         };
     }

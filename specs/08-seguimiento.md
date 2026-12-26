@@ -80,7 +80,7 @@ Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo
 
 **Medido con reloj real** · Un clip de 0,7 s dos negras antes del compás 5 empieza 1000 ms antes al 100 % y 1333 ms antes al 75 %.
 
-**Decisiones** · En grabaciones y vídeo, la voz y el tono exigen marcas confirmadas, como el metrónomo. Sin ellas el aviso solo se ve. En el primer inicio sin margen, un aviso con antelación también se ve sin sonar. La digitación nunca se inventa.
+**Decisiones** · En grabaciones y vídeo, la voz y el tono exigen marcas confirmadas, como el metrónomo. Sin ellas el aviso solo se ve. En el primer inicio sin margen, un aviso con antelación también se ve sin sonar. La digitación que sale solo del nombre se identifica como posición habitual.
 
 **Clics antes del cambio** · Cada aviso puede contar los pulsos anteriores a su destino. Uno nuevo cuenta un compás, hasta cuatro pulsos, y dice la frase dos pulsos antes. El último clic es más agudo y largo. Usan el volumen de la guía y no se suman a la cuenta de entrada. Los avisos hablados que ya existían reciben cuatro clics.
 
@@ -96,14 +96,18 @@ Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo
 
 **Pendiente de aceptación** · CA-R61, CA-R62 y CA-R73, en la fase 6 ter. CA-R58 con cues sonando. Firefox y WebKit.
 
+## Cambios de ensayo pedidos el 26 de diciembre de 2026
+
+El músico revisó un prototipo de la interfaz y cambió varias reglas de ensayo. Afectan a código que ya estaba aceptado: R13, R14, R16, R58 y R69. El mismo día se aplicaron en la [fase 6 quater](09-plan-fases.md#fase-6-quater) y se repitieron sus casos en Chromium. Quedan parciales R68, que depende de la vista multipista y del editor, y R74, a falta de medir la precisión del cursor. Firefox y WebKit no se han probado.
+
 ## Resumen
 
 | Prioridad | ✅ Hecho | 🟡 Parcial | ❌ Falta | ⚪ Sin medir |
 |---|---|---|---|---|
-| Imprescindible | 24 | 20 | 19 | 2 |
-| Deseable | 4 | 9 | 8 | 0 |
+| Imprescindible | 24 | 21 | 19 | 2 |
+| Deseable | 5 | 10 | 7 | 0 |
 | Futuro | 0 | 0 | 5 | 0 |
-| **Total** | 28 | 29 | 32 | 2 |
+| **Total** | 29 | 31 | 31 | 2 |
 
 El fork es un **reproductor** de tablaturas: importa, dibuja, suena, sincroniza con audio o YouTube y avisa durante el ensayo. Faltan por completo el **editor**, las versiones y la **práctica con micrófono**.
 
@@ -158,15 +162,15 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R01 | ✅ Hecho | Búsqueda por título, artista, arreglo y carpeta sin distinguir mayúsculas ni acentos. Cada fila muestra arreglo, tipo e instrumentos. CA-R01 aprobado el 26-12-2026. | — |
+| R01 | ✅ Hecho | Búsqueda por título, artista, arreglo y carpeta sin distinguir mayúsculas ni acentos. Cada fila muestra arreglo, tipo e instrumentos en una línea, y se abre al pulsarla. CA-R01 aprobado el 26-12-2026. | — |
 | R02 | ✅ Hecho | Instrumento, afinación y nivel sobre la misma pista, con el nivel desconocido aparte. Limpiar filtros, vacío con alta y recuperación de consulta y posición al volver. El nivel se asigna por pista en la ficha. CA-R02 aprobado el 26-12-2026. | — |
 | R03 | ✅ Hecho | Página de artista, afinación personalizada de 4 a 8 cuerdas con el orden indicado y acceso directo a cada pista que coincide. CA-R03 aprobado el 26-12-2026. | — |
 | R04 | ✅ Hecho | Vistas de recientes, favoritos y creaciones propias, con búsqueda y orden por carpeta, título, artista, incorporación o apertura. CA-R04 aprobado el 26-12-2026. | — |
 | R05 | ✅ Hecho | Crear, renombrar, ordenar y borrar listas. Añadir, mover y retirar referencias sin repetirlas. Un fallo no cambia nada y nombra lista y arreglo. CA-R05 aprobado el 26-12-2026. | Las listas no se sincronizan entre equipos ni viajan en el GPC. |
 | R06 | ✅ Hecho | Alta con título, artista, arreglo, métrica, tempo y primera pista. Copia independiente. Papelera con recuperación, que avisa de las listas afectadas. CA-R06 aprobado el 26-12-2026. | Abrir en escritura cuando exista el editor (fase 9). |
-| R07 | ✅ Hecho | alphaTab dibuja la tablatura del archivo con ritmo, técnicas, secciones y cambios de compás. | Validar con la obra M, en especial cejilla y legibilidad. |
+| R07 | ✅ Hecho | alphaTab dibuja la tablatura del archivo con ritmo, técnicas, secciones y cambios de compás. Cada sistema empieza con la nota de cada cuerda. [string-names.ts](../frontend/src/practice/string-names.ts). | Validar con la obra M, en especial cejilla y legibilidad. |
 | R08 | 🟡 Parcial | Tablatura, partitura, ambas u horizontal, desde Ajustes. Batería en partitura. | Cambio desde el reproductor sin perder la posición. Leyenda de batería. |
-| R09 | 🟡 Parcial | Cifrado y letra incluidos en el archivo, dibujados por alphaTab. | Hoja de solo acordes, diagramas propios y simplificación. |
+| R09 | 🟡 Parcial | Cifrado y letra incluidos en el archivo. La letra de la voz se ve también al leer otra pista. [lyrics.ts](../frontend/src/practice/lyrics.ts). | Hoja de solo acordes, diagramas propios y simplificación. |
 | R10 | ❌ Falta | — | Inferir acordes en posiciones sin cifrado y gestionar las propuestas. |
 
 ### Transporte y ensayo
@@ -175,13 +179,13 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 |---|---|---|---|
 | R11 | ✅ Hecho | Clic sitúa, doble clic inicia. Salto por compás y sección, reanudar, volver al comienzo y parada al final. CA-R11 aprobado el 26-12-2026. | — |
 | R12 | ✅ Hecho | El desplazamiento manual detiene el seguimiento sin cortar el sonido y un botón vuelve al pulso actual. CA-R12 aprobado el 26-12-2026. | — |
-| R13 | ✅ Hecho | Selección entre dos notas con arrastre, tiradores y teclado, o de compases completos con los campos. Se guarda con la canción. Salir del bucle no salta de posición. CA-R13 aprobado el 26-12-2026. | Las repeticiones escritas dentro del bucle suenan como están escritas (R33). |
-| R14 | ✅ Hecho | 0–8 compases, vueltas sin cuenta, heredadas o propias, contador visible y cancelación, con todas las fuentes. Clics por compás a elegir. Retroceso mientras suena vuelve a contar. CA-R14 y el caso de 75 % con cuenta por vuelta aprobados el 26-12-2026. También comprobado con audio y con un reproductor de vídeo simulado. | Confirmar la cuenta de 6/8, 9/8 y 12/8, ahora en negras con puntillo y corcheas opcionales (Q07). |
+| R13 | ✅ Hecho | Selección entre dos notas con arrastre, tiradores, Mayús + flechas y Mayús + clic. El botón muestra ambos extremos y recupera el último bucle si el cursor está dentro. Se guarda con la canción. Salir del bucle no salta de posición. CA-R13 aprobado el 26-12-2026 con las reglas nuevas. | Las repeticiones escritas dentro del bucle suenan como están escritas (R33). |
+| R14 | ✅ Hecho | 0–8 compases, contar o no en cada vuelta, contador visible y cancelación, con todas las fuentes. Usa el sonido y el volumen del metrónomo. Retroceso mientras suena vuelve a contar. Las opciones anteriores de clics por compás se ignoran al abrir. CA-R14 y el caso de 75 % con cuenta por vuelta aprobados el 26-12-2026 con las reglas nuevas. También con audio y con un reproductor de vídeo simulado. | Confirmar la cuenta de 6/8, 9/8 y 12/8, en negras con puntillo (Q07). El metrónomo de la síntesis da corcheas en esos compases. |
 | R15 | ✅ Hecho | Metrónomo con síntesis, audio y vídeo, con acento en el primer pulso. Con grabación necesita al menos dos marcas confirmadas y, si no, dice qué falta. CA-R15 aprobado el 26-12-2026 con audio: cuatro clics a 500 ms en 4 y tres a 667 ms en 5. | Medir los clics con el sintetizador. |
-| R16 | ✅ Hecho | Porcentaje, BPM escrito y efectivo, pasos de un BPM y restablecer, guardado por tablatura. CA-R16 aprobado el 26-12-2026. | La altura la conserva el sintetizador de alphaTab. No se ha medido el sonido. |
+| R16 | ✅ Hecho | BPM y porcentaje escritos en la barra, pasos de un BPM, saltos de 50 a 100 % y restablecer, guardado por tablatura. Un valor fuera de rango no se aplica. CA-R16 aprobado el 26-12-2026 con las reglas nuevas. | La altura la conserva el sintetizador de alphaTab. No se ha medido el sonido. |
 | R17 | 🟡 Parcial | Transpone la escucha hasta 12 semitonos, sin cambiar la escritura ni la batería. Solo con síntesis. | Transponer la presentación y comprobar digitaciones. |
 | R18 | ✅ Hecho | Cambio de pista en marcha sin recargar, también con batería. Volumen, varios solos y silencio por pista, volumen y silencio generales y restablecer mezcla. Cada fila dice por qué no se oye. CA-R18 aprobado el 26-12-2026. | — |
-| R19 | ❌ Falta | Se muestra una sola pista. | Vista multipista. |
+| R19 | 🟡 Parcial | Interruptor «Multipista» en el panel de pistas. Varias pistas alineadas con un solo cursor, con la mezcla aparte. | Ejecutar CA-R19 completo con la obra M. |
 | R20 | ❌ Falta | — | Todo. |
 | R21 | ❌ Falta | — | Todo. |
 | R22 | 🟡 Parcial | Tema de partitura, escala, cursor, desplazamiento, barra autoocultable, compases por línea y compensación de latencia. Copia opcional en el servidor, salvo la latencia, que es de cada navegador. | Silencios agrupados y dinámica. Distinguir la latencia por salida de audio. |
@@ -242,7 +246,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
 | R57 | ✅ Hecho | De 0 a 100 % con deslizador, teclado o número. Rampas de 10 ms. Se guarda por arreglo y se restablece por fila o entero. CA-R57 aprobado el 26-12-2026: nivel, orden y reapertura en el navegador, y chasquidos medidos en la salida del sintetizador. | Escucha con auriculares (Q31). |
-| R58 | ✅ Hecho | Niveles de pista, guía de cues, metrónomo y cuenta por arreglo, y maestro por dispositivo. Silenciar una pista o aplicar solo no afecta a la guía. Con audio solo actúan el maestro y los auxiliares. YouTube conserva el volumen de su reproductor y solo se silencia. Medido 0,40 con pista al 50 % y maestro al 80 %. | Medir la salida con cues sonando. |
+| R58 | ✅ Hecho | Niveles de pista, volumen general de instrumentos, guía de cues, metrónomo y cuenta por arreglo, y maestro por dispositivo. Silenciar una pista o aplicar solo no afecta a la guía. Con audio solo actúan el maestro y los auxiliares. YouTube conserva el volumen de su reproductor y solo se silencia. Los instrumentos empiezan en 50, que es el nivel de la partitura, y suben hasta el doble. Los picos se suavizan si alguno pasa de 50. Medido 0,40 con pista a la mitad y maestro al 80 %. | Medir la salida con cues sonando. |
 | R59 | 🟡 Parcial | GPC v1 con partitura, audio, ajustes, mezcla, cues, clips y patrones. | Versiones, borrador y excluir grabaciones, fase 11. |
 | R60 | ✅ Hecho | Todos los atributos y clips viajan en el GPC. Comprobado en otro navegador. | — |
 | R61 | 🟡 Parcial | Exporta los avisos en una pista de guía sin sonido o junto a su parte. Relee la salida y la compara con el original. [cue-score.ts](../frontend/src/practice/cue-score.ts). | Conservar sonidos, mezcla y estilos (R73) y anotar la versión exacta de Guitar Pro, fase 6 ter. |
@@ -258,9 +262,11 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 |---|---|---|---|
 | R66 | 🟡 Parcial | Síntesis de alphaTab con el banco SONiVOX incluido (`sonivox.sf2`). | Preparación sin red, aviso de ausencia y panorama. Valorar la calidad del banco. |
 | R67 | 🟡 Parcial | Usa los programas del archivo y muestra el instrumento si la pista no tiene nombre. | Catálogo, preescucha, asignación y sustituciones. |
-| R68 | 🟡 Parcial | Partitura a lo ancho, adaptada a la ventana, con barra fija de transporte y pistas. Salto por secciones. | Aplicar la [distribución y los gestos de F04](02-flujos.md#barra-de-ensayo) y comprobar CA-R68 con M. |
-| R69 | ✅ Hecho | Fila de golpes por pista y compás con cursor, procedencia y digitación escrita o de la tablatura. [StrumGuide.vue](../frontend/src/components/StrumGuide.vue). | No propone posiciones cuando solo se conoce el nombre del acorde. En los arpegios muestra cada nota como un golpe, y no nombra el acorde si está escrito en una nota anterior del compás. |
+| R68 | 🟡 Parcial | Partitura a lo ancho. Barra de 121 píxeles, o 85 reducida, con todos los controles, la flecha ▲ de los ajustes encima de cada uno, valores que se escriben, tira de posición y secciones, y paneles sobre su botón. Esquina común para vídeo y rasgueo, barra superior y Ajustes. En pantallas estrechas, el resto de controles se abre con un botón. [RehearsalBar.vue](../frontend/src/ui/rehearsal/RehearsalBar.vue). Velocidad, Interruptores, Esquina y Ajustes comprobados el 26-12-2026 en Chromium. | CA-R68 con dos pistas a la vez (R19) y en edición, que aún no existen. |
+| R69 | ✅ Hecho | Guía compacta en una esquina, que se puede cambiar de lado, con golpes por pista y compás, cursor, procedencia y digitación escrita o de la tablatura. [StrumGuide.vue](../frontend/src/components/StrumGuide.vue). CA-R69 aprobado el 26-12-2026. | Propone posiciones por el nombre solo en guitarras de seis cuerdas con los intervalos normales. [chord-shapes.ts](../frontend/src/practice/chord-shapes.ts). En los arpegios muestra cada nota como un golpe. |
 | R70 | ✅ Hecho | Patrones vacíos, desde los pulsos o desde Guitar Pro, asignables a varios compases. Viajan en el GPC. [StrumEditor.vue](../frontend/src/components/StrumEditor.vue). | — |
+| R74 | 🟡 Parcial | Barra translúcida con borde que cubre la nota y avanza sin saltos, siempre animada, en la tablatura. En la guía de rasgueo es una línea vertical que pasa de un compás a otro sin pararse. Comprobado a 50 % con un bucle a mitad de compás y en pausa. [beat-cursor.ts](../frontend/src/practice/beat-cursor.ts). | Medir la coincidencia con cada ataque dentro del margen de N03. |
+| R75 | ✅ Hecho | Pasar el ratón por el nombre de un acorde muestra su digitación al lado, y pulsarlo la deja fija, con la procedencia, sin mover ni detener el sonido. También con teclado. CA-R75 aprobado el 26-12-2026. [chord-marks.ts](../frontend/src/practice/chord-marks.ts). | Usa posiciones internas de alphaTab, que pueden cambiar al actualizarlo. |
 
 ### No funcionales
 
@@ -269,7 +275,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | N01 | 🟡 Parcial | Funciona con servidor en el propio equipo, sin internet salvo YouTube y la descarga del modelo de IA. | Reabrir la web estática y ensayar sin red con recursos preparados. Ver Q39. |
 | N02 | ✅ Hecho | Escribe aparte y sustituye al terminar. Un `config.json` ilegible no se sobrescribe. CA-N02 aprobado el 26-12-2026 cortando el proceso, con error de disco y con archivo incompleto. | — |
 | N03 | ⚪ Sin medir | Referencia de la cuenta: entre el primer clic y el inicio pasan 4,01 s de 4 previstos (tres medidas, 26-12-2026). Con cuenta en cada vuelta, cada vuelta de 8 s se alarga unos 0,1 s. | Medir cursor y ataque, y la deriva del bucle. |
-| N04 | 🟡 Parcial | Atajos de transporte, bucle, cuenta, metrónomo y velocidad, con lista en Opciones. Los campos y los controles con foco reciben antes sus teclas. Solo y silencio enfocables. | Añadir ayuda por control, atajos de configuración y acceso a ⋯. Verificar el recorrido por teclado, incluida la partitura. |
+| N04 | 🟡 Parcial | Atajos de transporte, bucle, cuenta, metrónomo y velocidad, con lista en Opciones. Los campos y los controles con foco reciben antes sus teclas. Solo y silencio enfocables. | Añadir ayuda por control, atajos de configuración y acceso a ▲. Verificar el recorrido por teclado, incluida la partitura. |
 | N05 | ✅ Hecho | Índice preparado al abrir y 50 filas por tanda. CA-N05 aprobado el 26-12-2026 con 10 000 arreglos y 100 búsquedas en Chromium: percentil 95 de 82 ms en un Intel Core i5-8600K. | Acordar el equipo de referencia (Q14). |
 | N06 | 🟡 Parcial | El archivo musical no se altera al ensayar. Los ajustes van aparte. | Aplicarlo al guardar ediciones, cuando existan. |
 | N07 | 🟡 Parcial | Lista de extensiones y lectura previa en el navegador. | Verificar en el navegador los límites y la integridad de los archivos antes de retirar el servidor. |

@@ -1,4 +1,4 @@
-import type { APIRequestContext, Dialog, Page } from "@playwright/test";
+import type { APIRequestContext, Dialog, Locator, Page } from "@playwright/test";
 
 export const TAB_ID = "1";
 export const AUDIO_FILENAME = "e2e-silence.ogg";
@@ -120,6 +120,27 @@ export async function currentBarIndex(page: Page): Promise<number> {
 }
 
 /** Select a full-bar range (first beat of startBar .. last beat of endBar). */
+/** Make the loop end with a bar, a note at a time from the keyboard. */
+export async function extendLoopTo(page: Page, bar: number): Promise<void> {
+    await page.waitForFunction(() => window.api.playbackRange);
+    const read = () =>
+        page.evaluate((bar) => {
+            const { start } = window.api.score.masterBars[bar - 1];
+            return { end: window.api.playbackRange.endTick + 1, target: start + window.api.score.masterBars[bar - 1].calculateDuration() };
+        }, bar);
+    // Without the repeats the bars change their place, and the loop follows them a moment later
+    await page.waitForFunction((target) => window.api.playbackRange.endTick < target, (await read()).target);
+    let { end, target } = await read();
+    while (end < target) {
+        await page.keyboard.press("Shift+ArrowRight");
+        await page.waitForFunction((end) => window.api.playbackRange.endTick + 1 > end, end);
+        ({ end, target } = await read());
+    }
+    if (end !== target) {
+        throw new Error(`The loop went past bar ${bar}: ${end} and not ${target}`);
+    }
+}
+
 export async function selectBars(page: Page, startBar: number, endBar: number) {
     return page.evaluate(
         ({ startBar, endBar }) => {
@@ -186,15 +207,18 @@ export async function waitForAudioReady(page: Page): Promise<void> {
 export async function logClicks(page: Page): Promise<void> {
     await page.addInitScript(() => {
         const log = (window.clicks = []);
-        const start = OscillatorNode.prototype.start;
-        const stop = OscillatorNode.prototype.stop;
-        OscillatorNode.prototype.start = function (when = 0) {
-            this.click = { at: performance.now() + (when - this.context.currentTime) * 1000, accent: this.frequency.value > 1500, cancelled: false };
-            log.push(this.click);
-            return start.call(this, when);
+        const node = AudioBufferSourceNode.prototype;
+        const { start, stop } = node;
+        node.start = function (when = 0, ...more) {
+            // The clicks are short. alphaTab plays through a loop, and the voices are longer.
+            if (!this.loop && this.buffer?.duration < 0.2) {
+                this.click = { at: performance.now() + (when - this.context.currentTime) * 1000, accent: this.playbackRate.value > 1, cancelled: false };
+                log.push(this.click);
+            }
+            return start.call(this, when, ...more);
         };
-        OscillatorNode.prototype.stop = function (when) {
-            if (when === undefined && performance.now() < this.click.at) {
+        node.stop = function (when) {
+            if (this.click && when === undefined && performance.now() < this.click.at) {
                 this.click.cancelled = true;
             }
             return stop.call(this, when);
@@ -220,4 +244,10 @@ export async function browserLibrary(page: Page, cloud = false, onDialog = (dial
         await route.fulfill({ response, body: body.replace("<head>", `<head><script id="app-config" type="application/json">${JSON.stringify(config)}</script>`) });
     });
     page.on("dialog", onDialog);
+}
+
+/** An action of the menu of a song of the library */
+export async function chooseAction(song: Locator, action: string) {
+    await song.getByRole("button", { name: /^More actions/ }).click();
+    await song.locator(".menu").getByText(action, { exact: true }).click();
 }

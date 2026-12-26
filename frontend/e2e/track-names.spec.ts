@@ -10,7 +10,7 @@ test.describe("track names", () => {
         await page.click(".track-selector .button");
         const names = (
             await page.locator(".track-list .track .name").allTextContents()
-        ).map((n) => n.trim());
+        ).map((n) => n.trim()).slice(1); // After the volume of all of them
 
         expect(names).toHaveLength(3);
         // Track 0: long name from the GP file wins

@@ -26,6 +26,7 @@
 | [6 · Cues y proyecto portable](#fase-6) | Avisos hablados y guía de rasgueo por compás que viajan con el proyecto. | 8 | 5 | 1, 2, 4 y 5 bis |
 | [6 bis · Histórico de archivos](#fase-6-bis) | Deshacer cualquier cambio de un archivo de Guitar Pro, en el navegador y en la nube. | 2 | 2 | 6 |
 | [6 ter · Exportación fiel a Guitar Pro](#fase-6-ter) | Llevar los avisos a Guitar Pro sin perder sonidos, mezcla ni estilo. | 3 | 0 | 6 |
+| [6 quater · Barra de ensayo y cursor](#fase-6-quater) | Ensayar con todo a un clic, la tablatura despejada y un cursor que se sigue bien. | 2 | 6 | 6 |
 | [7 · Escucha con micrófono](#fase-7) | Tocar y ver si la nota llegó a tiempo y afinada. | 7 | 3 | 1 y 2 |
 | [8 · Grabación como referencia](#fase-8) | Compararse con la interpretación original y no solo con la partitura. | 4 | 0 | 4, 6 y 7 |
 | [9 · Editor de notas](#fase-9) | Corregir una nota o un ritmo sin salir de la aplicación. | 6 | 1 | 3 |
@@ -161,6 +162,18 @@ Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 - **Riesgo:** Medio. El formato no está documentado y Guitar Pro puede rechazar un archivo mal formado. Empezar con una prueba corta: añadir un aviso y la pista de guía, abrir en Guitar Pro 8, guardar y reabrir.
 - **Hasta entonces:** no sustituir el original por el .gp exportado. La descarga del original no cambia.
 
+<a id="fase-6-quater"></a>
+
+### Fase 6 quater · Barra de ensayo y cursor
+
+**Aplicada el 26-12-2026, sin cerrar.** Cambios que pidió el músico al revisar el prototipo. Falta medir la precisión del cursor (CA-R74), y CA-R68 con dos pistas y en edición. Es independiente de las fases 6 bis y 6 ter.
+
+- **Completa:** R74 cursor animado, R75 consulta de acordes.
+- **Revisa:** R13 bucle solo por notas, R14 entrada con los pulsos del metrónomo, R16 velocidad editable en la barra, R58 volumen general de instrumentos, R68 barra, paneles, esquina y Ajustes, R69 guía en una esquina.
+- **Datos:** leer sin pérdida las canciones y los .gpc con la entrada y la mezcla anteriores, según [04](04-datos.md).
+- **Se cierra con:** CA-R13, CA-R14, CA-R16, CA-R58, CA-R68, CA-R69, CA-R74, CA-R75 y CA-N13.
+- **Riesgo:** Medio. alphaTab mueve su propio cursor. Empezar comprobando si basta con darle estilo o si hay que dibujar la barra aparte con las posiciones que publica.
+
 <a id="fase-7"></a>
 
 ### Fase 7 · Escucha con micrófono
@@ -261,13 +274,13 @@ Se eligen una a una al terminar. No es un bloque.
 | R10 | Detección de acordes | Futuro | Falta | — | 13 |
 | R11 | Transporte | Imprescindible | Parcial | — | 1 |
 | R12 | Seguimiento | Imprescindible | Parcial | — | 1 |
-| R13 | Bucle | Imprescindible | Parcial | — | 1 |
-| R14 | Entrada | Imprescindible | Parcial | 0 | 1 |
+| R13 | Bucle | Imprescindible | Hecho | — | 1, revisión en 6 quater |
+| R14 | Entrada | Imprescindible | Hecho | 0 | 1, revisión en 6 quater |
 | R15 | Metrónomo | Imprescindible | Hecho | 1 | 4 |
-| R16 | Velocidad | Imprescindible | Parcial | — | 1 |
+| R16 | Velocidad | Imprescindible | Hecho | — | 1, revisión en 6 quater |
 | R17 | Transposición | Deseable | Falta | 1 | 13 |
 | R18 | Pistas, solo y silencio | Imprescindible | Parcial | — | 2 |
-| R19 | Varias pistas a la vez | Deseable | Falta | — | 13 |
+| R19 | Varias pistas a la vez | Deseable | Parcial | — | 13 |
 | R20 | Cambio automático de pista | Futuro | Falta | — | 13 |
 | R21 | Progreso | Deseable | Falta | — | 13 |
 | R22 | Ajustes de vista y latencia | Deseable | Parcial | 1 | 13 |
@@ -306,7 +319,7 @@ Se eligen una a una al terminar. No es un bloque.
 | R55 | Clic con vídeo | Imprescindible | Parcial | — | 4 |
 | R56 | Ensayo coordinado | Imprescindible | Parcial | 4, 6, 7 | 8 |
 | R57 | Volumen por pista | Imprescindible | Parcial | 0 | 2 |
-| R58 | Niveles separados | Imprescindible | Hecho | 2 | 6 |
+| R58 | Niveles separados | Imprescindible | Hecho | 2 | 6, revisión en 6 quater |
 | R59 | Proyecto .gpc | Imprescindible | Parcial | 6 | 11 |
 | R60 | Cues en .gpc | Imprescindible | Hecho | — | 6 |
 | R61 | Cues en .gp | Imprescindible | Parcial | 6 | 6 ter |
@@ -316,12 +329,14 @@ Se eligen una a una al terminar. No es un bloque.
 | R65 | Panorama guardado | Imprescindible | Hecho | 2 | 6 |
 | R66 | SoundFont | Imprescindible | Parcial | 3 | 12 |
 | R67 | Catálogo de instrumentos | Imprescindible | Parcial | 3 | 10 |
-| R68 | Vista de ensayo | Imprescindible | Parcial | — | 3 |
-| R69 | Guía de púa por compás | Deseable | Hecho | — | 6 |
+| R68 | Vista de ensayo | Imprescindible | Parcial | — | 3, revisión en 6 quater |
+| R69 | Guía de púa por compás | Deseable | Hecho | — | 6, revisión en 6 quater |
 | R70 | Patrones de rasgueo en .gpc | Deseable | Hecho | — | 6 |
 | R71 | Histórico del archivo | Imprescindible | Falta | — | 6 bis |
 | R72 | Almacenamiento en Ajustes | Deseable | Parcial | — | 6 bis |
 | R73 | Exportación .gp sin pérdidas | Imprescindible | Falta | — | 6 ter |
+| R74 | Cursor animado | Imprescindible | Parcial | — | 6 quater |
+| R75 | Consulta rápida de acordes | Deseable | Hecho | — | 6 quater |
 | N01 | Sin red | Imprescindible | Parcial | — | 12 |
 | N02 | Guardado íntegro | Imprescindible | Falta | — | 0 |
 | N03 | Precisión de tiempo | Imprescindible | Sin medir | 3 | 12 |

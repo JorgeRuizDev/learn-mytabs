@@ -10,10 +10,6 @@ export type ShortcutAction =
     | "playSelection"
     | "playFirstNotes"
     | "toggleLoop"
-    | "extendLoop"
-    | "shortenLoop"
-    | "extendLoopStart"
-    | "shortenLoopStart"
     | "nextLoopNote"
     | "previousLoopNote"
     | "nextLoopStartNote"
@@ -24,7 +20,6 @@ export type ShortcutAction =
     | "slower"
     | "follow"
     | "configureSpeed"
-    | "configureLoop"
     | "configureCountIn"
     | "configureMetronome"
     | "escape"
@@ -33,7 +28,6 @@ export type ShortcutAction =
 /** Shared by the toolbar, the shortcut reference and the key handler. */
 export const settingsKeys = {
     speed: "V",
-    loop: "Shift + L",
     countIn: "Shift + C",
     metronome: "Shift + N",
 };
@@ -49,7 +43,6 @@ export const actionKeys = {
 
 const settingsActions = {
     speed: "configureSpeed",
-    loop: "configureLoop",
     countIn: "configureCountIn",
     metronome: "configureMetronome",
 } as const;
@@ -62,17 +55,16 @@ export const SHORTCUT_HELP: { keys: string; label: string }[] = [
     { keys: "↑", label: "Play the selection" },
     { keys: "S", label: "Play from the first notes" },
     { keys: actionKeys.loop, label: "Loop" },
-    { keys: "Shift + ← →", label: "Move the end of the loop by bars" },
-    { keys: "Ctrl + Shift + ← →", label: "Move the start of the loop by bars" },
-    { keys: "Alt + Shift + ← →", label: "Move the end of the loop by notes" },
-    { keys: "Ctrl + Alt + Shift + ← →", label: "Move the start of the loop by notes" },
+    { keys: "Shift + ← →", label: "Move the end of the loop, note by note" },
+    { keys: "Ctrl + Shift + ← →", label: "Move the start of the loop, note by note" },
+    { keys: "Shift + click", label: "Take the loop to that note" },
     { keys: actionKeys.countIn, label: "Count-in" },
     { keys: actionKeys.metronome, label: "Metronome" },
     { keys: actionKeys.speed, label: "One BPM faster or slower" },
     { keys: settingsKeys.speed, label: "Speed settings" },
-    { keys: settingsKeys.loop, label: "Loop settings" },
     { keys: settingsKeys.countIn, label: "Count-in settings" },
     { keys: settingsKeys.metronome, label: "Metronome settings" },
+    { keys: "Right-click", label: "Settings of a control" },
     { keys: "F", label: "Go to the cursor and follow it" },
     { keys: "Esc", label: "Cancel the count or close the panel" },
 ];
@@ -128,28 +120,17 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     } else if ((e.key === " " || e.key === "Enter") && isControl(e.target)) {
         return null;
     }
-    if (e.altKey && e.shiftKey && !e.metaKey) {
-        if (e.code === "ArrowRight") {
-            return e.ctrlKey ? "nextLoopStartNote" : "nextLoopNote";
-        }
-        if (e.code === "ArrowLeft") {
-            return e.ctrlKey ? "previousLoopStartNote" : "previousLoopNote";
-        }
-    }
     if (e.metaKey || e.altKey) {
         return null;
     }
-    if (e.ctrlKey) {
-        if (e.shiftKey && e.code === "ArrowLeft") {
-            return "extendLoopStart";
-        }
-        return e.shiftKey && e.code === "ArrowRight" ? "shortenLoopStart" : null;
-    }
     if (e.shiftKey && e.code === "ArrowRight") {
-        return "extendLoop";
+        return e.ctrlKey ? "nextLoopStartNote" : "nextLoopNote";
     }
     if (e.shiftKey && e.code === "ArrowLeft") {
-        return "shortenLoop";
+        return e.ctrlKey ? "previousLoopStartNote" : "previousLoopNote";
+    }
+    if (e.ctrlKey) {
+        return null;
     }
 
     // Keys that may be held down

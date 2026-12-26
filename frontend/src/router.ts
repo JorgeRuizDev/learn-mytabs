@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, RouteRecordRaw } from "vue-router";
 import Layout from "./layouts/Layout.vue";
 import Dashboard from "./pages/Dashboard.vue";
 import { getLoginStatus } from "./auth-client.ts";
+import { applyTheme } from "./app.ts";
 import { serverMode } from "./library/store.ts";
 
 // Each page loads on its own, so the library stays light (N15)
@@ -87,6 +88,8 @@ export const router = createRouter({
     // The library recovers its own position
     scrollBehavior: (to) => to.meta.library ? false : { top: 0 },
 });
+
+router.afterEach((to) => applyTheme(to.name === "tab"));
 
 // The login pages lead nowhere when the login is disabled
 router.beforeEach(async (to) => {

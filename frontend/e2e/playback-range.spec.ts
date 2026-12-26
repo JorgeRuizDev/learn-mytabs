@@ -24,8 +24,8 @@ test.describe("playback range highlight", () => {
             return { startTick, endTick };
         });
 
-        // The range is applied, e.g. the "Restart" button appears
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        // The range is applied and its handles appear
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
 
         // Switch to the e2e audio file
         await page.click(".audio-selector .button");
@@ -47,8 +47,8 @@ test.describe("playback range highlight", () => {
             )
             .toEqual(selected);
 
-        // The "Restart" button is still available after the switch
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        // The handles are still there after the switch
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 });
 
@@ -66,7 +66,7 @@ test.describe("selection handles", () => {
         await expect(startHandle).toBeVisible();
         await expect(endHandle).toBeVisible();
         await expect(close).toBeVisible();
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
     test("single-clicking a note does not clear the selected range", async ({ page, request }) => {
@@ -79,7 +79,7 @@ test.describe("selection handles", () => {
         const pos = await beatPosition(page, 0, 0);
         await page.mouse.click(pos.x, pos.y);
 
-        // The range survives and the "Restart" button is still there
+        // The range survives and its handles are still there
         await expect
             .poll(() =>
                 page.evaluate(() => {
@@ -94,7 +94,7 @@ test.describe("selection handles", () => {
                 })
             )
             .toEqual(selected);
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
 
         // The click still seeks the cursor
@@ -135,7 +135,7 @@ test.describe("selection handles", () => {
         expect(after).toBeTruthy();
         expect(after!.startTick).toBe(before.startTick);
         expect(after!.endTick).toBeGreaterThan(before.endTick);
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
     test("dragging the start handle expands the selected range backwards", async ({ page, request }) => {
@@ -165,7 +165,7 @@ test.describe("selection handles", () => {
         expect(after).toBeTruthy();
         expect(after!.startTick).toBeLessThan(before.startTick);
         expect(after!.endTick).toBe(before.endTick);
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
     test("dragging the end handle past the start cannot collapse the range", async ({ page, request }) => {
@@ -195,7 +195,7 @@ test.describe("selection handles", () => {
         // Still a visible, locked selection (no "invisible playback" state)
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
         await expect(page.locator(".at-selection-handle-end")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
     test("dragging the start handle past the end cannot collapse the range", async ({ page, request }) => {
@@ -223,7 +223,7 @@ test.describe("selection handles", () => {
 
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
         await expect(page.locator(".at-selection-handle-end")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
     test("dragging on the score selects a range", async ({ page, request }) => {
@@ -247,7 +247,7 @@ test.describe("selection handles", () => {
         });
         expect(range).toBeTruthy();
         expect(range!.endTick).toBeGreaterThan(range!.startTick);
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
@@ -274,7 +274,7 @@ test.describe("selection handles", () => {
             return { startTick: r.startTick, endTick: r.endTick };
         });
         expect(range).toEqual(locked);
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
 
         // The handles still sit on the locked range, and it is only cleared
         // by the close button
@@ -317,7 +317,7 @@ test.describe("selection handles", () => {
             .toBeGreaterThanOrEqual(insideTick);
 
         // The range is still locked
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
     test("close button clears the selection", async ({ page, request }) => {
@@ -326,13 +326,12 @@ test.describe("selection handles", () => {
 
         await selectBars(page, 1, 3);
 
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
         await page.locator(".at-selection-close").click();
 
         await expect
             .poll(() => page.evaluate(() => window.api.playbackRange))
             .toBeNull();
-        await expect(page.getByRole("button", { name: "Restart" })).toBeHidden();
         await expect(page.locator(".at-selection-handle-start")).toBeHidden();
         await expect(page.locator(".at-selection-handle-end")).toBeHidden();
         await expect(page.locator(".at-selection-close")).toBeHidden();

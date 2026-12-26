@@ -10,6 +10,7 @@
         "e2e-all": "playwright test"
     },
     "dependencies": {
+        "@fontsource-variable/archivo": "^6.0.0",
         "@foleyjs/core": "~2.7.0",
         "@piper-plus/g2p": "0.5.0",
         "@supabase/supabase-js": "^2.121.0",

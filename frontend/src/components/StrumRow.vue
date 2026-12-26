@@ -9,6 +9,8 @@ const NAMES = { down: "down", up: "up", none: "no stroke" };
 export default defineComponent({
     props: {
         steps: { type: Array as PropType<GuideStep[]>, required: true },
+        /** Steps in each line, 0 for a single one */
+        columns: { type: Number, default: 0 },
         /** Tell the written strokes from the others */
         isMixed: { type: Boolean, default: false },
         isEditable: { type: Boolean, default: false },
@@ -17,14 +19,27 @@ export default defineComponent({
     data() {
         return { active: -1 };
     },
+    computed: {
+        perLine(): number {
+            return this.columns || this.steps.length;
+        },
+    },
     methods: {
-        /** Move the cursor, in steps from the start of the bar. It does not render the row again. */
+        /**
+         * Move the line, in steps from the start of the bar. It does not render the row again.
+         * It crosses each arrow when it sounds. After the last one it leaves by the right
+         * and comes in by the left, on its way to the first one of the next bar.
+         */
         place(step: number | null) {
             const cursor = this.$refs.cursor as HTMLElement;
             const active = step === null ? -1 : Math.min(Math.floor(step + 1e-6), this.steps.length - 1);
             cursor.hidden = step === null;
             if (step !== null) {
-                cursor.style.left = `${Math.min(100, ((step + 0.5) / this.steps.length) * 100)}%`;
+                const place = (step + 0.5) % this.steps.length;
+                const height = (100 * this.perLine) / this.steps.length;
+                cursor.style.left = `${((place % this.perLine) / this.perLine) * 100}%`;
+                cursor.style.top = `${Math.floor(place / this.perLine) * height}%`;
+                cursor.style.height = `${height}%`;
             }
             if (active !== this.active) {
                 this.active = active;
@@ -40,7 +55,7 @@ export default defineComponent({
 
 <template>
     <div class="strum-row">
-        <div class="track" :style="{ minWidth: `${steps.length * 34}px` }">
+        <div class="track" :style="{ minWidth: `${perLine * (isEditable ? 34 : 20)}px` }">
             <div class="cursor" ref="cursor" aria-hidden="true" hidden></div>
             <component
                 :is='isEditable ? "button" : "div"'
@@ -48,6 +63,7 @@ export default defineComponent({
                 :key="i"
                 ref="steps"
                 class="step"
+                :style="{ flexBasis: `${100 / perLine}%` }"
                 :class="[step.stroke, { active: i === active, beat: step.isBeat }]"
                 :type='isEditable ? "button" : undefined'
                 :role='isEditable ? undefined : "img"'
@@ -69,59 +85,44 @@ export default defineComponent({
 </template>
 
 <style scoped lang="scss">
-$down: #ffb800;
-$up: #12d6f0;
-
 .strum-row {
     overflow-x: auto;
     scrollbar-width: thin;
-    background: linear-gradient(#0d1528, #050a1a);
 }
 
 .track {
     position: relative;
     display: flex;
-    // Six strings behind the strokes
-    background: repeating-linear-gradient(transparent 0 19px, rgba(150, 170, 200, 0.14) 19px 20px);
+    flex-wrap: wrap;
 }
 
 .step {
     position: relative;
     display: flex;
-    flex: 1 1 0;
+    flex: 0 0 auto;
     flex-direction: column;
     align-items: center;
     min-width: 0;
-    padding: 8px 0;
-    border: 1px solid transparent;
-    border-radius: 10px;
+    padding: 4px 0;
+    border: 0;
     background: none;
-    color: white;
-
-    &.active {
-        border-color: rgba(255, 184, 0, 0.3);
-        background: rgba(255, 184, 0, 0.07);
-    }
+    color: var(--ink);
 
     &:focus-visible {
-        outline: 3px solid #7cb9ff;
+        outline: 3px solid #8cc9ff;
         outline-offset: -3px;
     }
 }
 
 .count {
-    position: relative;
-    z-index: 2;
-    height: 20px;
-    color: #8492a8;
-    font: 700 0.85rem/20px ui-monospace, Consolas, monospace;
+    height: 18px;
+    color: var(--muted);
+    font-size: .8rem;
+    line-height: 18px;
 
     .beat & {
-        color: white;
-    }
-
-    .active & {
-        color: $down;
+        color: var(--ink);
+        font-weight: 700;
     }
 }
 
@@ -129,15 +130,13 @@ $up: #12d6f0;
     position: relative;
     display: grid;
     place-items: center;
-    width: min(46px, calc(100% - 6px));
-    height: 58px;
-    border: 1px dashed #344057;
-    border-radius: 10px;
+    width: min(46px, calc(100% - 4px));
+    height: 40px;
+    border: 1px dashed var(--edge);
+    border-radius: 3px;
 
     svg {
-        // Over the cursor
-        z-index: 2;
-        width: min(28px, 90%);
+        width: min(24px, 92%);
         fill: none;
         stroke: currentColor;
         stroke-width: 3;
@@ -146,78 +145,50 @@ $up: #12d6f0;
     }
 
     i {
-        width: 7px;
-        height: 7px;
+        width: 5px;
+        height: 5px;
         border-radius: 50%;
-        background: #46536b;
+        background: var(--muted);
     }
 
     small {
         position: absolute;
-        right: 3px;
-        bottom: 1px;
-        z-index: 2;
-        font-size: 0.6rem;
+        right: 2px;
+        bottom: 0;
+        font-size: .56rem;
+        line-height: 1.2;
     }
 
+    // Down is filled and up is an outline, also without colors
     .down & {
-        border: 2px solid $down;
-        background: rgba(255, 184, 0, 0.2);
-        color: $down;
+        border: 2px solid var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
     }
 
     .up & {
-        border: 2px solid $up;
-        background: rgba(18, 214, 240, 0.18);
-        color: $up;
+        border: 2px solid var(--ink);
     }
 }
 
 .pulse {
-    height: 5px;
-    margin-top: 6px;
+    height: 3px;
+    margin-top: 4px;
 
     .beat & {
-        width: 12px;
-        border-radius: 3px;
-        background: #55627a;
-    }
-
-    .beat.active & {
-        width: 20px;
-        background: $down;
+        width: 16px;
+        background: var(--muted);
     }
 }
 
 .cursor {
     position: absolute;
-    top: 4px;
-    bottom: 4px;
+    top: 0;
+    height: 100%;
     z-index: 1;
-    width: 4px;
-    margin-left: -2px;
-    border-radius: 2px;
-    background: $up;
-    box-shadow: 0 0 12px rgba(18, 214, 240, 0.7);
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--cursor-edge);
     pointer-events: none;
-
-    &::before,
-    &::after {
-        content: "";
-        position: absolute;
-        left: -5px;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: #5cecff;
-    }
-
-    &::before {
-        top: -3px;
-    }
-
-    &::after {
-        bottom: -3px;
-    }
 }
 </style>

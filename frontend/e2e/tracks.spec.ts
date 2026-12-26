@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { openTab, playbackRange, selectBars, waitForDemoTab } from "./helpers.ts";
+import { findTabId, openTab, playbackRange, selectBars, waitForDemoTab } from "./helpers.ts";
 
 test.describe("track controls", () => {
     test("track list opens, lists the tracks and closes", async ({ page, request }) => {
@@ -8,10 +8,12 @@ test.describe("track controls", () => {
 
         await page.click(".track-selector .button");
         await expect(page.locator(".track-list")).toBeVisible();
-        await expect(page.locator(".track-list .track")).toHaveCount(4);
+        // The first row is the volume of all of them
+        await expect(page.locator(".track-list .track")).toHaveCount(5);
 
         const names = await page.locator(".track-list .track .name").allTextContents();
-        expect(names.length).toBe(4);
+        expect(names.length).toBe(5);
+        expect(names[0]).toBe("All instruments");
         expect(names.every((n) => n.trim().length > 0)).toBe(true);
 
         // Close by clicking outside
@@ -24,10 +26,10 @@ test.describe("track controls", () => {
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
-        await page.locator(".track-list .track .name").nth(1).click();
+        await page.locator(".track-list .track .name").nth(2).click();
         await page.click(".track-selector .button");
-        await expect(page.locator(".track-list .track").nth(0)).not.toHaveClass(/active/);
-        await expect(page.locator(".track-list .track").nth(1)).toHaveClass(/active/);
+        await expect(page.locator(".track-list .track").nth(1)).not.toHaveClass(/active/);
+        await expect(page.locator(".track-list .track").nth(2)).toHaveClass(/active/);
     });
 
     test("solo silences the other tracks and can be undone", async ({ page, request }) => {
@@ -80,15 +82,15 @@ test.describe("track controls", () => {
         await openTab(page, "synth");
 
         const range = await selectBars(page, 1, 3);
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
 
         await page.click(".track-selector .button");
-        await page.locator(".track-list .track .name").nth(1).click();
+        await page.locator(".track-list .track .name").nth(2).click();
 
         await expect(page.locator(".track-selector .button")).toContainText(await page.evaluate(() => window.api.score.tracks[1].name));
         expect(await playbackRange(page)).toEqual(range);
-        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
@@ -117,11 +119,54 @@ test.describe("track controls", () => {
         const isRendered = () => page.evaluate(() => window.api.boundsLookup?.isFinished === true);
         for (const index of [drumsIndex, 0]) {
             await page.click(".track-selector .button");
-            await page.locator(".track-list .track .name").nth(index).click();
+            await page.locator(".track-list .track .name").nth(index + 1).click();
             await expect.poll(displayed).toBe(index);
             await expect.poll(isRendered).toBe(true);
         }
         expect(await page.evaluate(() => window.api.tickPosition)).toBeGreaterThan(before);
         expect(await page.evaluate(() => [window.api === window.firstApi, window.states])).toEqual([true, [1]]);
     });
+});
+
+test("CA-R19 several tracks share the position, and showing them does not change what is heard", async ({ page, request }) => {
+    await waitForDemoTab(request);
+    await openTab(page, "synth", await findTabId(request, "Estudio multipista"));
+    await page.locator(".track-selector .button").click();
+    const row = (name: string) => page.locator(".track-list").getByRole("group", { name, exact: true });
+    const shown = () => page.evaluate(() => window.api.tracks.map((track) => track.name.trim()));
+    await page.getByRole("switch", { name: "Multitrack" }).click();
+    expect(await shown()).toEqual(["Limpia"]);
+    // Anywhere on the row
+    await row("Bajo").locator("small").click();
+    await expect(row("Bajo")).toHaveClass(/active/);
+    await expect.poll(shown).toEqual(["Limpia", "Bajo"]);
+
+    // The bass is seen and not heard, and the guitar is heard and not seen
+    await row("Bajo").getByRole("button", { name: "Mute" }).click();
+    await row("Limpia").locator(".name").click();
+    await expect.poll(shown).toEqual(["Bajo"]);
+    await expect(row("Limpia")).not.toHaveClass(/active/);
+    await expect(row("Limpia").getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "false");
+    await expect(row("Bajo").getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
+    // The last one stays
+    await row("Bajo").locator(".name").click();
+    expect(await shown()).toEqual(["Bajo"]);
+
+    await row("Limpia").locator(".name").click();
+    await row("Batería").locator(".name").click();
+    await expect.poll(shown).toEqual(["Bajo", "Limpia", "Batería"]);
+    await page.waitForFunction(() => window.api.boundsLookup?.isFinished);
+    await page.evaluate(() => window.api.tickPosition = 4 * 3840 + 2 * 960);
+    // The same place for all of them, under a single cursor
+    const places = await page.evaluate(() => {
+        const bar = window.api.boundsLookup!.findMasterBarByIndex(4)!;
+        return bar.bars.map(({ beats }) => Math.round(beats[2].onNotesX));
+    });
+    expect(places.length).toBe(3);
+    expect(Math.max(...places) - Math.min(...places)).toBeLessThanOrEqual(1);
+    await expect(row("Bajo").getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
+
+    await page.reload();
+    await page.waitForFunction(() => window.api?.boundsLookup?.isFinished);
+    expect(await shown()).toEqual(["Bajo", "Limpia", "Batería"]);
 });

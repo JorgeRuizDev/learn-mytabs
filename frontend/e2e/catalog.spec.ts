@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { brotliCompressSync } from "node:zlib";
 import { expect, type Page, test } from "./fixtures.ts";
-import { browserLibrary } from "./helpers.ts";
+import { browserLibrary, chooseAction } from "./helpers.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
@@ -30,6 +30,8 @@ const list = (page: Page) => page.locator(".home-col-tablist");
 const names = (page: Page) => list(page).locator(".song-row .info");
 const row = (page: Page, name: string) => list(page).locator(".song-row", { hasText: name });
 const nav = (page: Page, name: string | RegExp) => page.getByRole("navigation", { name: "Library" }).getByRole("link", { name }).click();
+
+const choose = (page: Page, name: string, action: string) => chooseAction(row(page, name), action);
 
 /** Import a score, name the arrangement and set the level of its tracks. */
 async function add(page: Page, name: "A" | "B" | "C", arrangement: string, levels: string[] = []) {
@@ -59,7 +61,7 @@ test("CA-R01 CA-R02 CA-R03 search, filters, artist and custom tuning", async ({ 
     await expect(names(page)).toHaveText([/Conjunto/, /Estudio/]);
 
     // The guitar of A is intermediate, but the filters ask for the bass
-    await page.getByLabel("Instrument").selectOption("bass");
+    await page.getByRole("group", { name: "Instrument" }).getByRole("button", { name: "Bass" }).click();
     await page.getByLabel("Tuning").selectOption("43,38,33,28");
     await page.getByLabel("Level").selectOption("beginner");
     await expect(names(page)).toHaveText([/Conjunto/]);
@@ -83,7 +85,7 @@ test("CA-R01 CA-R02 CA-R03 search, filters, artist and custom tuning", async ({ 
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // B gets a second guitar
-    await row(page, "Estudio").getByLabel("Edit").click();
+    await choose(page, "Estudio", "Edit details");
     await page.getByRole("link", { name: "Tab file" }).click();
     await page.locator('input[type="file"]').setInputFiles(file("B2"));
     await page.getByRole("button", { name: "Upload" }).click();
@@ -104,6 +106,64 @@ test("CA-R01 CA-R02 CA-R03 search, filters, artist and custom tuning", async ({ 
     await page.waitForFunction(() => window.api?.tracks?.[0]?.index === 1);
     await page.goBack();
     await expect(names(page)).toHaveText([/Estudio/]);
+});
+
+test("the whole row opens the song, and a long band takes one line", async ({ page }) => {
+    await browserLibrary(page);
+    await add(page, "A", "Conjunto");
+    await page.goto("/");
+    await expect(row(page, "Conjunto").locator(".wide").nth(1)).toHaveText("Standard");
+    await expect(row(page, "Conjunto").locator(".wide").first()).toHaveText("Guitar, bass");
+    // The star and the menu do their own thing
+    await row(page, "Conjunto").getByLabel(/Favorite/).click();
+    await row(page, "Conjunto").getByRole("button", { name: /^More actions/ }).click();
+    await expect(row(page, "Conjunto").locator(".menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL("/");
+    await row(page, "Conjunto").locator(".wide").last().click();
+    await page.waitForURL(/\/tab\/[\w-]+$/);
+});
+
+test("the band of the library follows the pointer without moving the list", async ({ page }) => {
+    await browserLibrary(page);
+    await add(page, "A", "Conjunto");
+    await add(page, "C", "");
+    await page.goto("/");
+    await names(page).filter({ hasText: "Patio" }).click();
+    await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    const band = page.getByRole("region", { name: "Keep practicing" });
+    await expect(band.getByRole("heading")).toHaveText("Patio de sal");
+    const top = (await list(page).boundingBox())!.y;
+    await row(page, "Bruma").hover();
+    await expect(band.getByRole("heading")).toHaveText("Bruma");
+    expect((await list(page).boundingBox())!.y).toBe(top);
+    await page.mouse.move(5, 5);
+    await expect(band.getByRole("heading")).toHaveText("Patio de sal");
+});
+
+test("the song opens on the chosen track", async ({ page }) => {
+    await browserLibrary(page);
+    await add(page, "A", "Conjunto");
+    await page.goto("/");
+    await names(page).click();
+    const shown = (index: number) => page.waitForFunction((index) => window.api?.tracks?.[0]?.index === index, index);
+    await shown(0);
+    await page.locator(".track-selector .button").click();
+    await page.getByRole("button", { name: "Open the song on Bajo" }).click();
+    // Looking at another one does not change it
+    await page.locator(".track-list").getByRole("button", { name: "Guitarra", exact: true }).click();
+    await shown(0);
+    await page.goto("/");
+    await names(page).click();
+    await shown(1);
+    // Without it, the last one that was seen
+    await page.locator(".track-selector .button").click();
+    await page.getByRole("button", { name: "Open the song on Bajo" }).click();
+    await page.locator(".track-list").getByRole("button", { name: "Guitarra", exact: true }).click();
+    await shown(0);
+    await page.reload();
+    await shown(0);
 });
 
 test("CA-R04 favorites and order", async ({ page }) => {
@@ -142,12 +202,12 @@ test("CA-R05 lists keep references, and a failure changes nothing", async ({ pag
     }
     const dialog = page.getByRole("dialog", { name: /Lists with/ });
     for (const [name, targets] of [["Conjunto", ["Primera", "Segunda"]], ["Estudio", ["Primera"]]] as const) {
-        await row(page, name).getByRole("button", { name: "Lists…" }).click();
+        await choose(page, name, "Lists…");
         for (const target of targets) await dialog.getByLabel(target).check();
         await dialog.getByRole("button", { name: "Done" }).click();
     }
     // It is already there, so it cannot be added again
-    await row(page, "Conjunto").getByRole("button", { name: "Lists…" }).click();
+    await choose(page, "Conjunto", "Lists…");
     await expect(dialog.getByLabel("Primera")).toBeChecked();
     await dialog.getByRole("button", { name: "Done" }).click();
 
@@ -167,7 +227,7 @@ test("CA-R05 lists keep references, and a failure changes nothing", async ({ pag
             throw new DOMException("Simulated failure", "QuotaExceededError");
         };
     });
-    await row(page, "Estudio").getByRole("button", { name: "Remove", exact: true }).click();
+    await choose(page, "Estudio", "Remove from this list");
     await expect(page.getByText(/Could not remove “Patio de sal · Estudio” from “Concierto”/)).toBeVisible();
     await expect(names(page)).toHaveText([/Estudio/, /Conjunto/]);
     await page.reload();
@@ -220,9 +280,9 @@ test("CA-R06 create, duplicate, delete and restore", async ({ page }) => {
     await expect(page.getByText("Tab info updated successfully")).toBeVisible();
 
     await page.goto("/created");
-    await row(page, "Taller nuevo").getByRole("button", { name: "Duplicate" }).click();
+    await choose(page, "Taller nuevo", "Duplicate");
     await expect(names(page)).toHaveCount(2);
-    await row(page, "Copy").getByLabel("Edit").click();
+    await choose(page, "Copy", "Edit details");
     await page.getByLabel("Name", { exact: true }).fill("Taller copia");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Tab info updated successfully")).toBeVisible();
@@ -231,15 +291,15 @@ test("CA-R06 create, duplicate, delete and restore", async ({ page }) => {
 
     await page.getByLabel("New list name").fill("Repaso");
     await page.getByRole("button", { name: "Create" }).first().click();
-    await row(page, "Taller nuevo").getByRole("button", { name: "Lists…" }).click();
+    await choose(page, "Taller nuevo", "Lists…");
     await page.getByRole("dialog", { name: /Lists with/ }).getByLabel("Repaso").check();
     await page.getByRole("button", { name: "Done" }).click();
     accept = false;
-    await row(page, "Taller nuevo").getByLabel("Delete").click();
+    await choose(page, "Taller nuevo", "Move to trash");
     expect(questions.at(-1)).toContain("Repaso");
     await expect(names(page)).toHaveCount(2);
     accept = true;
-    await row(page, "Taller nuevo").getByLabel("Delete").click();
+    await choose(page, "Taller nuevo", "Move to trash");
     await expect(names(page)).toHaveText([/Taller copia/]);
     await nav(page, /Trash 1/);
     await row(page, "Taller nuevo").getByRole("button", { name: "Restore" }).click();
@@ -252,7 +312,7 @@ test("CA-R06 create, duplicate, delete and restore", async ({ page }) => {
 
     // Deleting for good leaves no reference behind
     await page.goto("/");
-    await row(page, "Taller nuevo").getByLabel("Delete").click();
+    await choose(page, "Taller nuevo", "Move to trash");
     await nav(page, /Trash 1/);
     await row(page, "Taller nuevo").getByRole("button", { name: "Delete permanently" }).click();
     await expect(names(page)).toHaveCount(0);
@@ -287,7 +347,7 @@ test("upgrades the library of the previous version and reads its tracks", async 
     await page.goto("/");
     await expect(row(page, "Antigua").locator(".fav-active")).toBeVisible();
     await page.getByRole("button", { name: "Read tracks" }).click();
-    await expect(row(page, "Antigua")).toContainText("Tab · guitar, bass");
+    await expect(row(page, "Antigua")).toContainText("Guitar, bass");
     await expect(page.getByRole("button", { name: "Read tracks" })).toHaveCount(0);
 });
 
@@ -325,7 +385,7 @@ test("CA-N05 searches 10,000 arrangements in 200 ms", { tag: "@timing" }, async 
         db.close();
     });
     await page.reload();
-    await expect(page.getByText("Total Tabs: 10000")).toBeVisible();
+    await expect(page.getByText("10000 tabs")).toBeVisible();
     const times = await page.evaluate(async () => {
         const input = document.querySelector<HTMLInputElement>(".search-input")!;
         const queries = ["rio", "patio", "sal bruma", "duo indigo", "INDIGO faro", "norte 12", "lluvia", "cobre arena", "nada", "estudio 999"];

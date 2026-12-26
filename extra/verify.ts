@@ -1,7 +1,7 @@
 // Runs every test as fast as this computer allows: `deno task verify`.
 // With names it runs only the browser tests of those files: `deno task verify mixer tracks`.
 //
-// The unit tests run while the frontend is built. Each browser worker then has
+// The frontend is built first, then come the unit tests. Each browser worker has
 // its own server, always started after the build, because a server keeps the
 // index.html it had at startup. Tests that measure time go last, with less load.
 
@@ -43,13 +43,11 @@ function freePorts(count: number): number[] {
     return ports;
 }
 
-const [unitOk, buildOk] = await Promise.all([
-    filters.length > 0 || step("unit tests", deno(["task", "test"])),
-    step("build", deno(["run", "build"], { cwd: FRONTEND })),
-]);
-if (!buildOk) {
+if (!await step("build", deno(["run", "build"], { cwd: FRONTEND }))) {
     Deno.exit(1);
 }
+// Not at once: the build empties `dist`, and the tests that miss its index.html write one and delete it at the end
+const unitOk = filters.length > 0 || await step("unit tests", deno(["task", "test"]));
 
 // The servers put their data in the temporary folder. This one goes away at the end.
 const temp = await Deno.makeTempDir({ prefix: "its-mytabs-verify-" });
