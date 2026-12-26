@@ -81,6 +81,8 @@ export interface ClickClock {
     now(): number;
     /** Schedule a click. Returns a function that cancels it. */
     click(at: number, accent: boolean): () => void;
+    /** Time from the clock to the ears, in milliseconds */
+    latency(): number;
 }
 
 export interface CountInCallbacks {
@@ -188,6 +190,10 @@ class WebAudioClock implements ClickClock {
         return this.isRunning ? this.context!.currentTime * 1000 : performance.now();
     }
 
+    latency(): number {
+        return this.isRunning ? (this.context!.outputLatency || this.context!.baseLatency || 0) * 1000 : 0;
+    }
+
     click(at: number, accent: boolean): () => void {
         if (!this.isRunning) {
             return () => {};
@@ -210,10 +216,11 @@ class WebAudioClock implements ClickClock {
     }
 }
 
-const clock = new WebAudioClock();
+/** Shared by the count-in and the click over recordings: one level for both. */
+export const clickClock = new WebAudioClock();
 
-export const countIn = new CountIn(clock);
+export const countIn = new CountIn(clickClock);
 
 export function setCountInLevel(level: number): void {
-    clock.setLevel(level);
+    clickClock.setLevel(level);
 }

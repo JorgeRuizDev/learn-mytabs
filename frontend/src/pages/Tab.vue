@@ -18,9 +18,14 @@ import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { isLoggedIn } from "../auth-client.js";
 import { getKeySignature } from "../util.ts";
-import { clampCountInBars, countIn, planCountIn, resolveCountInBars, setCountInLevel } from "../count-in.ts";
+import { clampCountInBars, clickClock, countIn, planCountIn, resolveCountInBars, setCountInLevel } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
-import { BarMap, moveLoopEdge, readBarMap } from "../practice/bar-map.ts";
+import { firstChangedBar, formatMarks, formatRoute, MIN_MARKS, parseMarks, resolveMarks } from "../../../backend/sync-map.ts";
+import { BarMap, moveLoopEdge, readBarMap, routeOf } from "../practice/bar-map.ts";
+import { MediaClick } from "../practice/media-click.ts";
+import { MediaMap } from "../practice/media-map.ts";
+import { AudioSource, EmbeddedSource } from "../practice/media-source.ts";
+import { YoutubeSource } from "../practice/youtube-source.ts";
 import { drumLegend, instrument, loadLinearMidi, routeProblems, scoreWarnings, techniques } from "../practice/score-view.ts";
 import { delayCursor, getAudioLatency, setAudioLatency } from "../practice/cursor-delay.ts";
 import { setupFollowCursor } from "../practice/follow-cursor.ts";
@@ -31,6 +36,7 @@ import { sendMix, useSynthWorker } from "../practice/synth.ts";
 import { Transport } from "../practice/transport.ts";
 import NumberField from "../components/NumberField.vue";
 import PracticePanel from "../components/PracticePanel.vue";
+import SyncEditor from "../components/SyncEditor.vue";
 import TrackMixer from "../components/TrackMixer.vue";
 
 const alphaTab = await import("@coderline/alphatab");
@@ -40,6 +46,13 @@ useSynthWorker(alphaTab);
 const speedActionBuffer = new ActionBuffer(1000);
 /** Two clicks on the same beat within this time start playback there */
 const DOUBLE_CLICK_MS = 400;
+/** A recording that is not in place by then is not going to be */
+const SETTLE_TIMEOUT_MS = 10_000;
+/** Shorter gaps in the click are not worth a message */
+const NOTICE_DELAY_MS = 1000;
+const PREVIEW_MS = 6000;
+/** Time to stop typing before showing the speed the recording really has */
+const RATE_SETTLE_MS = 1200;
 
 const syncOffsetYoutubeActionBuffer = new ActionBuffer(200);
 const syncOffsetAudioActionBuffer = new ActionBuffer(200);
@@ -55,11 +68,19 @@ export default defineComponent({
      */
     api: null,
 
-    audioHandler: null,
+    /** The recording or video in use, null with the synthesizer */
+    mediaSource: null,
 
-    alphaTabYoutubeHandler: null,
+    /** Created when first needed and kept, because they own an element of the page */
+    audioSource: null,
 
-    youtubePlayer: null,
+    youtubeSource: null,
+
+    /** @type {MediaClick} */
+    mediaClick: null,
+
+    /** Sync points that came inside the file, for its own backing track */
+    embeddedSync: [],
 
     /** @type {Transport} */
     transport: null,
@@ -68,7 +89,7 @@ export default defineComponent({
 
     undoCursorDelay: null,
 
-    components: { NumberField, PracticePanel, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: { NumberField, PracticePanel, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -94,6 +115,17 @@ export default defineComponent({
             countInSettings: { enabled: false, bars: 1, lapMode: "same", lapBars: 1, subdivide: false },
             enableMetronome: false,
             isCountingIn: false,
+            // The recording is not in place yet, so the count has not started
+            isWaitingForMedia: false,
+            // { text, isFatal } when the recording or video cannot play
+            mediaProblem: null,
+            // Why the metronome cannot follow this recording, empty when it can
+            syncReason: "",
+            // First bar that changed since the marks were confirmed, null if none did
+            changedBar: null,
+            clickNotice: "",
+            showSyncEditor: false,
+            isPreviewing: false,
             // What the counter shows: { bar, bars, beat, beatsPerBar, durationMs }
             countInProgress: null,
             countInNotice: "",
@@ -183,6 +215,19 @@ export default defineComponent({
             return `Not available with ${source}. Choose Synth in the Audio list to use it.`;
         },
 
+        metronomeReason() {
+            return this.currentAudio === "synth" || this.currentAudio === "none" ? this.synthOnlyReason : this.syncReason;
+        },
+
+        /** The recording whose marks can be edited, null for the others */
+        editableMedia() {
+            return this.currentAudio.startsWith("youtube-") ? this.youtube : this.currentAudio.startsWith("audio-") ? this.audio : null;
+        },
+
+        isVideo() {
+            return this.currentAudio.startsWith("youtube-");
+        },
+
         soundingPreset() {
             const track = this.tracks[this.selectedTrack];
             if (!track || !this.presets.length) return this.fontStatus;
@@ -246,14 +291,14 @@ export default defineComponent({
 
             // Save
             if (this.currentAudio.startsWith("youtube-")) {
-                this.api.player.output.handler = this.alphaTabYoutubeHandler;
+                this.api.player.output.handler = this.mediaSource?.handler;
                 syncOffsetYoutubeActionBuffer.run(() => {
                     if (oldVal !== -1) {
                         this.saveYoutube();
                     }
                 });
             } else {
-                this.api.player.output.handler = this.audioHandler;
+                this.api.player.output.handler = this.mediaSource?.handler;
                 syncOffsetAudioActionBuffer.run(() => {
                     if (oldVal !== -1) {
                         this.saveAudio();
@@ -378,6 +423,8 @@ export default defineComponent({
                 return;
             }
 
+            this.pause();
+            this.leaveMedia();
             this.applyLooping();
 
             // Save the playback range before switching audio source.
@@ -391,9 +438,12 @@ export default defineComponent({
             if (this.currentAudio === "synth") {
                 await this.initSynth();
             } else if (this.currentAudio === "backingTrack") {
+                // Another recording may have left its own marks in the score
+                this.api.score.applyFlatSyncPoints(this.embeddedSync);
                 this.api.settings.player.playerMode = alphaTab.PlayerMode.EnabledBackingTrack;
                 this.api.updateSettings();
                 this.pause();
+                this.followMedia(new EmbeddedSource(() => this.api?.player?.output?.audioElement));
             } else if (this.currentAudio.startsWith("youtube-")) {
                 const videoID = this.currentAudio.substring(8);
                 await this.initYoutube(videoID);
@@ -402,8 +452,8 @@ export default defineComponent({
                 await this.initAudio(filename);
             } else if (this.currentAudio === "none") {
                 // Workaround: alphaTab.PlayerMode.Disabled is not working, so just mute the volume.
-                // applyLevels() does it.
-                this.pause();
+                // applyLevels() does it. Not on top of a recording, which would go on unseen.
+                await this.initSynth();
             } else {
                 // Unknown audio source, fallback to synth
                 await this.initSynth();
@@ -549,8 +599,8 @@ export default defineComponent({
         },
 
         toggleMetronome() {
-            if (this.synthOnlyReason) {
-                notify({ type: "warn", title: "Metronome", text: this.synthOnlyReason });
+            if (this.metronomeReason) {
+                notify({ type: "warn", title: "Metronome", text: this.metronomeReason });
                 return;
             }
             this.enableMetronome = !this.enableMetronome;
@@ -691,15 +741,32 @@ export default defineComponent({
             }
         },
 
-        playPause() {
+        /** Says why when the chosen recording cannot play. */
+        canPlay() {
             if (!this.api || !this.ready) {
+                return false;
+            }
+            // Without this the synthesizer would play in its place
+            if (this._youtubeLoading && this.isVideo) {
+                notify({ type: "warn", text: "The video is still loading." });
+                return false;
+            }
+            if (this.mediaProblem?.isFatal) {
+                notify({ type: "error", text: this.mediaProblem.text });
+                return false;
+            }
+            return true;
+        },
+
+        playPause() {
+            if (!this.playing && !this.canPlay()) {
                 return;
             }
             this.transport.toggle();
         },
 
         play() {
-            if (!this.api || !this.ready) {
+            if (!this.canPlay()) {
                 return;
             }
             this.transport.start();
@@ -739,13 +806,14 @@ export default defineComponent({
 
         /** Bars to count in. A muted player has nothing to count for. */
         getCountInBars() {
-            return this.currentAudio === "none" ? { initial: 0, lap: 0 } : resolveCountInBars(this.countInSettings);
+            return this.currentAudio === "none" || this.isPreviewing ? { initial: 0, lap: 0 } : resolveCountInBars(this.countInSettings);
         },
 
         createTransport() {
             return new Transport(
                 {
                     prepare: () => {
+                        this.clearNotices();
                         this.keepAudioDeviceAwake();
                         this.api.settings.player.scrollMode = this.scrollMode;
                         this.api.updateSettings();
@@ -760,9 +828,11 @@ export default defineComponent({
                         if (from !== null && Math.abs(this.api.tickPosition - from) > 10) {
                             this.api.tickPosition = from;
                         }
+                        this._mediaStart = this.mediaSource && from !== null ? { at: performance.now(), ms: this.mediaSource.target } : null;
                         this.api.play();
                     },
                     pause: () => this.api.pause(),
+                    settle: (from, onSettled) => this.settleMedia(from, onSettled),
                     countIn: (bars, from, onFinished) => this.playCountIn(bars, from, onFinished),
                     cancelCountIn: () => {
                         countIn.cancel();
@@ -777,8 +847,9 @@ export default defineComponent({
                 },
                 () => this.getCountInBars(),
                 (state) => {
-                    this.isCountingIn = state === "counting";
-                    this.playing = state === "counting" || state === "playing";
+                    this.isWaitingForMedia = state === "waiting";
+                    this.isCountingIn = state === "waiting" || state === "counting";
+                    this.playing = this.isCountingIn || state === "playing";
                 },
             );
         },
@@ -847,6 +918,321 @@ export default defineComponent({
             this.api.masterVolume = master;
             this.api.metronomeVolume = this.enableMetronome ? metronome : 0;
             setCountInLevel(master * metronome);
+            this.mediaClick?.setEnabled(this.enableMetronome || this.isPreviewing);
+        },
+
+        // --- Recordings and videos ---
+
+        /** What a recording does by itself, or when asked. */
+        mediaEvents() {
+            return {
+                // Synth output lacks updatePosition during source switches
+                onTime: (ms) => this.api?.player?.output?.updatePosition?.(ms),
+                onPlaying: () => {
+                    if (!this.api) {
+                        return;
+                    }
+                    // Late answer to a start that was cancelled, or the video's own button
+                    if (this.isCountingIn) {
+                        this.mediaSource?.handler.pause();
+                        return;
+                    }
+                    this.mediaProblem = null;
+                    this.transport?.mediaPlaying();
+                    this.api.play();
+                    this.mediaClick?.starting();
+                },
+                onPaused: () => {
+                    // Restarting with a count-in also pauses
+                    if (!this.isCountingIn) {
+                        this.transport?.mediaPaused();
+                        this.api?.pause();
+                    }
+                },
+                onEnded: () => this.mediaEnded(),
+                onRate: () => this.checkMediaRate(),
+                onProblem: (problem) => {
+                    this.pause();
+                    this.mediaProblem = problem;
+                },
+            };
+        },
+
+        /** The recording may end before the loop does. */
+        mediaEnded() {
+            if (!this.api || !this.transport) {
+                return;
+            }
+            if (this.isLooping && this.getCountInBars().lap === 0) {
+                this.api.tickPosition = this.api.playbackRange?.startTick ?? 0;
+                this.mediaSource?.handler.play();
+                return;
+            }
+            this.transport.finished(this.isLooping);
+            if (!this.isLooping) {
+                this.api.pause();
+            }
+        },
+
+        /** The speed that counts is the one the recording has, not the one that was asked for. */
+        checkMediaRate() {
+            clearTimeout(this._rateTimer);
+            this._rateTimer = setTimeout(() => {
+                const rate = this.mediaSource?.read()?.rate;
+                if (!rate || !this.api) {
+                    return;
+                }
+                if (document.activeElement?.id === "speed") {
+                    this.checkMediaRate();
+                    return;
+                }
+                if (Math.abs(rate * 100 - clampSpeed(this.speed)) > 0.5) {
+                    this.setSpeed(rate * 100);
+                    notify({ type: "warn", title: "Speed", text: `The recording now plays at ${formatNumber(rate * 100)} %, the closest speed it offers.` });
+                }
+            }, RATE_SETTLE_MS);
+        },
+
+        followMedia(source) {
+            this.mediaClick?.stop();
+            this.mediaSource = source;
+            this.mediaClick = new MediaClick(clickClock, () => source.read(), source.isExact, (state) => this.clickStateChanged(state));
+            this.mediaClick.setRange(this.api.playbackRange);
+            this.refreshSync();
+            this.applyLevels();
+            this.mediaClick.run();
+            // Exposed for debugging, as the api
+            window.mediaClick = this.mediaClick;
+        },
+
+        leaveMedia() {
+            this.stopPreview();
+            this.showSyncEditor = false;
+            this.mediaClick?.stop();
+            this.mediaClick = null;
+            this.mediaSource?.leave();
+            this.mediaSource = null;
+            this.mediaProblem = null;
+            this._mediaStart = null;
+            this.syncReason = "";
+            this.changedBar = null;
+            clearTimeout(this._rateTimer);
+            this.clearNotices();
+        },
+
+        /** Give the recording to alphaTab, with its marks. */
+        async attachMedia(source, media, open) {
+            // Bug? If change to EnabledExternalMedia, and this.api.updateSettings(), this sync point can not be applied correctly.
+            // So it must change to EnabledSynthesizer first, then change to EnabledExternalMedia
+            this.api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
+            this.api.updateSettings();
+            this.applySync(media);
+            this.api.settings.player.playerMode = alphaTab.PlayerMode.EnabledExternalMedia;
+            this.api.updateSettings();
+            this.api.player.output.handler = source.handler;
+            open();
+            this.followMedia(source);
+            this.pause();
+
+            // Re-apply sync points after pause() completes (pause triggers playing watcher which calls updateSettings)
+            await this.$nextTick();
+            if (this.mediaSource === source) {
+                this.applySync(media);
+            }
+        },
+
+        applySync(media) {
+            if (media.syncMethod === "advanced") {
+                this.advancedSync(media.advancedSync);
+            } else {
+                this.simpleSync(media.simpleSync);
+            }
+        },
+
+        /** Decide whether the metronome can follow the recording. Again when the bars or the marks change. */
+        refreshSync() {
+            if (!this.mediaClick || !this.api?.score || this.isPreviewing) {
+                return;
+            }
+            const bars = this.getBarMap();
+            const route = routeOf(bars);
+            const media = this.editableMedia;
+            const where = "Set them in Audio, Sync marks.";
+            let marks;
+            this.changedBar = null;
+            this.syncReason = "";
+            if (!media) {
+                marks = this.embeddedSync.map((point) => ({ bar: point.barIndex, pass: point.barOccurence, ms: point.millisecondOffset, position: point.barPosition }));
+            } else if (media.syncMethod !== "advanced") {
+                this.syncReason = `The metronome needs at least two sync marks with this recording. ${where}`;
+            } else {
+                marks = parseMarks(media.advancedSync).marks;
+                if (media.route === undefined) {
+                    this.syncReason = "Check the sync marks and confirm them to use the metronome, in Audio, Sync marks.";
+                } else {
+                    this.changedBar = firstChangedBar(media.route, route);
+                    if (this.changedBar !== null) {
+                        this.syncReason = `The score changed around bar ${this.changedBar + 1} after the marks were confirmed. Review them in Audio, Sync marks.`;
+                    }
+                }
+            }
+
+            const { points, problems } = resolveMarks(marks ?? [], route);
+            if (!this.syncReason && points.length < MIN_MARKS) {
+                this.syncReason = media ? `The metronome needs at least two sync marks. ${where}` : "This backing track has no sync points, so its beats are unknown.";
+            } else if (!this.syncReason && problems.length > 0) {
+                this.syncReason = `${problems[0]}. ${media ? where : ""}`;
+            }
+            this.mediaClick.setMap(this.syncReason ? null : new MediaMap(points, bars));
+        },
+
+        /** Before counting in, the recording has to be stopped at the right place. */
+        settleMedia(from, onSettled) {
+            const source = this.mediaSource;
+            const deadline = performance.now() + SETTLE_TIMEOUT_MS;
+            const check = () => {
+                if (this.mediaSource !== source || this.transport?.state !== "waiting") {
+                    return;
+                }
+                // Confirming the pause makes alphaTab move to the previous beat
+                if (source && Math.abs(this.api.tickPosition - from) > 10) {
+                    this.api.tickPosition = from;
+                }
+                if (!source || source.isSettled()) {
+                    onSettled();
+                } else if (performance.now() > deadline) {
+                    this.pause();
+                    this.mediaProblem = { text: "The recording does not respond. Press Play to try again.", isFatal: false };
+                } else {
+                    setTimeout(check, 30);
+                }
+            };
+            check();
+        },
+
+        clickStateChanged(state) {
+            if (state === "stable" || state === "uncovered") {
+                this.checkMediaStart();
+            }
+            clearTimeout(this._noticeTimer);
+            const notices = {
+                waiting: "Waiting for the recording",
+                realigning: "Click paused while it aligns with the recording again",
+                lost: "Click paused: the recording does not advance steadily",
+                uncovered: "No click here: this part is outside the sync marks",
+            };
+            if (notices[state] && this.enableMetronome) {
+                this._noticeTimer = setTimeout(() => this.clickNotice = notices[state], NOTICE_DELAY_MS);
+            } else if (!this._isLateNotice) {
+                this.clickNotice = "";
+            }
+        },
+
+        /** Compare where the recording is with where it should be since it was told to start. */
+        checkMediaStart() {
+            const start = this._mediaStart;
+            const position = this.mediaClick?.position;
+            this._mediaStart = null;
+            if (!start || typeof position !== "number") {
+                return;
+            }
+            const late = performance.now() - start.at - (position - start.ms) / (this.mediaSource.read()?.rate || 1);
+            if (late > 100 && (this.enableMetronome || this.countInSettings.enabled)) {
+                this.clickNotice = `The recording started ${(late / 1000).toFixed(1)} s late. Join in at the next beat.`;
+                this._isLateNotice = true;
+                clearTimeout(this._lateTimer);
+                this._lateTimer = setTimeout(() => this.clearNotices(), 5000);
+            }
+        },
+
+        clearNotices() {
+            clearTimeout(this._noticeTimer);
+            clearTimeout(this._lateTimer);
+            this._isLateNotice = false;
+            this.clickNotice = "";
+        },
+
+        currentMediaTime() {
+            return this.mediaSource?.read()?.ms ?? 0;
+        },
+
+        openSyncEditor() {
+            this.closeAllList();
+            this.showSyncEditor = true;
+        },
+
+        closeSyncEditor() {
+            this.stopPreview();
+            this.showSyncEditor = false;
+        },
+
+        /** Marks being edited, applied at once to the cursor and the click. */
+        useMarks(marks) {
+            const bars = this.getBarMap();
+            this.api.score.applyFlatSyncPoints(marks.map(({ bar, pass, ms, position }) => ({ barIndex: bar, barOccurence: pass, barPosition: position, millisecondOffset: ms })));
+            this.api.updateSyncPoints();
+            this.mediaClick?.setMap(new MediaMap(resolveMarks(marks, routeOf(bars)).points, bars));
+        },
+
+        /**
+         * Listen to some marks before confirming them.
+         * @param part 0 for the start, 0.5 for the middle, 1 for the end
+         */
+        previewMarks(marks, part) {
+            if (!this.canPlay()) {
+                return;
+            }
+            this.stopPreview();
+            this.pause();
+            this.selectionController.clearBars();
+            this.isPreviewing = true;
+            this.useMarks(marks);
+            const bars = this.getBarMap();
+            const { points } = resolveMarks(marks, routeOf(bars));
+            const last = bars.positionAt(points.at(-1).tick - 1);
+            const first = bars.positionAt(points[0].tick);
+            const from = part === 1 ? Math.max(first, last - 1) : first + Math.floor((last - first) * part);
+            this.seek(Math.max(bars.bars[from].start, points[0].tick));
+            this.transport.moved();
+            this.applyLevels();
+            this.transport.start();
+            this._previewTimer = setTimeout(() => this.stopPreview(), PREVIEW_MS);
+        },
+
+        stopPreview() {
+            clearTimeout(this._previewTimer);
+            if (!this.isPreviewing) {
+                return;
+            }
+            this.pause();
+            this.isPreviewing = false;
+            this.applyLevels();
+            // Back to the saved ones
+            if (this.editableMedia && this.api?.score) {
+                this.applySync(this.editableMedia);
+                this.api.updateSyncPoints();
+                this.refreshSync();
+            }
+        },
+
+        async confirmMarks(marks) {
+            this.stopPreview();
+            const media = this.editableMedia;
+            const before = { ...media };
+            Object.assign(media, { syncMethod: "advanced", advancedSync: formatMarks(marks), route: formatRoute(routeOf(this.getBarMap())) });
+            const isSaved = await (this.isVideo ? this.saveYoutube() : this.saveAudio());
+            if (!isSaved) {
+                Object.assign(media, before);
+                return;
+            }
+            // The source may have changed while saving
+            if (media === this.editableMedia) {
+                this.applySync(media);
+                this.api.updateSyncPoints();
+                this.refreshSync();
+                this.showSyncEditor = false;
+            }
+            notify({ type: "success", text: "Sync marks confirmed. The metronome can follow this recording." });
         },
 
         changeMix() {
@@ -874,7 +1260,7 @@ export default defineComponent({
          * Do nothing if no bar is highlighted
          */
         playFromHighlightedRange() {
-            if (!this.api || !this.ready) {
+            if (!this.canPlay()) {
                 return false;
             }
 
@@ -980,7 +1366,7 @@ export default defineComponent({
          * If offset is provided, play from the first bar containing notes after the offset bar
          */
         playFromFirstBarContainingNotes(offset = 0) {
-            if (!this.api || !this.ready) {
+            if (!this.canPlay()) {
                 return;
             }
 
@@ -1155,6 +1541,7 @@ export default defineComponent({
                 // Used for showing/hiding the "Restart" button
                 this.api.playbackRangeChanged.on(() => {
                     this.playbackRange = this.api.playbackRange;
+                    this.mediaClick?.setRange(this.api.playbackRange);
                 });
 
                 // Restore the saved playback range once the new player is ready.
@@ -1163,6 +1550,15 @@ export default defineComponent({
                 // this right after a source switch (while the range is saved),
                 // and on a later tick once the re-initialized player settles.
                 this.api.soundFontLoaded.on(() => this.fontStatus = "Sonivox loaded");
+                // A download started for the synthesizer may end once a recording has taken its place.
+                // The recording does not need it, and loading it there pauses the recording.
+                const player = this.api.player;
+                const loadSoundFont = player.loadSoundFont;
+                player.loadSoundFont = (data, append) => {
+                    if (!this.mediaSource) {
+                        loadSoundFont.call(player, data, append);
+                    }
+                };
                 this.api.player?.instance?.worker?.addEventListener("message", ({ data }) => {
                     if (data.cmd === "mytabs.presets") this.presets = data.presets;
                 });
@@ -1178,6 +1574,7 @@ export default defineComponent({
                     }
                     this.barCount = map.barCount;
                     this.sections = map.sections();
+                    this.refreshSync();
                     this.updateCursorInfo(this.api.tickPosition);
 
                     // A new player starts with its own levels. alphaTab sets them
@@ -1220,7 +1617,7 @@ export default defineComponent({
                     this.lastClick = { key: downKey, time: now };
 
                     this.transport.moved();
-                    if (this.playing || isDoubleClick) {
+                    if (this.playing || (isDoubleClick && this.canPlay())) {
                         this.transport.restart();
                     }
                 });
@@ -1240,6 +1637,7 @@ export default defineComponent({
                     this.scoreWarnings = [...routeProblems(score), ...scoreWarnings(score)];
 
                     this.applyColors(score);
+                    this.embeddedSync = score.exportFlatSyncPoints();
 
                     // Track
                     // -1: never picked; auto-select the preferred instrument track
@@ -1348,6 +1746,7 @@ export default defineComponent({
         destroyContainer() {
             // Not through the transport: the player is going away
             countIn.cancel();
+            this.leaveMedia();
             this.transport = null;
             this.undoCursorDelay?.();
             this.undoCursorDelay = null;
@@ -1376,6 +1775,7 @@ export default defineComponent({
             clearTimeout(this.playbackRangeRestoreTimer);
             this.playbackRangeRestoreTimer = undefined;
             this.isCountingIn = false;
+            this.isWaitingForMedia = false;
             this.countInProgress = null;
             this.countInNotice = "";
             this.seekDownBeat = null;
@@ -1533,131 +1933,10 @@ export default defineComponent({
             this.isInitializingAudio = true;
             this.closeAllList();
 
-            const audioPlayer = this.$refs.audioPlayer;
-
-            // Init the audio handler if not exists
-            if (!this.audioHandler) {
-                this.audioHandler = {
-                    get backingTrackDuration() {
-                        const duration = audioPlayer.duration;
-                        return Number.isFinite(duration) ? duration * 1000 : 0;
-                    },
-                    get playbackRate() {
-                        return audioPlayer.playbackRate;
-                    },
-                    set playbackRate(value) {
-                        audioPlayer.playbackRate = value;
-                    },
-                    get masterVolume() {
-                        return audioPlayer.volume;
-                    },
-                    set masterVolume(value) {
-                        audioPlayer.volume = value;
-                    },
-                    seekTo(time) {
-                        audioPlayer.currentTime = time / 1000;
-                    },
-                    play() {
-                        audioPlayer.play();
-                    },
-                    pause() {
-                        audioPlayer.pause();
-                    },
-                };
-
-                let updateTimer = 0;
-                const onTimeUpdate = () => {
-                    // Synth output lacks updatePosition during source switches
-                    this.api?.player?.output?.updatePosition?.(
-                        audioPlayer.currentTime * 1000,
-                    );
-                };
-
-                audioPlayer.addEventListener("timeupdate", onTimeUpdate);
-                audioPlayer.addEventListener("seeked", onTimeUpdate);
-                audioPlayer.addEventListener("play", () => {
-                    window.clearInterval(updateTimer);
-                    this.transport?.mediaPlaying();
-                    this.api?.play();
-                    updateTimer = window.setInterval(onTimeUpdate, 50);
-                });
-
-                // state updates
-                audioPlayer.addEventListener("pause", () => {
-                    // If the audio ended, the "pause" event will also be triggered
-                    // Ignore this, because we have "ended" event to handle it
-                    if (audioPlayer.ended) {
-                        return;
-                    }
-
-                    // Already playing again when the event arrives
-                    if (!audioPlayer.paused) {
-                        return;
-                    }
-
-                    // Ignore the pause caused by restarting with a count-in,
-                    // otherwise it would cancel the pending count-in playback.
-                    if (this.isCountingIn) {
-                        return;
-                    }
-
-                    console.log("[audioPlayer] paused");
-                    this.transport?.mediaPaused();
-                    this.api?.pause();
-                    window.clearInterval(updateTimer);
-                });
-                audioPlayer.addEventListener("ended", () => {
-                    console.log("[audioPlayer] ended");
-
-                    if (!this.api || !this.transport) {
-                        return;
-                    }
-
-                    // The recording may end before the loop does
-                    if (this.isLooping && this.getCountInBars().lap === 0) {
-                        this.api.tickPosition = this.api.playbackRange?.startTick ?? 0;
-                        audioPlayer.play();
-                        return;
-                    }
-                    this.transport.finished(this.isLooping);
-                    if (!this.isLooping) {
-                        this.api.pause();
-                        window.clearInterval(updateTimer);
-                    }
-                });
-                audioPlayer.addEventListener("ratechange", () => {
-                    this.api.playbackSpeed = audioPlayer.playbackRate;
-                });
-            }
-
-            // Bug? If change to EnabledExternalMedia, and this.api.updateSettings(), this sync point can not be applied correctly.
-            // So it must change to EnabledSynthesizer first, then change to EnabledExternalMedia
-            this.api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
-            this.api.updateSettings();
-
-            let found = false;
-            let syncMethod = null;
-            let syncData = null;
-
-            // Get offset from audioList
-            for (const audio of this.audioList) {
-                if (audio.filename === filename) {
-                    this.audio = audio;
-                    syncMethod = audio.syncMethod;
-                    syncData = audio.syncMethod === "advanced" ? audio.advancedSync : audio.simpleSync;
-
-                    if (audio.syncMethod === "advanced") {
-                        this.advancedSync(audio.advancedSync);
-                    } else {
-                        this.simpleSync(audio.simpleSync);
-                    }
-                    found = true;
-                    break;
-                }
-            }
+            const audio = this.audioList.find((audio) => audio.filename === filename);
 
             // Probably provided an audio file not in the list, switch to synth
-            if (!found) {
+            if (!audio) {
                 this.isInitializingAudio = false;
                 notify({
                     type: "error",
@@ -1668,78 +1947,33 @@ export default defineComponent({
                 return;
             }
 
-            this.api.settings.player.playerMode = alphaTab.PlayerMode.EnabledExternalMedia;
-            this.api.updateSettings();
+            this.audio = audio;
+            const audioPlayer = this.$refs.audioPlayer;
+            this.audioSource ??= new AudioSource(audioPlayer, this.mediaEvents());
+            await this.attachMedia(this.audioSource, audio, () => {
+                this.audioSource.open(baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`, this.api.playbackSpeed);
 
-            this.api.player.output.handler = this.audioHandler;
-            this.applyLevels();
-
-            const path = baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`;
-
-            audioPlayer.src = path;
-            audioPlayer.load();
-            audioPlayer.playbackRate = this.api.playbackSpeed;
-
-            // Switching in an external audio element resets it to position 0,
-            // which drags the cursor to the first bar. If a playback range is
-            // highlighted, seek the cursor back to its start once the audio is
-            // actually loaded (earlier seeks are ignored by the element).
-            audioPlayer.addEventListener("loadeddata", () => this.seekToHighlightedRangeStart(), { once: true });
-            audioPlayer.addEventListener("canplay", () => this.seekToHighlightedRangeStart(), { once: true });
-            if (audioPlayer.readyState >= 1) {
-                this.seekToHighlightedRangeStart();
-            }
-
-            this.pause();
-
-            // Re-apply sync points after pause() completes (pause triggers playing watcher which calls updateSettings)
-            await this.$nextTick();
-            if (syncMethod === "advanced") {
-                this.advancedSync(syncData);
-            } else {
-                this.simpleSync(syncData);
-            }
+                // Switching in an external audio element resets it to position 0,
+                // which drags the cursor to the first bar. If a playback range is
+                // highlighted, seek the cursor back to its start once the audio is
+                // actually loaded (earlier seeks are ignored by the element).
+                audioPlayer.addEventListener("loadeddata", () => this.seekToHighlightedRangeStart(), { once: true });
+                audioPlayer.addEventListener("canplay", () => this.seekToHighlightedRangeStart(), { once: true });
+                if (audioPlayer.readyState >= 1) {
+                    this.seekToHighlightedRangeStart();
+                }
+            });
 
             this.isInitializingAudio = false;
         },
 
         async initYoutube(videoID) {
-            this.isInitializingAudio = true;
             this.closeAllList();
 
-            if (!this.youtubePlayer) {
-                await this.initYoutubePlayer();
-            }
-
-            // Bug? If change to EnabledExternalMedia, and this.api.updateSettings(), this sync point can not be applied correctly.
-            // So it must change to EnabledSynthesizer first, then change to EnabledExternalMedia
-            this.api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
-            this.api.updateSettings();
-
-            let found = false;
-            let syncMethod = null;
-            let syncData = null;
-
-            // Get offset from youtubeList
-            for (const yt of this.youtubeList) {
-                if (yt.videoID === videoID) {
-                    this.youtube = yt;
-                    syncMethod = yt.syncMethod;
-                    syncData = yt.syncMethod === "advanced" ? yt.advancedSync : yt.simpleSync;
-
-                    if (yt.syncMethod === "advanced") {
-                        this.advancedSync(yt.advancedSync);
-                    } else {
-                        this.simpleSync(yt.simpleSync);
-                    }
-                    found = true;
-                    break;
-                }
-            }
+            const video = this.youtubeList.find((video) => video.videoID === videoID);
 
             // Probably provided a video ID not in the list, switch to synth
-            if (!found) {
-                this.isInitializingAudio = false;
+            if (!video) {
                 notify({
                     type: "error",
                     title: "Error",
@@ -1749,164 +1983,39 @@ export default defineComponent({
                 return;
             }
 
-            this.api.settings.player.playerMode = alphaTab.PlayerMode.EnabledExternalMedia;
-            this.api.updateSettings();
-
-            this.api.player.output.handler = this.alphaTabYoutubeHandler;
-            this.youtubePlayer.cueVideoById(videoID);
-            this.youtubePlayer.setPlaybackRate(this.api.playbackSpeed);
-            this.pause();
-
-            // Re-apply sync points after pause() completes (pause triggers playing watcher which calls updateSettings)
-            await this.$nextTick();
-            if (syncMethod === "advanced") {
-                this.advancedSync(syncData);
-            } else {
-                this.simpleSync(syncData);
+            const isCurrent = () => this.api && this.currentAudio === "youtube-" + videoID;
+            this.mediaProblem = null;
+            if (!this.youtubeSource) {
+                try {
+                    // Asking twice at once would leave two players on the page
+                    this._youtubeLoading ??= YoutubeSource.create(this.$refs.youtube, this.mediaEvents());
+                    this.youtubeSource = await this._youtubeLoading;
+                } catch (e) {
+                    if (isCurrent()) {
+                        this.mediaProblem = { text: e.message, isFatal: true };
+                    }
+                    return;
+                } finally {
+                    this._youtubeLoading = null;
+                }
+                if (!isCurrent()) {
+                    return;
+                }
             }
 
+            this.isInitializingAudio = true;
+            this.youtube = video;
+            await this.attachMedia(this.youtubeSource, video, () => this.youtubeSource.open(videoID, this.api.playbackSpeed));
             this.isInitializingAudio = false;
         },
 
-        async initYoutubePlayer() {
-            const ytWarning = setTimeout(() => {
-                notify({
-                    type: "warning",
-                    title: "Warning",
-                    text: "If YouTube is taking too long to load, please refresh the page.",
-                });
-            }, 5000);
-
-            this.$refs.youtube.innerHTML = "";
-
-            const isScriptLoaded = typeof YT !== "undefined";
-            console.log("isScriptLoaded:", isScriptLoaded);
-
-            // Create playerElement inside this.$refs.youtube
-            const playerElement = document.createElement("div");
-            this.$refs.youtube.appendChild(playerElement);
-
-            if (!isScriptLoaded) {
-                const tag = document.createElement("script");
-                tag.src = "https://www.youtube.com/player_api";
-                const firstScriptTag = document.getElementsByTagName("script")[0];
-                firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-                console.log("Loading YouTube API");
-
-                const youtubeApiReady = Promise.withResolvers();
-                window.onYouTubePlayerAPIReady = youtubeApiReady.resolve;
-                await youtubeApiReady.promise;
-                console.log("YouTube API ready");
-
-                // Now Youtube Script is loaded
-                // The YT object is now available globally, even if vue route changed. Be careful.
+        retryMedia() {
+            this.leaveMedia();
+            if (this.isVideo) {
+                this.initYoutube(this.currentAudio.substring(8));
             } else {
-                console.log("YouTube API already loaded");
+                this.initAudio(this.currentAudio.substring(6));
             }
-
-            const youtubePlayerReady = Promise.withResolvers();
-            let currentTimeInterval = 0;
-            const player = new YT.Player(playerElement, {
-                height: "180",
-                width: "320",
-                //videoId: videoID,
-                playerVars: { "autoplay": 0 }, // we do not want autoplay
-                events: {
-                    "onReady": (e) => {
-                        youtubePlayerReady.resolve();
-                    },
-
-                    // when the player state changes we update alphatab accordingly.
-                    "onStateChange": (e) => {
-                        //
-                        switch (e.data) {
-                            case YT.PlayerState.PLAYING:
-                                currentTimeInterval = window.setInterval(() => {
-                                    this.api?.player?.output?.updatePosition?.(player.getCurrentTime() * 1000);
-                                }, 50);
-                                this.transport?.mediaPlaying();
-                                this.api?.play();
-                                break;
-                            case YT.PlayerState.ENDED:
-                                window.clearInterval(currentTimeInterval);
-                                this.transport?.finished(false);
-                                this.api?.stop();
-                                break;
-                            case YT.PlayerState.PAUSED:
-                                window.clearInterval(currentTimeInterval);
-                                // Ignore the pause caused by restarting with a count-in,
-                                // otherwise it would cancel the pending count-in playback.
-                                if (this.isCountingIn) {
-                                    break;
-                                }
-                                this.transport?.mediaPaused();
-                                this.api?.pause();
-                                break;
-                            default:
-                                break;
-                        }
-                    },
-                    "onPlaybackRateChange": (e) => {
-                        this.api.playbackSpeed = e.data;
-                    },
-                    "onError": (e) => {
-                        youtubePlayerReady.reject(e);
-                    },
-                },
-            });
-
-            await youtubePlayerReady.promise;
-            console.log("YouTube Player ready");
-
-            let initialSeek = -1;
-            let isSilenced = false;
-            const alphaTabYoutubeHandler = {
-                get backingTrackDuration() {
-                    return player.getDuration() * 1000;
-                },
-                get playbackRate() {
-                    console.log("Get playback rate:", player.getPlaybackRate());
-                    return player.getPlaybackRate();
-                },
-                set playbackRate(value) {
-                    console.log("Set playback rate:", value);
-                    player.setPlaybackRate(value);
-                },
-                get masterVolume() {
-                    return player.getVolume() / 100;
-                },
-                // The volume is set in YouTube's own player. Ours only silences it.
-                set masterVolume(value) {
-                    if ((value === 0) !== isSilenced) {
-                        isSilenced = value === 0;
-                        isSilenced ? player.mute() : player.unMute();
-                    }
-                },
-                seekTo(time) {
-                    if (
-                        player.getPlayerState() !== YT.PlayerState.PAUSED &&
-                        player.getPlayerState() !== YT.PlayerState.PLAYING
-                    ) {
-                        initialSeek = time / 1000;
-                    } else {
-                        player.seekTo(time / 1000);
-                    }
-                },
-                play() {
-                    player.playVideo();
-                    if (initialSeek >= 0) {
-                        player.seekTo(initialSeek);
-                        initialSeek = -1;
-                    }
-                },
-                pause() {
-                    player.pauseVideo();
-                },
-            };
-
-            this.youtubePlayer = player;
-            this.alphaTabYoutubeHandler = alphaTabYoutubeHandler;
-            clearTimeout(ytWarning);
         },
 
         getStaveProfile() {
@@ -2041,19 +2150,22 @@ export default defineComponent({
                         syncMethod: this.youtube.syncMethod,
                         simpleSync: this.youtube.simpleSync,
                         advancedSync: this.youtube.advancedSync,
+                        route: this.youtube.syncMethod === "advanced" ? this.youtube.route : undefined,
                     }),
                 });
 
                 await checkFetch(res);
+                return true;
             } catch (e) {
                 generalError(e);
+                return false;
             }
         },
 
         async saveAudio() {
             let res;
             try {
-                res = await fetch(baseURL + `/api/tab/${this.tabID}/audio/${this.audio.filename}`, {
+                res = await fetch(baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(this.audio.filename)}`, {
                     method: "POST",
                     credentials: "include",
                     headers: {
@@ -2063,12 +2175,15 @@ export default defineComponent({
                         syncMethod: this.audio.syncMethod,
                         simpleSync: this.audio.simpleSync,
                         advancedSync: this.audio.advancedSync,
+                        route: this.audio.syncMethod === "advanced" ? this.audio.route : undefined,
                     }),
                 });
 
                 await checkFetch(res);
+                return true;
             } catch (e) {
                 generalError(e);
+                return false;
             }
         },
 
@@ -2091,7 +2206,7 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="main" :class='{ "light": this.setting.scoreColor === "light" }'>
+    <div class="main" :class='{ "light": this.setting.scoreColor === "light", "with-video": isVideo }'>
         <h1>{{ tab.title }}</h1>
         <h2>{{ tab.artist }}</h2>
         <div class="key-signature badge bg-secondary" v-if="keySignature && setting.showKeySignature">
@@ -2102,7 +2217,8 @@ export default defineComponent({
         <!-- Just add a margin, don't let youtube player overlay the tab -->
         <div :class='{ "yt-margin": currentAudio.startsWith(`youtube-`) }'></div>
 
-        <div class="count-in-display" v-if="countInProgress">
+        <div class="count-in-display" v-if="isWaitingForMedia" role="status">Waiting for the recording…</div>
+        <div class="count-in-display" v-else-if="countInProgress">
             <span class="visually-hidden" role="status">Lead-in: {{ countInProgress.bars }} bars</span>
             <div aria-hidden="true">
                 <span class="beat" :class="{ accent: countInProgress.beat === 1 }">{{ countInProgress.beat }}</span>
@@ -2111,6 +2227,18 @@ export default defineComponent({
                 <span class="duration">{{ (countInProgress.durationMs / 1000).toFixed(1) }} s</span>
             </div>
             <div class="notice" role="status">{{ countInNotice }}</div>
+        </div>
+
+        <div class="click-notice" role="status" v-if="clickNotice && !isCountingIn">{{ clickNotice }}</div>
+
+        <div class="media-problem" role="alert" v-if="mediaProblem">
+            <span>{{ mediaProblem.text }}</span>
+            <button type="button" class="btn btn-primary" @click="audioSynth()">Use Synth</button>
+            <button type="button" class="btn btn-secondary" v-for="audio in audioList.filter((audio) => currentAudio !== `audio-${audio.filename}`).slice(0, 2)" :key="audio.filename" @click="audioFile(audio.filename)">
+                Use {{ audio.filename }}
+            </button>
+            <button type="button" class="btn btn-secondary" v-if="mediaProblem.isFatal" @click="retryMedia()">Try again</button>
+            <button type="button" class="btn btn-secondary" v-else @click="mediaProblem = null">Close</button>
         </div>
 
         <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
@@ -2218,11 +2346,11 @@ export default defineComponent({
                 </button>
                 <button
                     class="btn btn-secondary metronome"
-                    :title='synthOnlyReason || "N"'
+                    :title='metronomeReason || "N"'
                     :aria-pressed="enableMetronome"
-                    :aria-disabled="!!synthOnlyReason"
+                    :aria-disabled="!!metronomeReason"
                     @click="toggleMetronome()"
-                    :class="{ active: enableMetronome, disabled: !!synthOnlyReason }"
+                    :class="{ active: enableMetronome, disabled: !!metronomeReason }"
                 >
                     <font-awesome-icon :icon='["fas", "check"]' v-if="enableMetronome" />
                     Metronome
@@ -2262,6 +2390,22 @@ export default defineComponent({
                 :latency="audioLatency"
                 @update:latency="setLatency"
                 @close="showPractice = false"
+            />
+
+            <SyncEditor
+                v-if="showSyncEditor && editableMedia"
+                class="list"
+                :key="currentAudio"
+                :media="editableMedia"
+                :bars="getBarMap()"
+                :first-bar="cursor.bar"
+                :changed-bar="changedBar"
+                :is-previewing="isPreviewing"
+                :media-time="currentMediaTime"
+                @preview="previewMarks"
+                @stop="stopPreview"
+                @confirm="confirmMarks"
+                @close="closeSyncEditor"
             />
 
             <TrackMixer
@@ -2312,6 +2456,8 @@ export default defineComponent({
                     <div class="name">No Audio (Mute)</div>
                 </div>
 
+                <button type="button" class="btn btn-secondary ms-4 mt-3" v-if="isLoggedIn && editableMedia && !mediaProblem?.isFatal" @click="openSyncEditor()">Sync marks…</button>
+
                 <div class="ms-4 me-4 mt-3 mb-3" v-if="isLoggedIn">
                     <router-link :to="`/tab/${tab.id}/edit/audio`">Add Youtube or Audio File...</router-link>
                 </div>
@@ -2340,6 +2486,8 @@ export default defineComponent({
 @import "../styles/vars.scss";
 
 $toolbar-height: 60px;
+// Same as the player in youtube-source.ts
+$youtube-width: 356px;
 $youtube-height: 200px;
 
 // Light Score
@@ -2402,6 +2550,78 @@ $youtube-height: 200px;
     bottom: $toolbar-height + 20px;
     right: 20px;
     z-index: 1001;
+}
+
+.click-notice,
+.media-problem {
+    position: fixed;
+    bottom: $toolbar-height + 20px;
+    left: 20px;
+    z-index: 1002;
+    max-width: min(420px, calc(100vw - 40px));
+    padding: 10px 16px;
+    border-radius: 6px;
+    background-color: rgba(50, 57, 62, 0.95);
+    color: white;
+}
+
+.media-problem {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    border: 1px solid #d9a441;
+
+    span {
+        flex-basis: 100%;
+    }
+
+    .btn {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+// Nothing may cover the video (N13)
+.with-video {
+    .count-in-display {
+        left: calc((100% - #{$youtube-width}) / 2);
+    }
+
+    .follow-button {
+        right: $youtube-width + 20px;
+    }
+
+    @media (max-width: 900px) {
+        .count-in-display,
+        .follow-button,
+        .click-notice,
+        .media-problem {
+            bottom: $toolbar-height + $youtube-height + 20px;
+        }
+
+        .count-in-display {
+            left: 50%;
+        }
+
+        .follow-button {
+            right: 20px;
+        }
+
+        .toolbar .list,
+        .toolbar .practice-panel {
+            bottom: $toolbar-height + $youtube-height;
+            max-height: calc(100vh - #{$toolbar-height + $youtube-height + 20px});
+        }
+    }
+
+    .toolbar .practice-panel {
+        margin-right: $youtube-width;
+
+        @media (max-width: 900px) {
+            margin-right: 0;
+        }
+    }
 }
 
 .score-view {
@@ -2537,7 +2757,7 @@ $youtube-height: 200px;
         white-space: nowrap;
 
         .player {
-            height: 180px;
+            height: $youtube-height;
         }
 
         .sync-offset {
@@ -2603,7 +2823,7 @@ $padding: 20px;
     bottom: $toolbar-height;
     left: 15px;
     min-width: 400px;
-    overflow: scroll;
+    overflow: auto;
     max-height: calc(100vh - 90px);
 
     z-index: 1;

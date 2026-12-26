@@ -53,4 +53,53 @@ test.describe("youtube source", () => {
             .poll(() => page.evaluate(() => window.api.timePosition ?? 0), { timeout: 30_000 })
             .toBeGreaterThan(200);
     });
+
+    test("R55 N13 the real player: position, speed, pause, seek, and it stops when leaving", async ({ page, request }) => {
+        test.setTimeout(90_000);
+        await waitForDemoTab(request);
+        await page.goto(`/tab/${TAB_ID}?audio=youtube-${YOUTUBE_VIDEO_ID}`);
+        await page.waitForFunction(() => window.mediaClick && window.api?.settings?.player?.playerMode === 4, undefined, { timeout: 60_000 });
+        const state = () => page.evaluate(() => window.mediaClick.state);
+        const position = () => page.evaluate(() => window.mediaClick.position ?? 0);
+
+        // Without marks there is no click, but the position is followed
+        await page.getByRole("button", { name: "Play" }).click();
+        await expect.poll(position, { timeout: 30_000 }).toBeGreaterThan(1500);
+        const samples = await page.evaluate(async () => {
+            const list = [];
+            for (let i = 0; i < 40; i++) {
+                // Null while the video stops to load
+                const { position } = window.mediaClick;
+                list.push(position === null ? NaN : position - performance.now());
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            return list.filter(Number.isFinite);
+        });
+        const spread = Math.max(...samples) - Math.min(...samples);
+        console.log(`Projected position over 4 s: spread ${Math.round(spread)} ms, ${samples.length} of 40 steady`);
+        // If the video stopped to load, the positions before and after are not comparable
+        if (samples.length === 40) {
+            expect(spread).toBeLessThan(100);
+        }
+        console.log("Suspensions:", JSON.stringify(await page.evaluate(() => window.mediaClick.suspensions)));
+
+        await page.locator("#speed").fill("75");
+        await page.locator("#speed").blur();
+        await expect.poll(() => page.evaluate(() => window.api.player.output.handler.playbackRate)).toBe(0.75);
+        await page.locator("#speed").fill("250");
+        await page.locator("#speed").blur();
+        await expect(page.locator("#speed")).not.toHaveValue("250");
+
+        await page.getByRole("button", { name: "Pause" }).click();
+        await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(0);
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
+        await page.getByRole("button", { name: "Play" }).click();
+        await expect.poll(position, { timeout: 20_000 }).toBeGreaterThan(0);
+
+        await page.click(".audio-selector .button");
+        await page.locator(".audio-list .audio.item", { hasText: "Synth" }).click();
+        await expect(page.locator(".player iframe")).toBeHidden();
+        expect(await state()).toBe("none");
+    });
 });

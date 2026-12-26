@@ -1,5 +1,6 @@
 <script>
 import { defineComponent } from "vue";
+import { parseMarks } from "../../../backend/sync-map.ts";
 
 export default defineComponent({
     props: {
@@ -24,6 +25,11 @@ export default defineComponent({
             simpleSyncSecond: 0,
             advancedSyncInternal: "",
         };
+    },
+    computed: {
+        problems() {
+            return parseMarks(this.advancedSyncInternal).problems;
+        },
     },
     watch: {
         syncMethodInternal(newMethod) {
@@ -74,11 +80,13 @@ export default defineComponent({
                     You can use this to sync the song bar by bar.
                 </p>
                 <p>
-                    \sync {Bar} {Occurence} {Offset}
+                    \sync {Bar} {Occurence} {Offset} {Position}
                 </p>
                 <ul>
                     <li>Bar: 0 is the first bar</li>
+                    <li>Occurence: 0 is the first time the bar is played</li>
                     <li>Offset: In milliseconds (ms) (1000ms = 1s)</li>
+                    <li>Position: Optional, part of the bar already played, from 0 to 1</li>
                 </ul>
                 <p>Visual Tool: <a href="https://alphatab.net/docs/playground" target="_blank">https://alphatab.net/docs/playground</a>, and generate alphaTex Sync Points.</p>
             </div>
@@ -92,6 +100,8 @@ export default defineComponent({
                 "\\sync 16 0 35425"'
             >
                             </textarea>
+            <div class="text-warning mt-2" role="status" v-for="problem in problems" :key="problem">{{ problem }}</div>
+            <div class="text-info mt-2">To use the metronome with this recording, confirm the marks in the player: Audio, Sync marks.</div>
         </div>
     </div>
 </template>

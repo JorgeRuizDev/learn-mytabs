@@ -175,11 +175,24 @@ console.log("[e2e] Added youtube fixture video M7lc1UVf-VE to demo tab");
 ${[4, 4, 4, 4, 3, 3].map((n) => quarters("3.3", n)).join(" | ")}`;
     const settings = new Settings();
     const score = importer.ScoreLoader.loadAlphaTex(tex, settings);
-    const id = await createTab(new exporter.Gp7Exporter().export(score, settings), "gp", "Patio de sal", "Dúo Índigo", "patio.gp");
+    const file = new exporter.Gp7Exporter().export(score, settings);
+    const id = await createTab(file, "gp", "Patio de sal", "Dúo Índigo", "patio.gp");
     await updateConfigJSON(id, async (config) => {
         config.tab.public = true;
     });
     console.log("[e2e] Created practice fixture tab", id);
+
+    // The same score with a recording and a simulated video, and a version with one more bar before bar 5
+    const longer = importer.ScoreLoader.loadAlphaTex(tex.replace("\\ts 3 4 \\tempo 90", `${quarters("7.3", 4)} |\n\\ts 3 4 \\tempo 90`).replace("3.3.4 3.3.4 3.3.4 3.3.4 |", (bar) => `${bar} ${bar}`), settings);
+    const recorded = await createTab(file, "gp", "Patio grabado", "", "patio.gp");
+    await addAudio(await getTab(recorded), await encodeOgg(makeTone(20, 220)), "patio.ogg");
+    await addYoutube(recorded, "simulated-video");
+    const longerId = await createTab(new exporter.Gp7Exporter().export(longer, settings), "gp", "Patio con un compás más", "", "patio.gp");
+    for (const tabId of [recorded, longerId]) {
+        await updateConfigJSON(tabId, async (config) => {
+            config.tab.public = true;
+        });
+    }
 }
 
 const { study } = await import("./study.ts");

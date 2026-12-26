@@ -38,7 +38,7 @@ La columna **Fork** compara cada requisito con el código de partida (It's MyTab
 | R12 | Imprescindible | ✅ Hecho | Seguir el pulso visible y permitir desplazamiento manual sin interrumpir la reproducción. Volver a centrar a petición. | F04, F06 · D01 |
 | R13 | Imprescindible | ✅ Hecho | Activar un bucle de uno o más compases, ajustar ambos extremos con puntero o teclado, repetir, pausar y salir sin modificar la escritura. | F07 · O09, D01 |
 | R14 | Imprescindible | ✅ Hecho | Configurar entre 0 y 8 compases de entrada. Dar a las vueltas modos sin cuenta, heredada o personalizada. Mostrar compás, total, pulso y duración, adaptar métrica y velocidad al destino y admitir cancelación. | F08, F25 · O08–O09 y ampliación propia |
-| R15 | Imprescindible | 🟡 Parcial | Dar un clic continuo opcional y acentuar el primer pulso. Respetar tempo y métrica y explicar incompatibilidades de fuente. | F08 · O08 |
+| R15 | Imprescindible | ✅ Hecho | Dar un clic continuo opcional y acentuar el primer pulso. Respetar tempo y métrica y explicar incompatibilidades de fuente. | F08 · O08 |
 | R16 | Imprescindible | ✅ Hecho | Modificar la velocidad de práctica con porcentaje, pasos de un BPM y restablecimiento. Conservar altura sintetizada, mapa de tempo y partitura. | F09 · O07, D06 |
 | R17 | Deseable | 🟡 Parcial | Transponer escucha o presentación por semitonos. Comprobar digitaciones y permitir volver al original. | F09 · O11, D06 |
 | R18 | Imprescindible | ✅ Hecho | Elegir pista sin saltar de posición, ajustar volumen general e individual por pista instrumental, silencio general, solo y silencio por pista, y restaurar la mezcla. | F10 · O10 y petición propia |
@@ -72,7 +72,7 @@ La columna **Fork** compara cada requisito con el código de partida (It's MyTab
 
 | ID | Prioridad | Fork | Requisito | Origen |
 |---|---|---|---|---|
-| R39 | Imprescindible | 🟡 Parcial | Vincular audio propio, alinear pulsos y grabación, cambiar de fuente, invalidar alineación afectada por cambios estructurales y recuperar síntesis si falta el archivo. | F09, F18 · O08, O15 |
+| R39 | Imprescindible | ✅ Hecho | Vincular audio propio, alinear pulsos y grabación, cambiar de fuente, invalidar alineación afectada por cambios estructurales y recuperar síntesis si falta el archivo. | F09, F18 · O08, O15 |
 | R40 | Futuro | ❌ Falta | Generar localmente una propuesta de transcripción con parámetros rítmicos e instrumentales, cancelable y separada del original. | F18 · O05, O15, D05 |
 | R41 | Imprescindible | 🟡 Parcial | Importar obras multipista completas en las versiones de Guitar Pro verificadas, con sus instrumentos, notas, ritmos, forma, afinaciones, tempos, métricas y textos representables, y abrirlas para ensayo. Inspeccionar resultados y pérdidas antes de crear o sustituir con respaldo. Incorporar MusicXML después de validar Guitar Pro. | F19 · O15 y prioridad actual |
 | R42 | Deseable | ❌ Falta | Exportar MusicXML y MIDI e imprimir pistas y páginas elegidas con previsualización. Avisar de elementos que el destino no representa. | F19 · O06, D06 |
@@ -95,7 +95,7 @@ Las prioridades de esta sección corresponden a la ampliación solicitada. El so
 | R52 | Imprescindible | ❌ Falta | Programar avisos por pulsos, compases o segundos, con volumen, pasadas y repetición configurables. Recalcular tras cambios de tempo, búsqueda, pausa y vuelta. Proteger los destinos eliminados. | F08, F23, F25 |
 | R53 | Deseable | ❌ Falta | Ofrecer conversión selectiva de textos y secciones recuperables de Guitar Pro, conservando el original y detectando duplicados. | F19, F23 · T04 |
 | R54 | Imprescindible | 🟡 Parcial | Asociar un vídeo de YouTube mediante reproductor oficial visible. Crear, validar, ajustar y guardar por versión el mapa de pulsos a tiempo de vídeo, con tramos de tempo variable. | F24 · T05–T06 |
-| R55 | Imprescindible | ❌ Falta | Mantener el clic independiente alineado a tiempo y velocidad de vídeo confirmados. Gestionar pausa, carga, saltos, velocidad rechazada, pérdida de sincronía, bloqueo de inicio y vídeo no insertable. | F24 · T05 |
+| R55 | Imprescindible | 🟡 Parcial | Mantener el clic independiente alineado a tiempo y velocidad de vídeo confirmados. Gestionar pausa, carga, saltos, velocidad rechazada, pérdida de sincronía, bloqueo de inicio y vídeo no insertable. | F24 · T05 |
 | R56 | Imprescindible | 🟡 Parcial | Coordinar cuenta inicial y entre vueltas, A–B, avisos y feedback del micrófono con vídeo o fuente local. Invalidar eventos antiguos y evitar valoración en esperas y saltos. | F25 |
 
 ## Mezcla por instrumento y portabilidad web
@@ -135,7 +135,7 @@ Las prioridades de esta sección corresponden a la ampliación solicitada. El so
 | N09 | Imprescindible | ❌ Falta | Usar Web Audio y AudioWorklet en equipos compatibles. Metas de percentil 95 desde ataque físico hasta indicador visible de ritmo ≤ 80 ms y altura estable ≤ 150 ms en notas aisladas de 82–440 Hz sostenidas al menos 250 ms. Medir aparte el registro grave. | F20, F22 · T01–T02 |
 | N10 | Imprescindible | ❌ Falta | Mantener captura y análisis locales. No guardar audio de micrófono ni enviarlo por red. Liberar entrada al detener, cerrar o desconectar. Separar explícitamente la conexión de vídeo y la escucha. | F20, F24 |
 | N11 | Imprescindible | ❌ Falta | Medir calidad aparte de rapidez. Meta sobre el conjunto controlado de CA-N11 de al menos 95 % de emparejamientos correctos y como máximo 2 % de falsos aciertos en controles negativos. Publicar cobertura. | F21–F22 · meta local |
-| N12 | Imprescindible | ❌ Falta | En tramos estables de vídeo con mapa validado, objetivo de desfase absoluto clic–pulso ≤ 60 ms en percentil 95. Identificar pérdida de sincronía y suspender eventos si el error estimado supera 100 ms. | F24–F25 · meta por validar |
+| N12 | Imprescindible | 🟡 Parcial | En tramos estables de vídeo con mapa validado, objetivo de desfase absoluto clic–pulso ≤ 60 ms en percentil 95. Identificar pérdida de sincronía y suspender eventos si el error estimado supera 100 ms. | F24–F25 · meta por validar |
 | N13 | Imprescindible | ✅ Hecho | No descargar, separar, modificar ni analizar la señal de YouTube. Mantener el reproductor visible y sin elementos encima. El vídeo solo aporta estado temporal al motor de ensayo. | F24 · T05–T06 |
 | N14 | Imprescindible | 🟡 Parcial | Admitir uso web sin instalación, preparación sin conexión y gestión de falta de espacio. Validar en los motores Chromium, Firefox y WebKit, y confirmar el audio en equipos reales. | F26 · plan web |
 | N15 | Imprescindible | ❌ Falta | Cargar biblioteca y buscador sin el editor, banco de sonidos, vídeo ni análisis pesado. Meta inicial ≤ 200 KiB de JS y CSS comprimidos en la ruta de biblioteca. | F01, F26 |

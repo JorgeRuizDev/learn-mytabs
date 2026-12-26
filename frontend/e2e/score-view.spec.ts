@@ -88,6 +88,8 @@ test("M · rehearse the bridge at 75% and switch tracks while playing", async ({
     await bass.locator(".solo").click();
     await page.locator(".track-selector .button").click();
     await page.getByRole("button", { name: "Loop", exact: true }).click();
+    // Typing before the loop is shown would mix both numbers
+    await expect(page.getByLabel("Last bar")).toHaveValue("9");
     await page.getByLabel("Last bar").fill("10");
     await page.getByLabel("Last bar").press("Enter");
     await page.locator("#speed").fill("75");

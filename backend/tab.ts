@@ -3,6 +3,7 @@ import * as fs from "@std/fs";
 import * as path from "@std/path";
 import { AudioData, AudioDataSchema, ConfigJSON, ConfigJSONSchema, SyncRequest, TabInfo, TabInfoSchema, UpdateTabFav, UpdateTabInfo, Youtube, YoutubeSchema } from "./zod.ts";
 import { kv } from "./db.ts";
+import { checkConfirmedSync } from "./sync-map.ts";
 import { removePartialWrites, writeFileAtomic, writeTextFileAtomic } from "./atomic.ts";
 import sanitize from "sanitize-filename";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
@@ -449,6 +450,7 @@ export async function updateConfigJSON(id: string, callback: (config: ConfigJSON
 }
 
 export async function updateAudio(tab: TabInfo, filename: string, data: SyncRequest) {
+    checkConfirmedSync(data);
     checkAudioFormat(filename);
     checkFilename(filename);
 
@@ -486,6 +488,7 @@ export async function addYoutube(id: string, videoID: string) {
 }
 
 export async function updateYoutube(id: string, videoID: string, data: SyncRequest) {
+    checkConfirmedSync(data);
     await updateConfigJSON(id, async (config) => {
         const existingIndex = config.youtube.findIndex((y: Youtube) => y.videoID === videoID);
         const youtubeData = YoutubeSchema.parse({

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { openTab, selectBars, waitForDemoTab } from "./helpers.ts";
+import { openTab, playbackRange, selectBars, waitForDemoTab } from "./helpers.ts";
 
 test.describe("track controls", () => {
     test("track list opens, lists the tracks and closes", async ({ page, request }) => {
@@ -75,21 +75,21 @@ test.describe("track controls", () => {
         await expect(volumeInput).toHaveValue("60");
     });
 
-    test("switching track clears the highlighted range", async ({ page, request }) => {
+    test("switching track keeps the highlighted range", async ({ page, request }) => {
         await waitForDemoTab(request);
         await openTab(page, "synth");
 
-        await selectBars(page, 1, 3);
+        const range = await selectBars(page, 1, 3);
         await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
 
         await page.click(".track-selector .button");
         await page.locator(".track-list .track .name").nth(1).click();
 
-        await expect.poll(() => page.evaluate(() => window.api.playbackRange)).toBeNull();
-        await expect(page.getByRole("button", { name: "Restart" })).toBeHidden();
-        await expect(page.locator(".at-selection-handle-start")).toBeHidden();
-        await expect(page.locator(".at-selection-close")).toBeHidden();
+        await expect(page.locator(".track-selector .button")).toContainText(await page.evaluate(() => window.api.score.tracks[1].name));
+        expect(await playbackRange(page)).toEqual(range);
+        await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
+        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
     test("switching to the drums track while playing keeps the position", async ({ page, request }) => {

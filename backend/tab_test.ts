@@ -578,3 +578,26 @@ Deno.test.afterAll(async () => {
     await fs.emptyDir(tempDir);
     await Deno.remove(tempDir);
 });
+
+Deno.test("CA-R39 CA-R54 a confirmed map is kept, a wrong one changes nothing, old data is still read", async () => {
+    const id = await createTab(new Uint8Array([1]), "gp", "Sync Test", "", "sync.gp");
+    const tab = await getTab(id);
+    await addAudio(tab, new Uint8Array([1, 2]), "song.mp3");
+    const map = { syncMethod: "advanced" as const, simpleSync: 0, advancedSync: "\\sync 0 0 10000\n\\sync 1 0 12000", route: "0-1:3840:4/4" };
+    await updateAudio(tab, "song.mp3", map);
+    await addYoutube(id, "video");
+    await updateYoutube(id, "video", map);
+
+    const inverted = { ...map, advancedSync: "\\sync 0 0 12000\n\\sync 1 0 10000" };
+    await assertRejects(() => updateAudio(tab, "song.mp3", inverted), Error, "must be later");
+    await assertRejects(() => updateYoutube(id, "video", inverted), Error, "must be later");
+    let config = await getConfigJSON(id);
+    assertEquals(config!.audio[0], { filename: "song.mp3", ...map });
+    assertEquals(config!.youtube[0], { videoID: "video", ...map });
+
+    // Marks from before there was a confirmation
+    const { route: _route, ...old } = map;
+    await updateAudio(tab, "song.mp3", old);
+    config = await getConfigJSON(id);
+    assertEquals([config!.audio[0].advancedSync, config!.audio[0].route], [map.advancedSync, undefined]);
+});

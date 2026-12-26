@@ -1,5 +1,6 @@
 import { io } from "socket.io-client";
 import { midiProgramCodeList } from "../../backend/common.ts";
+import { parseMarks } from "../../backend/sync-map.ts";
 import { notify } from "@kyvg/vue3-notification";
 import { SettingSchema } from "./zod.ts";
 
@@ -119,33 +120,12 @@ export function generalError(e: unknown): void {
  * @param alphaTexString
  */
 export function convertAlphaTexSyncPoint(alphaTexString: string) {
-    // To array each line
-    const lines = alphaTexString.split("\n");
-
-    const syncPoints = [];
-
-    for (const line of lines) {
-        if (line.trim().startsWith("\\sync")) {
-            const parts = line.split(" ");
-
-            const barIndex = parseInt(parts[1]);
-            const barOccurence = parseInt(parts[2]);
-            const millisecondOffset = parseInt(parts[3]);
-            let barPosition = 0;
-            if (parts[4]) {
-                barPosition = parseInt(parts[4]);
-            }
-
-            syncPoints.push({
-                barIndex,
-                barOccurence,
-                millisecondOffset,
-                barPosition,
-            });
-        }
-    }
-
-    return syncPoints;
+    return parseMarks(alphaTexString).marks.map(({ bar, pass, ms, position }) => ({
+        barIndex: bar,
+        barOccurence: pass,
+        millisecondOffset: ms,
+        barPosition: position,
+    }));
 }
 
 export function getSetting() {

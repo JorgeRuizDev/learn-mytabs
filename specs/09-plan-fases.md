@@ -2,7 +2,7 @@
 
 [Requisitos](03-requisitos.md) · [Estado del fork](08-seguimiento.md) · [Pruebas](05-criterios-aceptacion.md) · [Decisiones pendientes](06-preguntas-abiertas.md)
 
-**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0, 1 y 2 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. Sustituye al orden de entrega de [03](03-requisitos.md).
+**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0 a 4 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. La fase 4 sigue abierta: R54, R55 y N12 esperan medirse con el vídeo V. Sustituye al orden de entrega de [03](03-requisitos.md).
 
 ## Reglas del plan
 
@@ -96,6 +96,7 @@ Ensayar sobre la grabación real con el clic en su sitio.
 - **Avanza:** R56, entrada, vueltas y A–B con vídeo o audio.
 - **Se cierra con:** CA-R15, CA-R39, CA-R54, CA-R55, CA-N12 y CA-N13 con el vídeo V.
 - **Riesgo:** Medio. YouTube no garantiza arranques exactos.
+- **Queda:** un vídeo V con pulsos conocidos para CA-R54, CA-R55 y CA-N12. Lo demás está en [08](08-seguimiento.md#fase-4--implementación-y-validación).
 
 <a id="fase-5"></a>
 
@@ -219,7 +220,7 @@ Se eligen una a una al terminar. No es un bloque.
 | R12 | Seguimiento | Imprescindible | Parcial | — | 1 |
 | R13 | Bucle | Imprescindible | Parcial | — | 1 |
 | R14 | Entrada | Imprescindible | Parcial | 0 | 1 |
-| R15 | Metrónomo | Imprescindible | Parcial | 1 | 4 |
+| R15 | Metrónomo | Imprescindible | Hecho | 1 | 4 |
 | R16 | Velocidad | Imprescindible | Parcial | — | 1 |
 | R17 | Transposición | Deseable | Falta | 1 | 13 |
 | R18 | Pistas, solo y silencio | Imprescindible | Parcial | — | 2 |
@@ -243,7 +244,7 @@ Se eligen una a una al terminar. No es un bloque.
 | R36 | Autoguardado | Imprescindible | Falta | — | 9 |
 | R37 | Versiones | Imprescindible | Falta | — | 11 |
 | R38 | Comparar versiones | Deseable | Falta | — | 11 |
-| R39 | Audio propio | Imprescindible | Parcial | — | 4 |
+| R39 | Audio propio | Imprescindible | Hecho | — | 4 |
 | R40 | Transcripción | Futuro | Falta | — | 13 |
 | R41 | Importación | Imprescindible | Parcial | — | 3 |
 | R42 | MusicXML, MIDI e impresión | Deseable | Falta | — | 13 |
@@ -259,7 +260,7 @@ Se eligen una a una al terminar. No es un bloque.
 | R52 | Programar cues | Imprescindible | Falta | — | 6 |
 | R53 | Cues desde Guitar Pro | Deseable | Falta | 6 | 13 |
 | R54 | Mapa de YouTube | Imprescindible | Parcial | — | 4 |
-| R55 | Clic con vídeo | Imprescindible | Falta | — | 4 |
+| R55 | Clic con vídeo | Imprescindible | Parcial | — | 4 |
 | R56 | Ensayo coordinado | Imprescindible | Parcial | 4, 6, 7 | 8 |
 | R57 | Volumen por pista | Imprescindible | Parcial | 0 | 2 |
 | R58 | Niveles separados | Imprescindible | Falta | 2 | 6 |
@@ -284,7 +285,7 @@ Se eligen una a una al terminar. No es un bloque.
 | N09 | Latencia de escucha | Imprescindible | Falta | — | 7 |
 | N10 | Micrófono privado | Imprescindible | Falta | — | 7 |
 | N11 | Calidad de detección | Imprescindible | Falta | — | 7 |
-| N12 | Sincronía con vídeo | Imprescindible | Falta | — | 4 |
+| N12 | Sincronía con vídeo | Imprescindible | Parcial | — | 4 |
 | N13 | Uso correcto de YouTube | Imprescindible | Hecho | — | 4 |
 | N14 | Preparación sin conexión | Imprescindible | Parcial | — | 12 |
 | N15 | Carga ligera | Imprescindible | Falta | — | 5 |

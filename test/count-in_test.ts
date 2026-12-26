@@ -36,6 +36,7 @@ function fakeClock() {
     const pending = new Set<number>();
     const clock: ClickClock = {
         ready: () => Promise.resolve(),
+        latency: () => 0,
         now: () => performance.now(),
         click(at) {
             pending.add(at);

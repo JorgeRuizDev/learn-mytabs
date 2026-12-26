@@ -1,28 +1,13 @@
 // Practice cases of specs/05 with score A ("Patio de sal"). Bars are one-based in the names.
 import { expect, type Page, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, barStartTick, beatPosition, currentBarIndex, findTabId, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, findTabId, logClicks, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
 
 /** Measures time, so `deno task verify` runs it with less load. */
 const TIMING = { tag: "@timing" };
 
 /** Log the count-in clicks and what the player does, on one clock. */
 async function openA(page: Page, request) {
-    await page.addInitScript(() => {
-        const log = (window.clicks = []);
-        const start = OscillatorNode.prototype.start;
-        const stop = OscillatorNode.prototype.stop;
-        OscillatorNode.prototype.start = function (when = 0) {
-            this.click = { at: performance.now() + (when - this.context.currentTime) * 1000, accent: this.frequency.value > 1500, cancelled: false };
-            log.push(this.click);
-            return start.call(this, when);
-        };
-        OscillatorNode.prototype.stop = function (when) {
-            if (when === undefined && performance.now() < this.click.at) {
-                this.click.cancelled = true;
-            }
-            return stop.call(this, when);
-        };
-    });
+    await logClicks(page);
     await waitForDemoTab(request);
     const id = await findTabId(request, "Patio de sal");
     await openTab(page, "synth", id);
@@ -34,7 +19,6 @@ async function openA(page: Page, request) {
     return id;
 }
 
-const clicks = (page: Page) => page.evaluate(() => window.clicks.filter((c) => !c.cancelled));
 const range = (page: Page) =>
     page.evaluate(() => {
         const r = window.api.playbackRange;
@@ -305,7 +289,7 @@ test("R15 R17 say why they are not available with a recording", async ({ page, r
     const metronome = page.getByRole("button", { name: "Metronome" });
     await expect(metronome).toHaveAttribute("aria-disabled", "true");
     await metronome.click({ force: true });
-    await expect(page.locator(".vue-notification")).toContainText("Not available with a recording");
+    await expect(page.locator(".vue-notification")).toContainText("confirm them to use the metronome");
     await expect(metronome).toHaveAttribute("aria-pressed", "false");
     await page.locator(".practice-button").click();
     await expect(page.getByLabel("One semitone up")).toBeDisabled();

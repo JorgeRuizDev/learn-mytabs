@@ -43,12 +43,15 @@ const videoID = z.string().min(1);
 const syncMethod = z.enum(["simple", "advanced"]);
 const simpleSync = z.number();
 const advancedSync = z.string();
+// Bars the marks were confirmed for, see sync-map.ts. Without it the marks are not confirmed.
+const route = z.string().max(500_000).optional();
 
 export const YoutubeSchema = z.object({
     videoID,
     syncMethod: syncMethod.default("simple"),
     simpleSync: simpleSync.default(0),
     advancedSync: advancedSync.default(""),
+    route,
 });
 export type Youtube = z.infer<typeof YoutubeSchema>;
 
@@ -61,6 +64,7 @@ export const SyncRequestSchema = z.object({
     syncMethod,
     simpleSync,
     advancedSync,
+    route,
 });
 export type SyncRequest = z.infer<typeof SyncRequestSchema>;
 
@@ -69,6 +73,7 @@ export const AudioDataSchema = z.object({
     syncMethod: syncMethod.default("simple"),
     simpleSync: simpleSync.default(0),
     advancedSync: advancedSync.default(""),
+    route,
 });
 
 export type AudioData = z.infer<typeof AudioDataSchema>;

@@ -4,6 +4,8 @@
  * Ticks are alphaTab playback ticks (960 per quarter note), so a written repeat
  * takes one entry per pass. Everything here is plain data: no DOM, no player.
  */
+import type { RouteBar } from "../../../backend/sync-map.ts";
+
 export const TICKS_PER_QUARTER = 960;
 
 export interface PlayedBar {
@@ -147,4 +149,9 @@ export function readBarMap(api: ScoreSource): BarMap {
             section: played.masterBar.section?.text?.trim() || played.masterBar.section?.marker?.trim() || undefined,
         })),
     );
+}
+
+/** What a sync map depends on: bars added, removed, reordered or resized change it. */
+export function routeOf(map: BarMap): RouteBar[] {
+    return map.bars.map(({ index, start, end, numerator, denominator }) => ({ index, ticks: end - start, numerator, denominator }));
 }

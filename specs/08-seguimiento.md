@@ -6,7 +6,7 @@
 
 **Método** · Lectura del código para lo que no lleva fecha. Lo atribuido a alphaTab está por validar con la obra M.
 
-**Actualizado el 26 de diciembre de 2026** · Fases 0, 1 y 2 implementadas en la rama `fase-1-ensayo-preciso`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
+**Actualizado el 26 de diciembre de 2026** · Fases 0 a 3 implementadas en la rama `fase-1-ensayo-preciso` y fase 4 en `fase-4-grabaciones-y-video`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
 
 ## Fase 3 · Implementación y validación
 
@@ -22,14 +22,35 @@ La importación y la sustitución muestran pistas, afinaciones, programas, estru
 
 **Pendiente de aceptación** · Contrastar archivos guardados por Guitar Pro en cada versión, verificar las pérdidas de efectos desconocidos y comprobar la lectura visual completa. Las mediciones de síntesis requieren todavía la comparación de cursor y ataque con salida real y la latencia visible del control. El tramo sin red corresponde a la fase 12.
 
+## Fase 4 · Implementación y validación
+
+El metrónomo y la entrada funcionan sobre audio y vídeo. Una grabación se alinea con marcas: compás, vuelta, pulso y segundo. Entre dos marcas el clic sigue el tempo escrito, y fuera de ellas no suena.
+
+| Archivo | Función |
+|---|---|
+| [sync-map.ts](../backend/sync-map.ts) | Lectura y validación de marcas y comparación del recorrido, iguales en servidor y navegador. |
+| [media-click.ts](../frontend/src/practice/media-click.ts) | Clic que proyecta la posición de la grabación y se suspende si deja de ser fiable. |
+| [media-source.ts](../frontend/src/practice/media-source.ts) y [youtube-source.ts](../frontend/src/practice/youtube-source.ts) | Audio, pista incluida en el archivo y YouTube. |
+| [SyncEditor.vue](../frontend/src/components/SyncEditor.vue) | Marcar, corregir, escuchar y confirmar. |
+
+**Decisiones** · El clic exige dos marcas o más. La sincronía simple mueve el cursor, pero no da clic. Las marcas avanzadas guardadas antes de esta fase se conservan y hay que confirmarlas una vez.
+
+**Con el reproductor real** · Vídeo público `M7lc1UVf-VE`, que no tiene pulsos con los que comparar. Reproduce, cambia de velocidad, pausa, salta y se detiene al salir. La posición proyectada varió entre 9 y 16 ms en 4 s mientras el vídeo avanzaba. Es estabilidad, no el desfase que pide N12.
+
+**Con un reproductor simulado** · CA-R54, CA-R55, la parte de CA-R56 sin avisos ni micrófono, y CA-N13. Los tiempos del vídeo son conocidos, así que comprueba la lógica y no la precisión de YouTube.
+
+**Defectos corregidos** · Las marcas dentro de un compás perdían su posición. El vídeo seguía sonando al cambiar de fuente. Una velocidad rechazada se mostraba como aceptada. El fin del vídeo ignoraba el bucle. Sin conexión con YouTube la página esperaba sin fin. Al pulsar Play muy pronto, la carga del banco de sonidos pausaba la grabación y YouTube respondía con un error de vídeo no válido.
+
+**Pendiente de aceptación** · CA-R54, CA-R55 y CA-N12 con un vídeo V propio y una referencia externa. Firefox y WebKit.
+
 ## Resumen
 
 | Prioridad | ✅ Hecho | 🟡 Parcial | ❌ Falta | ⚪ Sin medir |
 |---|---|---|---|---|
-| Imprescindible | 11 | 22 | 28 | 2 |
+| Imprescindible | 13 | 22 | 26 | 2 |
 | Deseable | 0 | 7 | 10 | 1 |
 | Futuro | 0 | 0 | 5 | 0 |
-| **Total** | 11 | 29 | 43 | 3 |
+| **Total** | 13 | 29 | 41 | 3 |
 
 El fork es un **reproductor** de tablaturas: importa, dibuja, suena y sincroniza con audio o YouTube. Faltan por completo el **editor** y las versiones, la **práctica con micrófono**, los **cues** y el proyecto portable **.gpc**. La biblioteca está a medias.
 
@@ -102,8 +123,8 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R11 | ✅ Hecho | Clic sitúa, doble clic inicia. Salto por compás y sección, reanudar, volver al comienzo y parada al final. CA-R11 aprobado el 26-12-2026. | — |
 | R12 | ✅ Hecho | El desplazamiento manual detiene el seguimiento sin cortar el sonido y un botón vuelve al pulso actual. CA-R12 aprobado el 26-12-2026. | — |
 | R13 | ✅ Hecho | Selección de compases completos con tiradores, campos y teclado. Salir del bucle no salta de posición. CA-R13 aprobado el 26-12-2026. | Confirmar la granularidad (Q05). Las repeticiones escritas dentro del bucle suenan como están escritas (R33). |
-| R14 | ✅ Hecho | 0–8 compases, vueltas sin cuenta, heredadas o propias, contador visible y cancelación, con todas las fuentes. CA-R14 y el caso de 75 % con cuenta por vuelta aprobados el 26-12-2026. También comprobado con audio. | Confirmar la cuenta de 6/8, 9/8 y 12/8, ahora en negras con puntillo y corcheas opcionales (Q07). Comprobar con YouTube. |
-| R15 | 🟡 Parcial | Metrónomo de alphaTab con síntesis. Con audio o vídeo explica por qué no está disponible. | Metrónomo con audio o vídeo. |
+| R14 | ✅ Hecho | 0–8 compases, vueltas sin cuenta, heredadas o propias, contador visible y cancelación, con todas las fuentes. CA-R14 y el caso de 75 % con cuenta por vuelta aprobados el 26-12-2026. También comprobado con audio y con un reproductor de vídeo simulado. | Confirmar la cuenta de 6/8, 9/8 y 12/8, ahora en negras con puntillo y corcheas opcionales (Q07). |
+| R15 | ✅ Hecho | Metrónomo con síntesis, audio y vídeo, con acento en el primer pulso. Con grabación necesita al menos dos marcas confirmadas y, si no, dice qué falta. CA-R15 aprobado el 26-12-2026 con audio: cuatro clics a 500 ms en 4 y tres a 667 ms en 5. | Medir los clics con el sintetizador. |
 | R16 | ✅ Hecho | Porcentaje, BPM escrito y efectivo, pasos de un BPM y restablecer, guardado por tablatura. CA-R16 aprobado el 26-12-2026. | La altura la conserva el sintetizador de alphaTab. No se ha medido el sonido. |
 | R17 | 🟡 Parcial | Transpone la escucha hasta 12 semitonos, sin cambiar la escritura ni la batería. Solo con síntesis. | Transponer la presentación y comprobar digitaciones. |
 | R18 | ✅ Hecho | Cambio de pista en marcha sin recargar, también con batería. Volumen, varios solos y silencio por pista, volumen y silencio generales y restablecer mezcla. Cada fila dice por qué no se oye. CA-R18 aprobado el 26-12-2026. | — |
@@ -137,7 +158,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R39 | 🟡 Parcial | Audio propio (mp3, ogg, flac, m4a) con desfase simple o puntos de sincronía. Vuelve a síntesis si no encuentra la fuente. | Editor visual de anclajes e invalidación al cambiar la estructura. |
+| R39 | ✅ Hecho | Audio propio (mp3, ogg, flac, m4a) con editor de marcas, escucha previa y confirmación. Si cambia la estructura, señala el compás y detiene el clic. Sin el archivo conserva la partitura y ofrece síntesis. CA-R39 aprobado el 26-12-2026. | — |
 | R40 | ❌ Falta | — | Todo. |
 | R41 | 🟡 Parcial | Importa gp, gpx, gp3, gp4, gp5, musicxml y capx, varios a la vez. Sustituye conservando el archivo previo. | Vista previa de pistas y pérdidas, confirmación al sustituir y matriz de versiones verificadas. |
 | R42 | ❌ Falta | — | Todo. |
@@ -157,9 +178,9 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R51 | ❌ Falta | — | Todo. |
 | R52 | ❌ Falta | — | Todo. |
 | R53 | ❌ Falta | — | Todo. |
-| R54 | 🟡 Parcial | Varios vídeos por tablatura, reproductor oficial y sincronía simple o por puntos escritos en texto. | Marcar pulsos sobre el vídeo, validar el mapa y rechazar puntos no crecientes. |
-| R55 | ❌ Falta | El metrónomo se desactiva con vídeo. | Todo. |
-| R56 | 🟡 Parcial | Cuenta configurable y selección repetida con audio o vídeo. | Avisos, micrófono y verificación de la posición real antes de contar. |
+| R54 | 🟡 Parcial | Varios vídeos por tablatura, reproductor oficial, marcas sobre la marcha, tramos de tempo variable y rechazo de tiempos no crecientes. Las marcas valen solo para el recorrido con el que se confirmaron. CA-R54 pasa con un reproductor simulado. | CA-R54 con el vídeo V real. Guardar por versión, cuando existan. |
+| R55 | 🟡 Parcial | Clic propio alineado con la posición y la velocidad reales. Se detiene en pausas, esperas y saltos y vuelve al alinearse. Muestra la velocidad que tiene el vídeo y explica bloqueo de inicio, vídeo no insertable y falta de conexión. CA-R55 pasa con un reproductor simulado. | CA-R55 con el vídeo V real. |
+| R56 | 🟡 Parcial | Entrada, vueltas y A–B con audio o vídeo. Antes de contar comprueba que la grabación está en su sitio, y avisa si arranca tarde. Ocho clics de entrada y cuatro por vuelta, comprobado con un reproductor simulado. | Avisos (fase 6) y micrófono (fase 7). |
 
 ### Mezcla y portabilidad
 
@@ -198,12 +219,12 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | N09 | ❌ Falta | — | Depende de R44–R48. |
 | N10 | ❌ Falta | — | Depende de R44. |
 | N11 | ❌ Falta | — | Depende de R44–R48. |
-| N12 | ❌ Falta | — | Depende de R55. |
-| N13 | ✅ Hecho | Reproductor oficial. La separación por IA solo admite archivos subidos. | Validar visibilidad en móvil y con la barra autoocultable. |
+| N12 | 🟡 Parcial | Suspende el clic si el error estimado supera 100 ms y registra cada tramo y su recuperación. En simulación, percentil 95 de 10 ms en 200 pulsos y recuperación tras un salto de 250 ms en menos de 1 s. | Medir con el vídeo V y una referencia externa. |
+| N13 | ✅ Hecho | Reproductor oficial de 356 × 200, sin nada encima a 1280, 600 y 390 píxeles de ancho. Se detiene al cambiar de fuente. Sin conexión, el resto del ensayo sigue. La separación por IA solo admite archivos subidos. Comprobado el 26-12-2026. | Repetir CA-N13 con cues y micrófono. |
 | N14 | 🟡 Parcial | Uso en pestaña. Pruebas configuradas para Chromium, Firefox y WebKit. | Preparación sin conexión, instalación y gestión de cuota. |
 | N15 | ❌ Falta | El reproductor se carga aparte. | La biblioteca importa alphaTab a través de `zod.ts` y las páginas de alta y ajustes. Medir después. |
 | N16 | ⚪ Sin medir | — | Medir con 16 pistas y 500 compases. |
-| N17 | 🟡 Parcial | Transporte, mapa de compases, velocidad, mezcla y atajos en `frontend/src/practice`, con pruebas sin navegador que citan su requisito. | Extender la relación entre pruebas y requisitos. `Tab.vue` conserva las fuentes de audio y vídeo. |
+| N17 | 🟡 Parcial | Transporte, mapa de compases, velocidad, mezcla, atajos, clic y fuentes de audio y vídeo en `frontend/src/practice`, con pruebas sin navegador que citan su requisito. | Extender la relación entre pruebas y requisitos. `Tab.vue` sigue siendo grande. |
 | N18 | ❌ Falta | — | Todo. |
 
 ## Cómo mantener este documento

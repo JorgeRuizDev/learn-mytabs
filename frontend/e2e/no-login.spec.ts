@@ -38,6 +38,7 @@ test.describe("without a login", () => {
             await dragFile(page, "dropped.gp", TAB_FILE, ["dragover"]);
             await expect(page.locator(".tab-drop-zone")).toBeVisible();
 
+            page.once("dialog", (dialog) => dialog.accept());
             await dragFile(page, "dropped.gp", TAB_FILE);
             await page.waitForURL((url) => /^\/tab\/\d+$/.test(url.pathname) && url.pathname !== "/tab/1");
             await page.waitForFunction(() => window.api?.score?.masterBars?.length > 0);

@@ -9,6 +9,7 @@ import { FontAwesomeIcon } from "../icon.ts";
 import { getLoginStatus } from "../auth-client.ts";
 
 import { inspectTab } from "../import-tab.ts";
+import { videoIdOf } from "../practice/youtube-source.ts";
 
 export default defineComponent({
     components: { SyncOptions, Vue3Dropzone, FontAwesomeIcon },
@@ -112,16 +113,9 @@ export default defineComponent({
                 // Validate URL
                 const url = this.youtubeURL;
 
-                const obj = new URL(url);
-
-                if (obj.hostname !== "www.youtube.com" && obj.hostname !== "music.youtube.com") {
-                    throw new Error("Invalid YouTube URL");
-                }
-
-                // Get ?v
-                const videoID = obj.searchParams.get("v");
+                const videoID = videoIdOf(url);
                 if (!videoID) {
-                    throw new Error("Invalid YouTube URL, no ?v= params?");
+                    throw new Error("Invalid YouTube URL");
                 }
 
                 // Send to api (/tab/:id/youtube)
@@ -147,6 +141,14 @@ export default defineComponent({
             }
         },
 
+        /** Marks edited here have to be confirmed again in the player. */
+        changeSync(media, key, value) {
+            if (media[key] !== value) {
+                media[key] = value;
+                media.route = undefined;
+            }
+        },
+
         async saveYoutube(video) {
             let res;
             try {
@@ -161,6 +163,7 @@ export default defineComponent({
                         syncMethod: video.syncMethod,
                         simpleSync: video.simpleSync,
                         advancedSync: video.advancedSync,
+                        route: video.route,
                     }),
                 });
 
@@ -286,6 +289,7 @@ export default defineComponent({
                         syncMethod: audio.syncMethod,
                         simpleSync: audio.simpleSync,
                         advancedSync: audio.advancedSync,
+                        route: audio.route,
                     }),
                 });
 
@@ -671,9 +675,9 @@ export default defineComponent({
                             :syncMethod="video.syncMethod"
                             :simpleSync="video.simpleSync"
                             :advancedSync="video.advancedSync"
-                            @update:syncMethod="video.syncMethod = $event"
+                            @update:syncMethod='changeSync(video, "syncMethod", $event)'
                             @update:simpleSync="video.simpleSync = $event"
-                            @update:advancedSync="video.advancedSync = $event"
+                            @update:advancedSync='changeSync(video, "advancedSync", $event)'
                         />
 
                         <button class="btn btn-primary" @click.prevent="saveYoutube(video)">Save</button>
@@ -704,9 +708,9 @@ export default defineComponent({
                                 :syncMethod="audio.syncMethod"
                                 :simpleSync="audio.simpleSync"
                                 :advancedSync="audio.advancedSync"
-                                @update:syncMethod="audio.syncMethod = $event"
+                                @update:syncMethod='changeSync(audio, "syncMethod", $event)'
                                 @update:simpleSync="audio.simpleSync = $event"
-                                @update:advancedSync="audio.advancedSync = $event"
+                                @update:advancedSync='changeSync(audio, "advancedSync", $event)'
                             />
                             <div v-if="!isSeparatedStem(audio.filename)">
                                 <div class="btn-group mb-3">

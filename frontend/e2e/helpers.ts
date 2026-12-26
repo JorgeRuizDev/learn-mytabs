@@ -181,3 +181,29 @@ export async function waitForAudioReady(page: Page): Promise<void> {
         return !!a && a.readyState >= 3 && a.duration > 0;
     });
 }
+
+/** Log every click of the count-in and of the metronome over recordings. Call it before opening the page. */
+export async function logClicks(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        const log = (window.clicks = []);
+        const start = OscillatorNode.prototype.start;
+        const stop = OscillatorNode.prototype.stop;
+        OscillatorNode.prototype.start = function (when = 0) {
+            this.click = { at: performance.now() + (when - this.context.currentTime) * 1000, accent: this.frequency.value > 1500, cancelled: false };
+            log.push(this.click);
+            return start.call(this, when);
+        };
+        OscillatorNode.prototype.stop = function (when) {
+            if (when === undefined && performance.now() < this.click.at) {
+                this.click.cancelled = true;
+            }
+            return stop.call(this, when);
+        };
+    });
+}
+
+/** The logged clicks that sounded or are about to. */
+export const clicks = (page: Page) => page.evaluate(() => window.clicks.filter((c) => !c.cancelled));
+
+/** Time between each click and the next one. */
+export const gaps = (list: { at: number }[]) => list.slice(1).map(({ at }, i) => at - list[i].at);

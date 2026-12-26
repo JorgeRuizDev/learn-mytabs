@@ -6,6 +6,7 @@ import { clampVolume, Mixer, type MixerTrack, panLabel } from "../frontend/src/p
 import { type KeyLike, resolveShortcut } from "../frontend/src/practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, stepBpm } from "../frontend/src/practice/speed.ts";
 import { Transport } from "../frontend/src/practice/transport.ts";
+import { videoIdOf } from "../frontend/src/practice/youtube-source.ts";
 
 /** Score A of the specs: 4 bars of 4/4 at 120, then 2 of 3/4 at 90. */
 function scoreA(order = [0, 1, 2, 3, 4, 5]): BarMap {
@@ -246,4 +247,60 @@ Deno.test("CA-R22 the cursor waits only while playing", async () => {
     await new Promise((r) => setTimeout(r, 60));
     assertEquals(ticks, [1, 3]);
     assertEquals([clampLatency("40"), clampLatency(-5), clampLatency("x")], [40, 0, 0]);
+});
+
+Deno.test("CA-R56 a recording is in place before the count, and a late answer to a cancelled start is ignored", () => {
+    const log: string[] = [];
+    const answers: (() => void)[] = [];
+    let finish = () => {};
+    const transport = new Transport({
+        prepare: () => 100,
+        play: (from) => log.push(`play ${from}`),
+        pause: () => log.push("pause"),
+        settle: (from, onSettled) => {
+            log.push(`settle ${from}`);
+            answers.push(onSettled);
+        },
+        countIn: (n, _from, done) => {
+            log.push(`count ${n}`);
+            finish = done;
+        },
+        cancelCountIn: () => log.push("cancel"),
+        seekToStart: () => log.push("home"),
+    }, () => ({ initial: 2, lap: 1 }));
+
+    transport.start();
+    assertEquals([transport.state, transport.isActive], ["waiting", true]);
+    transport.mediaPaused();
+    transport.mediaPlaying();
+    transport.pause();
+    answers[0]();
+    assertEquals([transport.state, log], ["ready", ["settle 100", "cancel"]]);
+
+    log.length = 0;
+    transport.start();
+    answers[1]();
+    finish();
+    transport.finished(true);
+    assertEquals(transport.state, "waiting");
+    answers[2]();
+    finish();
+    assertEquals(log, ["settle 100", "count 2", "play 100", "home", "settle 100", "count 1", "play 100"]);
+});
+
+Deno.test("R54 the usual addresses of a video, and nothing else", () => {
+    for (
+        const address of [
+            "https://www.youtube.com/watch?v=M7lc1UVf-VE&t=3",
+            "https://youtu.be/M7lc1UVf-VE?si=x",
+            "https://m.youtube.com/watch?v=M7lc1UVf-VE",
+            "https://www.youtube.com/shorts/M7lc1UVf-VE",
+            "https://music.youtube.com/watch?v=M7lc1UVf-VE",
+        ]
+    ) {
+        assertEquals(videoIdOf(address), "M7lc1UVf-VE");
+    }
+    for (const address of ["", "M7lc1UVf-VE", "https://example.com/watch?v=M7lc1UVf-VE", "https://www.youtube.com/", "https://youtu.be/a%22b"]) {
+        assertEquals(videoIdOf(address), null);
+    }
 });
