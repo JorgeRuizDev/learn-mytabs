@@ -37,6 +37,8 @@ https://its-mytabs.kuma.pet/tab/1?audio=youtube-VuKSlOT__9s&track=2
 - Able to show the score view instead of tab view
 - Export the original score or a GPC project from the dashboard
 - Organize songs by folder and subfolder with independent practice settings
+- Find tabs by title, artist, arrangement, instrument, tuning or level, and collect them in favorites and ordered lists
+- Open the library without a connection after the first visit
 
 ## Installation
 
@@ -135,9 +137,9 @@ MYTABS_LOGIN=false
 
 The default library runs in the browser with no account, API or cloud setup. Run `deno task setup` and `deno task start` or host the built `dist/` directory with a fallback to `index.html` for app routes. Use localhost or HTTPS. IndexedDB stores songs for this browser profile and origin. Clearing site data removes the local library.
 
-Import from **New Tab** or drag a score or GPC onto the app. **Edit → Info** changes the folder and optional subfolder. New scores go into the artist's folder. **Edit → Media** accepts YouTube links and audio files. **View → Cues** adds named bookmarks at the current bar. The player remembers each song's loop, count-in, tempo, track, mix and source.
+Import from **New Tab** or drag a score or GPC onto the app. **Edit → Info** changes the folder and optional subfolder. New scores go into the artist's folder. It also names the arrangement and sets the level of each track, which the library filters use. **New Tab** can create a blank tab with one bar of rests. **Duplicate** makes an independent copy. Deleted songs stay in **Trash** until you delete them permanently. **Edit → Media** accepts YouTube links and audio files. **View → Cues** adds named bookmarks at the current bar. The player remembers each song's loop, count-in, tempo, track, mix and source.
 
-The dashboard's **GP** button downloads the original score in its original format. **GPC** downloads a versioned ZIP containing `manifest.json` and the score and audio under `files/<uuid>`. Version 1 stores the title, artist, folder path, cues, sync settings, YouTube IDs and practice settings in the manifest. YouTube playback requires a connection. GPC imports create a new song. The package limit is 500 MiB, including a 1 MiB manifest and a score of up to 16 MiB.
+The dashboard's **GP** button downloads the original score in its original format. **GPC** downloads a versioned ZIP containing `manifest.json` and the score and audio under `files/<uuid>`. Version 1 stores the title, artist, arrangement name, folder path, tracks and their levels, cues, sync settings, YouTube IDs and practice settings in the manifest. YouTube playback requires a connection. GPC imports create a new song. The package limit is 500 MiB, including a 1 MiB manifest and a score of up to 16 MiB.
 
 ### Optional Supabase sync
 
@@ -145,7 +147,7 @@ The dashboard's **GP** button downloads the original score in its original forma
 2. Enable [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [Microsoft](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure) in Supabase Auth. Register the project's Auth callback URL with each provider and configure the app origin with a trailing slash as an allowed redirect URL. Disable email/password sign-in for an OAuth-only project.
 3. Set `MYTABS_SUPABASE_URL` and `MYTABS_SUPABASE_PUBLISHABLE_KEY` in the server's environment and restart. For static hosting, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local` before building. Use the public publishable key only. Leave both unset for local-only mode.
 
-Sign in and choose **Upload local songs** to move selected songs into the account. The account library syncs on startup, after edits, on reconnect and when the window regains focus. **Sync now** retries failed transfers. Concurrent edits preserve a separate conflict copy. Signing out returns to the guest library. Each account keeps its own browser cache. Supabase Free limits individual uploads to 50 MB. Larger local audio can still be exported in a GPC.
+Sign in and choose **Upload local songs** to move selected songs into the account. The account library syncs on startup, after edits, on reconnect and when the window regains focus. **Sync now** retries failed transfers. Concurrent edits preserve a separate conflict copy. Signing out returns to the guest library. Each account keeps its own browser cache. Lists and the trash stay in the browser and are not synced. Supabase Free limits individual uploads to 50 MB. Larger local audio can still be exported in a GPC.
 
 ### Existing server libraries
 

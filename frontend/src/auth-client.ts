@@ -1,10 +1,11 @@
-import { createAuthClient } from "better-auth/vue";
 import { baseURL } from "./app.ts";
 import { serverMode } from "./library/store.ts";
 
-export const authClient = createAuthClient({
-    baseURL: baseURL,
-});
+/** Only for the server library with a login, so it is loaded when needed. */
+export async function getAuthClient() {
+    const { createAuthClient } = await import("better-auth/vue");
+    return createAuthClient({ baseURL });
+}
 
 interface LoginStatus {
     /** Whether the server asks for a login at all (MYTABS_LOGIN) */

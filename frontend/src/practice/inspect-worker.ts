@@ -1,9 +1,14 @@
 import { importer, midi, Settings } from "@coderline/alphatab";
-import { instrument, scoreWarnings, validateScore } from "./score-view.ts";
+import { createBlank } from "./blank.ts";
+import { catalogScore, instrument, scoreWarnings, validateScore } from "./score-view.ts";
 
 self.onmessage = ({ data }) => {
     try {
         const settings = new Settings();
+        if (data.cmd === "mytabs.create") {
+            self.postMessage({ bytes: createBlank(data.blank, settings) });
+            return;
+        }
         const score = importer.ScoreLoader.loadScoreFromBytes(data.bytes, settings);
         const bars = score.masterBars;
         const counts = validateScore(score);
@@ -35,7 +40,7 @@ self.onmessage = ({ data }) => {
             ...warnings,
             "Playback uses Sonivox. Unsupported source effects may be omitted.",
         ].filter(Boolean).join("\n");
-        self.postMessage({ title: score.title, artist: score.artist, summary });
+        self.postMessage({ title: score.title, artist: score.artist, summary, ...catalogScore(score) });
     } catch (error) {
         self.postMessage({ error: "Cannot read score. " + String(error) });
     }

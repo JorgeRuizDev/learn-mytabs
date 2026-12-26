@@ -2,15 +2,29 @@ import { createRouter, createWebHistory, RouteRecordRaw } from "vue-router";
 
 import Layout from "./layouts/Layout.vue";
 import Dashboard from "./pages/Dashboard.vue";
-import Home from "./pages/Home.vue";
-import Register from "./pages/Register.vue";
-import Login from "./pages/Login.vue";
-import TabConfig from "./pages/TabConfig.vue";
-import Settings from "./pages/Settings.vue";
-import TabNew from "./pages/TabNew.vue";
 import { getLoginStatus } from "./auth-client.ts";
+import { serverMode } from "./library/store.ts";
+
+// Each page loads on its own, so the library stays light (N15)
+const Home = () => import("./pages/Home.vue");
+const Library = () => import("./pages/Library.vue");
+const Register = () => import("./pages/Register.vue");
+const Login = () => import("./pages/Login.vue");
+const TabConfig = () => import("./pages/TabConfig.vue");
+const Settings = () => import("./pages/Settings.vue");
+const TabNew = () => import("./pages/TabNew.vue");
 
 const Tab = () => import("./pages/Tab.vue");
+
+const libraryRoutes: RouteRecordRaw[] = [
+    { name: "home", path: "/", component: Library, meta: { library: "all" } },
+    { path: "/recent", component: Library, meta: { library: "recent" } },
+    { path: "/favorites", component: Library, meta: { library: "favorites" } },
+    { path: "/created", component: Library, meta: { library: "created" } },
+    { path: "/trash", component: Library, meta: { library: "trash" } },
+    { name: "artist", path: "/artist/:artist", component: Library, meta: { library: "artist" } },
+    { name: "list", path: "/list/:id", component: Library, meta: { library: "list" } },
+];
 
 const routes: RouteRecordRaw[] = [
     {
@@ -21,11 +35,7 @@ const routes: RouteRecordRaw[] = [
                 path: "",
                 component: Dashboard,
                 children: [
-                    {
-                        name: "home",
-                        path: "/",
-                        component: Home,
-                    },
+                    ...(serverMode ? [{ name: "home", path: "/", component: Home }] : libraryRoutes),
                     {
                         path: "/tab/:id/edit/info",
                         component: TabConfig,
@@ -74,6 +84,8 @@ export const router = createRouter({
     linkActiveClass: "active",
     history: createWebHistory(),
     routes,
+    // The library recovers its own position
+    scrollBehavior: (to) => to.meta.library ? false : { top: 0 },
 });
 
 // The login pages lead nowhere when the login is disabled

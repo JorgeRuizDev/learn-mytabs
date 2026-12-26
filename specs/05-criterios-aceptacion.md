@@ -26,7 +26,7 @@
 | CA-R07 | En D escribir a la vez dos cuerdas, una al aire. Añadir silencio, cejilla y sección. Navegar de 4 a 5 y elegir bajo. Leer luego M, con figuras, barras rítmicas, ligaduras e indicaciones de técnica. | Guitarra con seis líneas, cero y otro traste en la misma vertical. Silencio con su figura, cejilla y sección legibles. En 5 aparecen 3/4 y 90. El bajo tiene cuatro líneas. En M se conservan las posiciones musicales, se distinguen duraciones y técnicas y los sistemas mantienen las barras de compás alineadas. |
 | CA-R08 | En el segundo pulso de 5 pasar a partitura, volver, abrir batería y consultar la leyenda. Cambiar el teclado de uno a dos pentagramas. | El ancla de tiempo se conserva. Cada golpe de prueba se asocia a la pieza esperada. El teclado redibuja sin cambiar el número de ataques. |
 | CA-R09 | En C habilitar diagramas, desplazar, pausar, simplificar, transportar dos semitonos y restablecer. En D modificar una sílaba de una pista. | C conserva su alineación y recupera sus símbolos originales. No ofrece reproducir notas inexistentes. La sílaba de D cambia solo en su destino. |
-| CA-R10 | Con un acorde escrito en D solicitar detección y descartar una propuesta. Aceptar otra en una posición libre y deshacer. | El acorde previo permanece. Solo la propuesta aceptada llega al borrador y puede retirarse en una acción. |
+| CA-R10 | Con un acorde escrito en D y dos grupos de notas sin cifrado, activar la detección. Comprobar que aparecen propuestas automáticamente en las posiciones libres y descartar una. Aceptar otra en una posición libre y deshacer. | El acorde previo permanece. Solo la propuesta aceptada llega al borrador y puede retirarse en una acción. |
 
 ## Ensayo
 
@@ -134,6 +134,16 @@
 | CA-N16 | Reproducir diez minutos un documento sintético de 16 pistas y 500 compases a 120 BPM. Variar 200 veces niveles, cambiar foco y desplazar la partitura. Registrar tiempos, discontinuidades y equipo. | El percentil 95 desde entrada hasta el primer cambio visible del control es ≤ 50 ms. No se detectan cortes de audio ni reinicios de transporte. Informar por separado pérdidas de señal de entrada y cortes de salida. |
 | CA-N17 | Partir de R57 y localizar la regla de ganancia. Con dependencias instaladas y sin conexión ejecutar solo su prueba de dominio, provocar un fallo controlado en una copia de ensayo y repetir. | El índice identifica módulo, contrato y CA-R57. La prueba detecta el fallo y devuelve identificador, esperado y obtenido, sin abrir navegador ni pedir audio o un LLM. Registrar tiempo de ejecución. |
 | CA-N18 | Solicitar únicamente la pista de bajo y compases 5–6 de un documento de 500 compases. Repetir con presupuesto inferior al tamaño de la respuesta. | Solo se incluye el tramo solicitado con tempo, métrica y afinación vigentes e identificadores necesarios. Si excede el presupuesto, se pagina por eventos con continuación explícita. No se incluyen rutas, grabaciones ni el resto del catálogo. |
+
+## Guía de rasgueo
+
+| Caso | Acción | Resultado esperado |
+|---|---|---|
+| CA-R69 · Pulsos | Abrir un 4/4 sin indicaciones con una blanca y dos negras. Repetir con ocho corcheas y después con dieciséis semicorcheas. | La rejilla de negras muestra ↓ ↑ ↓ ↑ con golpes en 1, 3 y 4. En las otras dos variantes se alternan los ocho o dieciséis golpes. Cada compás empieza en ↓. |
+| CA-R69 · Guitar Pro | Importar dos compases de cuatro negras con ↑ escrito en el primer golpe del primero y sin indicaciones en el segundo. Cambiar de pista, saltar al segundo compás y repetir ambos al 75 %. | El primero muestra ↑ ↑ ↓ ↑ con la procedencia de cada golpe. El segundo muestra ↓ ↑ ↓ ↑. La vista independiente sigue el pulso de la pista elegida y vuelve al primer golpe en cada vuelta. |
+| CA-R69 · Digitación | Reproducir el patrón de la imagen de F28 con dos acordes en el mismo compás. Abrir la digitación del primero con el teclado y dejarla abierta hasta el segundo. Cerrar con Escape. | La cuenta muestra 1 & 2 & 3 & 4 & y la fila muestra ↓ · ↓ ↑ · ↑ ↓ ↑. El cursor avanza sin ocultar las flechas. El diagrama cambia con el acorde, distingue la posición escrita de una sugerencia y se cierra sin detener el transporte. |
+| CA-R70 | Guardar un patrón sin asignar. Crear otro desde Guitar Pro, simplificarlo y asignarlo a dos compases. Generar un tercero desde los pulsos y asignarlo a uno de ellos. Exportar el .gpc, abrirlo en otro navegador y retirar la última asignación. | Se recuperan los tres patrones y las dos asignaciones. Los huecos personalizados se conservan. Al retirar la asignación vuelve la guía automática de ese compás y el otro mantiene su patrón. El archivo original conserva sus indicaciones. |
+
 
 ## Retirada del backend Deno
 

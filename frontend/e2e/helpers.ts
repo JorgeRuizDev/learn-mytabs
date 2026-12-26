@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Dialog, Page } from "@playwright/test";
 
 export const TAB_ID = "1";
 export const AUDIO_FILENAME = "e2e-silence.ogg";
@@ -207,3 +207,17 @@ export const clicks = (page: Page) => page.evaluate(() => window.clicks.filter((
 
 /** Time between each click and the next one. */
 export const gaps = (list: { at: number }[]) => list.slice(1).map(({ at }, i) => at - list[i].at);
+
+/** Open the browser library on a test server, which also hosts the server one. */
+export async function browserLibrary(page: Page, cloud = false, onDialog = (dialog: Dialog) => dialog.accept()) {
+    // The test server also hosts the legacy API. Serve the static app without its injected configuration.
+    await page.route("**/*", async route => {
+        const request = route.request();
+        if (request.resourceType() !== "document") return route.continue();
+        const response = await route.fetch();
+        const body = (await response.text()).replace(/<script id="app-config"[^>]*>.*?<\/script>/, "");
+        const config = cloud ? { supabase: { url: new URL(request.url()).origin, publishableKey: "test-key" } } : {};
+        await route.fulfill({ response, body: body.replace("<head>", `<head><script id="app-config" type="application/json">${JSON.stringify(config)}</script>`) });
+    });
+    page.on("dialog", onDialog);
+}

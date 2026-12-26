@@ -1,8 +1,6 @@
 <script>
 import { defineComponent } from "vue";
 import { notify } from "@kyvg/vue3-notification";
-import { editSong, serverMode } from "../library/store.ts";
-import { exportSong } from "../library/files.ts";
 import { baseURL } from "../app.js";
 
 export default defineComponent({
@@ -19,15 +17,7 @@ export default defineComponent({
 
     emits: ["delete", "favToggled"],
 
-    data: () => ({ serverMode }),
     methods: {
-        async download(project) {
-            try {
-                await exportSong(this.tab.id, project);
-            } catch (error) {
-                notify({ text: error.message, type: "error" });
-            }
-        },
         handleEdit() {
             this.$router.push(`/tab/${this.tab.id}/edit/info`);
         },
@@ -40,12 +30,6 @@ export default defineComponent({
             const newFavStatus = !this.tab.fav;
 
             try {
-                if (!serverMode) {
-                    await editSong(this.tab.id, data => data.fav = newFavStatus);
-                    this.tab.fav = newFavStatus;
-                    this.$emit("favToggled");
-                    return;
-                }
                 const res = await fetch(baseURL + `/api/tab/${this.tab.id}/fav`, {
                     method: "POST",
                     credentials: "include",
@@ -93,10 +77,6 @@ export default defineComponent({
         </router-link>
 
         <div class="btn-group action-buttons" role="group" aria-label="Tab actions">
-            <template v-if="!serverMode">
-                <button class="btn btn-sm btn-outline-secondary" @click="download(false)" title="Export original score">{{ tab.originalFilename.split(".").pop().toUpperCase() }}</button>
-                <button class="btn btn-sm btn-outline-secondary" @click="download(true)" title="Export song with media and settings">GPC</button>
-            </template>
             <button class="btn btn-sm btn-secondary" @click="handleEdit" aria-label="Edit">
                 <font-awesome-icon icon="pen" />
             </button>

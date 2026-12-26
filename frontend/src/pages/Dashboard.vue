@@ -1,17 +1,12 @@
 <script>
 import { defineComponent } from "vue";
-import { BButton, BButtonGroup, BFormInput, BSpinner } from "bootstrap-vue-next";
-import { authClient, getLoginStatus } from "../auth-client.ts";
+import { getAuthClient, getLoginStatus } from "../auth-client.ts";
 import { notify } from "@kyvg/vue3-notification";
 import { cloud, signIn, signOut, sync } from "../library/cloud.ts";
 import Logo from "../components/Logo.vue";
 
 export default defineComponent({
     components: {
-        BButton,
-        BButtonGroup,
-        BFormInput,
-        BSpinner,
         Logo,
     },
     data() {
@@ -38,7 +33,7 @@ export default defineComponent({
         signIn, sync,
         async signOut() {
             if (cloud.connected) return signOut();
-            const res = await authClient.signOut();
+            await (await getAuthClient()).signOut();
             this.$router.push("/login");
         },
         onSetFixedHeader(val) {

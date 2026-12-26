@@ -81,7 +81,7 @@ Ejemplo de ayuda para Bucle activo. «Desactivar bucle · L» y «Configurar buc
 
 **O01, O06, O14.** Coexisten resultados de solo acordes, símbolos sobre la tablatura, detección y edición de letra por pista. **D01, D07.** La guía diferencia nombres escritos y sugerencias. La hoja independiente presenta afinación, cejilla, diagramas, simplificación, transporte, desplazamiento e impresión.
 
-**P.** 1. Mostrar cifrado escrito sobre su posición y letra propia alineada. 2. Activar sugerencias con estilo y procedencia distintos. 3. Aceptar una explícitamente para incorporarla al borrador. 4. En una hoja sin detalle instrumental habilitar diagramas, desplazamiento regulable, transporte y simplificación de lectura. Desactivar los controles que requieran notas temporizadas. Conservar siempre el cifrado original.
+**P.** 1. Mostrar cifrado escrito sobre su posición y letra propia alineada. 2. Al activar la detección, inferir automáticamente acordes a partir de las notas de la pista en posiciones sin cifrado. Mostrar las sugerencias con estilo y procedencia distintos. 3. Aceptar una explícitamente para incorporarla al borrador. 4. En una hoja sin detalle instrumental habilitar diagramas, desplazamiento regulable, transporte y simplificación de lectura. Desactivar los controles que requieran notas temporizadas. Conservar siempre el cifrado original.
 
 ### F06 · Iniciar, pausar, reanudar y volver
 
@@ -259,7 +259,7 @@ Una parte aislada puede aportar curva de afinación, momento de ataque y duraci�
 
 ### F26 · Llevar el proyecto a otro navegador y ensayar sin conexión
 
-**P.** 1. Abrir vía HTTPS o en un servidor local de desarrollo. Comprobar si están disponibles los recursos esenciales y el banco de sonidos. 2. Cuando estén verificados, indicar que se puede ensayar sin conexión. La instalación como aplicación es opcional. 3. En Biblioteca exportar un paquete .gpc con el arreglo, versiones, borrador, niveles y cues. Mostrar las referencias externas y seleccionar qué grabaciones propias incluir. 4. En otro navegador importar el archivo y validar versión, integridad y espacio antes de confirmar. 5. Abrir una copia independiente, conservar los volúmenes y panoramas y recalibrar el audio del dispositivo nuevo. Si faltan recursos, informar cuáles y mantener el documento intacto.
+**P.** 1. Abrir vía HTTPS o en un servidor local de desarrollo. Comprobar si están disponibles los recursos esenciales y el banco de sonidos. 2. Cuando estén verificados, indicar que se puede ensayar sin conexión. La instalación como aplicación es opcional. 3. En Biblioteca exportar un paquete .gpc con el arreglo, versiones, borrador, niveles, patrones de rasgueo y cues. Mostrar las referencias externas y seleccionar qué grabaciones propias incluir. 4. En otro navegador importar el archivo y validar versión, integridad y espacio antes de confirmar. 5. Abrir una copia independiente, conservar los volúmenes y panoramas y recalibrar el audio del dispositivo nuevo. Si faltan recursos, informar cuáles y mantener el documento intacto.
 
 ### F27 · Guardar los cues en un fichero o llevarlos a Guitar Pro
 
@@ -270,6 +270,23 @@ Una parte aislada puede aportar curva de afinación, momento de ataque y duraci�
 3. **Elegir presentación.** Proponer por defecto una pista de guía con silencios y anotaciones, sin notas sonoras, que se pueda ocultar en la vista multipista de Guitar Pro. Como alternativa, situar los textos junto a la parte correspondiente. No presuponer que el programa externo la abrirá oculta ni que reproducirá la voz. Conservar secciones y textos musicales existentes. Si dos mensajes coinciden, mostrar ambos en orden estable. Nunca sustituir una indicación previa.
 4. **Revisar el resultado.** Mostrar cuántos avisos se representan exactamente, cuáles se aproximan y cuáles quedarían fuera. Un destino no representable debe poder corregirse o excluirse de forma explícita. Ante una pérdida, ofrecer guardar también el proyecto completo. Cancelar deja intactos los originales.
 5. **Reabrir.** Para .gpc, recuperar directamente el proyecto y sus avisos sin interpretar otra vez los de la copia .gp incluida. Para .gp, ofrecer los textos identificados en el asistente de F23. Si una posición o identidad es ambigua, solicitar revisión y evitar duplicados. Un cambio de tempo recalcula los disparos por posición musical.
+
+### F28 · Practicar el rasgueo por compás
+
+**P · Guía de púa.** En Ensayo, abrir una vista independiente de la tablatura para la pista enfocada. Mostrar el compás actual, la procedencia del patrón y la secuencia completa de golpes con ↓ para abajo y ↑ para arriba. Distinguir las posiciones sin golpe. Resaltar el pulso actual y avanzar con el transporte al cambiar de velocidad, saltar, repetir o volver al inicio del bucle. En pausa, mostrar la posición seleccionada. Cambiar de pista actualiza la guía.
+
+![Guía de rasgueo en 4/4 con ocho posiciones, flechas de dirección y cursor sobre el segundo pulso](guia-rasgueo.png)
+
+**Lectura del compás.** Mostrar una fila de casillas sobre fondo oscuro. En 4/4 con corcheas, rotular la cuenta «1 & 2 & 3 & 4 &» y marcar los pulsos principales bajo la fila. Usar ↓ en ámbar para bajar, ↑ en cian para subir y un punto tenue para las posiciones sin golpe. El cursor vertical avanza con el transporte y deja visible el símbolo de la casilla activa. Adaptar la cuenta a la métrica y subdivisión elegidas.
+
+**Digitación.** Junto al nombre del acorde actual, situar un botón con un icono de diapasón y el nombre accesible «Ver digitación». Al pulsarlo, abrir un diagrama compacto sobre la guía, manteniendo visible la fila de golpes. Mostrar cuerdas, trastes, cuerdas al aire y apagadas, y números de dedos cuando estén indicados. Usar el diagrama escrito o las posiciones de la tablatura. Si solo se conoce el nombre del acorde, identificar cualquier posición propuesta como sugerencia. Si faltan posiciones, indicar «Digitación no disponible». Con el diagrama abierto, actualizarlo al cambiar de acorde, incluso dentro del mismo compás. Cerrar con el mismo botón o Escape sin interrumpir el ensayo.
+
+**Resolución por compás.** Usar primero el patrón personalizado asignado a esa pista y compás. Si falta, leer las indicaciones de dirección de púa y rasgueo de Guitar Pro en sus posiciones originales. Si son parciales, completar los ataques restantes por inferencia y mostrar ambas procedencias. Sin indicaciones, inferir todo el patrón. Mantener la fase de la alternancia aunque una indicación escrita cambie un golpe.
+
+**Inferencia.** Empezar cada compás con ↓ y alternar ↓ ↑ por posición de la rejilla, incluidos silencios y prolongaciones. Tomar como unidad inicial la del denominador de la métrica y subdividirla hasta representar los ataques del compás. Permitir elegir negra, corchea, semicorchea u otra subdivisión compatible. Contar un ataque simultáneo de varias cuerdas como un golpe. Una blanca sobre una rejilla de negras ocupa ↓ ↑, con un único ataque en ↓. La siguiente negra vuelve a caer en ↓. Para subdivisiones irregulares, conservar las posiciones exactas y permitir ajustar la guía.
+
+**Personalización.** Definir y nombrar un patrón antes de asignarlo. Empezar desde cero, generar una secuencia alternada a partir de los pulsos o copiar las indicaciones importadas con sus huecos completados. Cambiar direcciones, añadir golpes o dejar huecos para simplificar el ejercicio. Previsualizar y asignar el patrón a uno o varios compases compatibles. Editar el patrón común para todas sus asignaciones o duplicarlo para variar un solo compás. Retirar una asignación recupera la guía automática de ese compás. La guía afecta solo a la práctica visual. Guardar definiciones y asignaciones en el .gpc.
+
 
 ## Atajos de referencia y conflictos
 

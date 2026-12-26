@@ -3,7 +3,6 @@ import {
     ActionBuffer,
     baseURL,
     checkFetch,
-    connectSocketIO,
     convertAlphaTexSyncPoint,
     findPreferredTrack,
     generalError,
@@ -19,6 +18,7 @@ import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { editSong, recordAccess, serverMode } from "../library/store.ts";
 import { openLocal, saveLocalSync } from "../library/files.ts";
 import { isLoggedIn } from "../auth-client.js";
+import { connectSocketIO } from "../socket.ts";
 import { getKeySignature } from "../util.ts";
 import { clampCountInBars, clickClock, countIn, planCountIn, resolveCountInBars, setCountInLevel } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
@@ -2279,7 +2279,11 @@ export default defineComponent({
 <template>
     <div class="main" :class='{ "light": this.setting.scoreColor === "light", "with-video": isVideo }'>
         <h1>{{ tab.title }}</h1>
-        <h2>{{ tab.artist }}</h2>
+        <h2>
+            <router-link v-if="!serverMode && tab.artist" :to="{ name: 'artist', params: { artist: tab.artist } }">{{ tab.artist }}</router-link>
+            <template v-else>{{ tab.artist }}</template>
+        </h2>
+        <div v-if="tab.arrangement" class="text-center text-muted">{{ tab.arrangement }}</div>
         <div class="key-signature badge bg-secondary" v-if="keySignature && setting.showKeySignature">
             {{ keySignature }}
         </div>

@@ -8,7 +8,8 @@ import SyncOptions from "../components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../icon.ts";
 import { getLoginStatus } from "../auth-client.ts";
 
-import { editSong, serverMode } from "../library/store.ts";
+import { editSong, serverMode, setTracks } from "../library/store.ts";
+import { family, levels, tuningLabel } from "../library/catalog.ts";
 import { openLocal, saveLocalSync } from "../library/files.ts";
 import { mediaType } from "../library/gpc.ts";
 import { inspectTab } from "../import-tab.ts";
@@ -18,7 +19,7 @@ export default defineComponent({
     components: { SyncOptions, Vue3Dropzone, FontAwesomeIcon },
     data() {
         return {
-            tabID: -1, serverMode, folder: "", subfolder: "",
+            tabID: -1, serverMode, levels, folder: "", subfolder: "",
             tab: {},
             page: "",
             youtubeURL: "",
@@ -69,6 +70,9 @@ export default defineComponent({
         this.stopSeparatePolling();
     },
     methods: {
+        trackLabel(track) {
+            return [track.name, family(track), track.tuning.length ? tuningLabel(track.tuning) : ""].filter(Boolean).join(" · ");
+        },
         async load() {
             this.isLoading = true;
             try {
@@ -107,6 +111,10 @@ export default defineComponent({
                     await editSong(this.tabID, data => {
                         data.title = this.tab.title;
                         data.artist = this.tab.artist;
+                        data.arrangement = this.tab.arrangement;
+                        for (const track of data.tracks ?? []) {
+                            track.level = this.tab.tracks?.find(({ index }) => index === track.index)?.level || undefined;
+                        }
                         data.folder = [folder, subfolder].filter(Boolean);
                     });
                     notify({ text: "Tab info updated successfully", type: "success" });
@@ -251,12 +259,14 @@ export default defineComponent({
 
                 const file = this.tabFiles[0].file;
 
-                if (!await inspectTab(file, true)) return;
+                const inspected = await inspectTab(file, true);
+                if (!inspected) return;
                 if (!serverMode) {
                     await editSong(this.tabID, (data, files) => {
                         files.delete(data.score.key);
                         data.score = { key: crypto.randomUUID(), filename: file.name, size: file.size };
                         files.set(data.score.key, file);
+                        setTracks(data, inspected);
                         data.practice.range = null;
                         data.practice.isLooping = false;
                     }, true);
@@ -701,6 +711,22 @@ export default defineComponent({
                     <label for="tabArtist" class="form-label">Artist</label>
                     <input type="text" class="form-control" id="tabArtist" v-model="tab.artist">
                 </div>
+
+                <div class="mb-3" v-if="!serverMode">
+                    <label for="tabArrangement" class="form-label">Arrangement name</label>
+                    <input type="text" class="form-control" id="tabArrangement" v-model="tab.arrangement" maxlength="512" placeholder="Study, live, easy...">
+                </div>
+
+                <fieldset class="mb-3" v-if="!serverMode && tab.tracks">
+                    <legend class="fs-6">Level of each track</legend>
+                    <label v-for="track in tab.tracks" :key="track.index" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <select class="form-select form-select-sm w-auto" v-model="track.level">
+                            <option :value="undefined">Unknown</option>
+                            <option v-for="level in levels" :key="level" :value="level">{{ level[0].toUpperCase() + level.slice(1) }}</option>
+                        </select>
+                        {{ trackLabel(track) }}
+                    </label>
+                </fieldset>
 
                 <div class="row mb-3" v-if="!serverMode">
                     <div class="col">

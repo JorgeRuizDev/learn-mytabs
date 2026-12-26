@@ -3,11 +3,10 @@ import { defineComponent } from "vue";
 import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
 import "@jaxtheprime/vue3-dropzone/dist/style.css";
 import { notify } from "@kyvg/vue3-notification";
-import { baseURL } from "../app.js";
-import { importTabs, importFormats } from "../import-tab.ts";
+import { baseURL, generalError } from "../app.js";
+import { blankTracks } from "../library/catalog.ts";
+import { createTab, importTabs, importFormats } from "../import-tab.ts";
 import { serverMode } from "../library/store.ts";
-import bass from "../../../extra/empty-bass.gp?url";
-import guitar from "../../../extra/empty-guitar.gp?url";
 
 export default defineComponent({
     components: { Vue3Dropzone },
@@ -16,6 +15,10 @@ export default defineComponent({
             files: [],
             supportedFormatCommaString: importFormats,
             isUploading: false,
+            serverMode,
+            blankTracks,
+            blank: { title: "", artist: "", numerator: 4, denominator: 4, tempo: 120, track: "guitar" },
+            arrangement: "",
         };
     },
     methods: {
@@ -40,15 +43,21 @@ export default defineComponent({
             notify({ text: err.type || "Dropzone error", type: "error" });
         },
 
+        async createBlank() {
+            this.isUploading = true;
+            try {
+                const blank = { ...this.blank, title: this.blank.title.trim() };
+                this.$router.push(`/tab/${await createTab(blank, this.arrangement)}`);
+            } catch (e) {
+                generalError(e);
+            } finally {
+                this.isUploading = false;
+            }
+        },
+
         async createEmpty(type) {
             this.isUploading = true;
             try {
-                if (!serverMode) {
-                    const blob = await (await fetch(type === "bass" ? bass : guitar)).blob();
-                    const id = await importTabs([new File([blob], type + ".gp")]);
-                    if (id) this.$router.push(`/tab/${id}`);
-                    return;
-                }
                 const res = await fetch(baseURL + `/api/new-tab/template/${type}`, {
                     method: "POST",
                     credentials: "include",
@@ -97,7 +106,34 @@ export default defineComponent({
             {{ isUploading ? "Importing..." : "Import" }}
         </button>
 
-        <ul class="mt-3">
+        <form v-if="!serverMode" class="mt-5" @submit.prevent="createBlank">
+            <h2 class="h4 mb-3">Create a blank tab</h2>
+            <div class="row g-3">
+                <label class="col-md-6">Title<input v-model="blank.title" class="form-control" required pattern=".*\S.*" maxlength="512"></label>
+                <label class="col-md-6">Artist (optional)<input v-model="blank.artist" class="form-control" maxlength="512"></label>
+                <label class="col-md-6">Arrangement name (optional)<input v-model="arrangement" class="form-control" maxlength="512" placeholder="Study, live, easy..."></label>
+                <label class="col-md-6">
+                    First track
+                    <select v-model="blank.track" class="form-select">
+                        <option v-for="(track, key) in blankTracks" :key="key" :value="key">{{ track.name }}</option>
+                    </select>
+                </label>
+                <label class="col-4">Beats per bar<input v-model.number="blank.numerator" type="number" class="form-control" required min="1" max="32"></label>
+                <label class="col-4">
+                    Beat value
+                    <select v-model.number="blank.denominator" class="form-select">
+                        <option v-for="value in [2, 4, 8, 16]" :key="value" :value="value">1/{{ value }}</option>
+                    </select>
+                </label>
+                <label class="col-4">Tempo (BPM)<input v-model.number="blank.tempo" type="number" class="form-control" required min="20" max="400"></label>
+            </div>
+            <div class="mt-3 d-flex gap-2">
+                <button class="btn btn-primary" :disabled="isUploading">{{ isUploading ? "Creating..." : "Create" }}</button>
+                <router-link to="/" class="btn btn-secondary">Cancel</router-link>
+            </div>
+        </form>
+
+        <ul v-else class="mt-3">
             <li>
                 <a href="#" @click.prevent='createEmpty("bass")' class="me-3">Create Empty Bass Tab</a>
             </li>

@@ -1,5 +1,6 @@
 import type { AlphaTabApi, model } from "npm:@coderline/alphatab@1.8.4";
 import { midiProgramCodeList } from "../../../backend/common.ts";
+import type { CatalogTrack, Entry } from "../library/catalog.ts";
 
 export const techniques = [
     ["Dead note", "Percussive attack"],
@@ -39,6 +40,24 @@ export function validateScore(score: model.Score) {
     });
     if (notes > 500000 || beats > 500000) throw new Error("Too many notes or beats");
     return counts;
+}
+
+/** What the library needs to find the score without opening it. */
+export function catalogScore(score: model.Score) {
+    const tracks = score.tracks.map((track, index): CatalogTrack => {
+        const isPercussion = track.staves.some((staff) => staff.isPercussion);
+        return {
+            index,
+            name: track.name.slice(0, 512),
+            program: track.playbackInfo.program,
+            isPercussion,
+            tuning: isPercussion ? [] : [...track.staves[0].tuning],
+        };
+    });
+    const beats = score.tracks.flatMap((track) => track.staves.flatMap((staff) => staff.bars.flatMap((bar) => bar.voices.flatMap((voice) => voice.beats))));
+    const chordsOnly = beats.some((beat) => beat.chordId) && beats.every((beat) => !beat.notes.length);
+    const content: Entry["content"] = chordsOnly ? "chords" : tracks.some((track) => track.tuning.length) ? "tab" : "score";
+    return { tracks, content };
 }
 
 export function routeProblems(score: model.Score) {

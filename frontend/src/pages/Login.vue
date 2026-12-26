@@ -1,6 +1,6 @@
 <script>
 import { defineComponent } from "vue";
-import { authClient } from "../auth-client.ts";
+import { getAuthClient } from "../auth-client.ts";
 import { notify } from "@kyvg/vue3-notification";
 import { baseURL } from "../app.js";
 import Logo from "../components/Logo.vue";
@@ -28,7 +28,7 @@ export default defineComponent({
             this.processing = true;
             this.error = "";
 
-            const { data, error } = await authClient.signIn.email({
+            const { data, error } = await (await getAuthClient()).signIn.email({
                 email: this.email,
                 password: this.password,
                 rememberMe: this.rememberMe,

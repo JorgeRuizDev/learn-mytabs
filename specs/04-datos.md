@@ -6,7 +6,7 @@ Una etiqueta, un estado accesible o un parámetro de navegación acredita única
 
 ## 0. Bibliotecas durante la transición
 
-**Biblioteca del navegador.** IndexedDB almacena los archivos y los metadatos de cada canción, incluidos el rango del bucle, la entrada y los cues. Supabase sincroniza las canciones elegidas con la cuenta del músico. El formato GPC v1 conserva el original, el audio y un manifiesto con las referencias de YouTube. La [fase 5 bis](09-plan-fases.md#fase-5-bis) retira el backend Deno.
+**Biblioteca del navegador.** IndexedDB almacena los archivos y los metadatos de cada canción, incluidos el nombre del arreglo, sus pistas con el nivel de cada una, el rango del bucle, la entrada y los cues. Las listas ordenadas y la papelera también se guardan ahí, sin sincronizarse. Supabase sincroniza las canciones elegidas con la cuenta del músico. El formato GPC v1 conserva el original, el audio y un manifiesto con las referencias de YouTube. La [fase 5 bis](09-plan-fases.md#fase-5-bis) retira el backend Deno.
 
 ### Biblioteca heredada del servidor
 
@@ -21,7 +21,7 @@ El modelo de los apartados 2 a 6 es el objetivo. El fork no tiene documento musi
 | Preferencias | `localStorage`, copia opcional en el servidor | Aspecto, cursor, desplazamiento e instrumento preferido. |
 | Usuario | Base de datos del servidor | Una sola cuenta, solo con `MYTABS_LOGIN=true`. El registro se cierra tras crearla. |
 
-**Equivalencia.** Una tablatura del fork corresponde a un **arreglo**. No existen todavía canción, lista, versión, borrador, progreso, cue ni perfil de mezcla trasladable. El archivo no trae identidad de pista: la mezcla la reconoce por nombre, instrumento y afinación, y si cambia el nombre, por posición e instrumento.
+**Equivalencia.** Una tablatura del fork corresponde a un **arreglo**. En la biblioteca del servidor no existen canción, lista, versión, borrador, progreso, cue ni perfil de mezcla trasladable. El archivo no trae identidad de pista: la mezcla la reconoce por nombre, instrumento y afinación, y si cambia el nombre, por posición e instrumento.
 
 ## 1. Diccionario de lo visible
 
@@ -83,6 +83,8 @@ Se propone separar cuatro grupos de datos. Una identidad local estable permite c
 | Grupo irregular | Eventos ordenados, cantidad escrita, cantidad equivalente | Tres en el espacio de dos es una relación 3 a 2. No deducir todas las razones del nombre de un botón. |
 | Nota | Identidad, evento, cuerda y traste, o altura escrita, o pieza de percusión | Representación principal según instrumento. La altura sonora se deriva de la configuración cuando hay digitación. |
 | Técnica y enlace | Tipo, objetivo, parámetros como dirección o intensidad, nota de destino opcional, grado de soporte audible | Una ligadura de prolongación une la misma altura. Un ligado de técnica puede cambiarla. Conservar la diferencia. |
+| Patrón de rasgueo | Identidad, nombre, métrica, unidad de subdivisión y secuencia ordenada de posiciones con dirección abajo, arriba o sin golpe | Reutilizable en varios compases compatibles. Cada posición se expresa como fracción exacta desde el inicio del compás. |
+| Asignación de rasgueo | Identidad de pista, identidad de compás y referencia al patrón | Una por pareja de pista y compás. La asignación sustituye la guía automática en todo el compás, incluidos los huecos. |
 | Texto musical | Tipo, posición o tramo, pista opcional, contenido propio, procedencia escrita o propuesta | Acorde, letra, indicación y diagrama se pueden ocultar sin suprimir notas. |
 | Hoja de acordes | Bloques ordenados de texto propio, símbolos anclados al texto, diagramas, cejilla y afinación opcionales | Puede existir sin un reloj de pulsos. El desplazamiento visual no crea duraciones musicales. |
 
@@ -188,7 +190,7 @@ La captura entrega bloques fechados a una cola acotada sin esperar a la interfaz
 |---|---|---|
 | Manifiesto | Versión del formato, identidad de origen, revisión actual, lista de entradas, tamaño y comprobación de integridad | Rechazar versiones futuras desconocidas, contenido incoherente o demasiado grande antes de reemplazar nada. |
 | Música | Canción, arreglo, pistas, versiones, borrador con su base, cues y anclajes | Validar referencias y aplicar migraciones sobre una copia. |
-| Práctica | Niveles y panoramas por pista, niveles de clic y cues, cuenta de entrada y preferencias del arreglo | Reasignar identidades de la copia de forma consistente. No importar el maestro, micrófono, dispositivos ni calibración. |
+| Práctica | Niveles y panoramas por pista, niveles de clic y cues, cuenta de entrada, patrones de rasgueo, asignaciones y preferencias del arreglo | Reasignar identidades de la copia de forma consistente. No importar el maestro, micrófono, dispositivos ni calibración. |
 | Recursos | Grabaciones autorizadas incluidas a elección y referencias a recursos externos | Distinguir recurso opcional ausente de música dañada. Excluir señal de micrófono, cachés y contenido de YouTube. |
 
 El archivo portable es la vía de traslado elegida. La persistencia privada del navegador queda vinculada al origen. Guardar localmente y preparar una copia exportable son acciones distintas.
@@ -204,6 +206,9 @@ El archivo portable es la vía de traslado elegida. La persistencia privada del 
 | cues.json | Colecciones por revisión y borrador. Una identidad estable por aviso dentro de cada estado, alcance, destino exacto, texto, modos, antelación, volumen, voz o tono, filtros, activación, estado y procedencia. Es la fuente de los cues al abrir el paquete. |
 | media/ | Recursos propios autorizados y seleccionados. Una voz sintetizada conserva idioma, preferencia de voz y texto. Incluir clips propios vinculados a cues para recuperarlos sin archivos auxiliares. Si la voz no existe en destino, conservar la preferencia y permitir otra voz o aviso visual. |
 | exchange/score.gp | Copia opcional de la versión elegida. Se puede extraer para Guitar Pro. No se importa automáticamente sobre los datos del proyecto. |
+
+**Rasgueo en GPC v1.** Añadir a la configuración de ensayo un bloque opcional con las definiciones y sus asignaciones. En el manifiesto actual se guarda en practice y en el proyecto portable ampliado en la configuración de ensayo de project.json. En el formato actual, identificar la pista y el compás por índice desde cero en la partitura original, antes de desplegar repeticiones. En el proyecto con editor usar identidades estables. Al cambiar la partitura, revisar las asignaciones cuyo destino ya no se pueda identificar. Validar referencias, compatibilidad de duración y posiciones antes de aplicar la importación. Un proyecto antiguo sin bloque usa la guía automática. Las indicaciones importadas se leen del original y la inferencia se recalcula al cambiar la música. Solo se conserva una copia editable cuando el músico guarda un patrón.
+
 
 **Anclaje.** Guardar identidad estable del compás y posición como fracción exacta desde su inicio. Añadir identidad de evento cuando el aviso siga una nota y de pista cuando sea local. Registrar por separado antelación, unidad, pasadas escritas y vueltas de práctica. Si desaparece el evento, conservar el aviso pendiente en su última ubicación conocida, sin reasignarlo por número de compás.
 

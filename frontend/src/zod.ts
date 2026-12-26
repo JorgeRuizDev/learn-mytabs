@@ -1,5 +1,7 @@
 import * as z from "zod";
-import { ScrollMode } from "@coderline/alphatab";
+
+/** Values of alphaTab's ScrollMode. Importing it from there would load the whole engine with the library (N15). */
+export const ScrollMode = { Off: 0, Continuous: 1, OffScreen: 2, Smooth: 3 } as const;
 
 export const SettingSchema = z.object({
     scoreStyle: z.enum(["tab", "score-tab", "score", "auto", "horizontal-tab"]).default("tab"),

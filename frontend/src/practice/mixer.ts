@@ -150,7 +150,7 @@ export class Mixer {
  * Find the saved row of each track. The file may have been replaced since, with
  * the tracks in another order or renamed. A track without a match is a new one.
  */
-function matchTracks<T extends MixerTrack>(tracks: MixerTrack[], rows: T[]): Map<MixerTrack, T> {
+export function matchTracks<T extends MixerTrack>(tracks: MixerTrack[], rows: T[]): Map<MixerTrack, T> {
     const matches = new Map<MixerTrack, T>();
     const free = [...rows];
     const take = (track: MixerTrack, isSame: (row: T) => boolean) => {

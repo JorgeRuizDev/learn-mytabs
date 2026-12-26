@@ -1,9 +1,8 @@
 <script lang="ts">
 import { serverMode } from "../library/store.ts";
 import { defineComponent } from "vue";
-import { SettingSchema } from "../zod.ts";
+import { ScrollMode, SettingSchema } from "../zod.ts";
 import { baseURL, checkFetch, generalError, getSetting, successMessage } from "../app.js";
-import { ScrollMode } from "@coderline/alphatab";
 
 export default defineComponent({
     computed: {

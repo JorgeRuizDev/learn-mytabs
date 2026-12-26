@@ -1,20 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "./fixtures.ts";
+import { browserLibrary } from "./helpers.ts";
 
 const score = readFileSync(new URL("../../extra/e2e-test.gp", import.meta.url));
-
-async function browserLibrary(page: Page, cloud = false) {
-    // The test server also hosts the legacy API. Serve the static app without its injected configuration.
-    await page.route("**/*", async route => {
-        const request = route.request();
-        if (request.resourceType() !== "document") return route.continue();
-        const response = await route.fetch();
-        const body = (await response.text()).replace(/<script id="app-config"[^>]*>.*?<\/script>/, "");
-        const config = cloud ? { supabase: { url: new URL(request.url()).origin, publishableKey: "test-key" } } : {};
-        await route.fulfill({ response, body: body.replace("<head>", `<head><script id="app-config" type="application/json">${JSON.stringify(config)}</script>`) });
-    });
-    page.on("dialog", dialog => dialog.accept());
-}
 
 async function importFile(page: Page, name: string, buffer: Buffer) {
     await page.goto("/new-tab");
@@ -85,6 +73,14 @@ test("selective account sync and playback while Supabase is unavailable", async 
     await importFile(page, "first.gp", score);
     await importFile(page, "second.gp", score);
     await page.goto("/");
+    await page.getByLabel("New list name").fill("Gira");
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    for (const index of [0, 1]) {
+        await page.getByRole("button", { name: "Lists…" }).nth(index).click();
+        await page.getByRole("dialog", { name: /Lists with/ }).getByLabel("Gira").check();
+        await page.getByRole("button", { name: "Done" }).click();
+    }
+    await expect(page.getByRole("link", { name: "Gira 2" })).toBeVisible();
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
@@ -96,7 +92,7 @@ test("selective account sync and playback while Supabase is unavailable", async 
         access_token: "mock-token",
         refresh_token: "mock-refresh",
     };
-    let row: { owner: string; id: string; manifest: { fav: boolean } } | undefined;
+    let row: { owner: string; id: string; manifest: { fav: boolean } | null } | undefined;
     let uploads = 0;
     let available = true;
     await page.route("**/rest/v1/songs**", async route => {
@@ -119,8 +115,20 @@ test("selective account sync and playback while Supabase is unavailable", async 
     await expect.poll(() => row?.owner).toBe(owner);
     await expect(page.getByRole("button", { name: "Upload local songs (1)" })).toBeVisible();
     await page.locator(".home-col-tablist .fav-btn").click();
-    await expect.poll(() => row?.manifest.fav).toBe(true);
+    await expect.poll(() => row?.manifest?.fav).toBe(true);
     expect(uploads).toBe(1);
+
+    // R05 R06: the song takes its place in the list, and the trash works with the account
+    await expect(page.getByRole("link", { name: "Gira 1" })).toBeVisible();
+    await page.route("**/storage/v1/object/song-files", route => route.fulfill({ json: [] }));
+    await page.getByLabel("Delete", { exact: true }).click();
+    await expect.poll(() => row?.manifest).toBe(null);
+    await page.getByRole("link", { name: "Trash 1" }).click();
+    await page.getByRole("button", { name: "Restore" }).click();
+    await expect.poll(() => row?.manifest?.fav).toBe(true);
+    await expect.poll(() => uploads).toBe(2);
+    await page.getByRole("link", { name: "Gira 1" }).click();
+    await expect(page.locator(".song-row")).toHaveCount(1);
 
     // A second browser profile starts with an empty IndexedDB.
     const other = await page.context().browser()!.newPage();

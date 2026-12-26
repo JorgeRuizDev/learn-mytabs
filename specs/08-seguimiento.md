@@ -6,7 +6,7 @@
 
 **Método** · Lectura del código para lo que no lleva fecha. Lo atribuido a alphaTab está por validar con la obra M.
 
-**Actualizado el 26 de diciembre de 2026** · Fases 0 a 3 implementadas en la rama `fase-1-ensayo-preciso` y fase 4 en `fase-4-grabaciones-y-video`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
+**Actualizado el 26 de diciembre de 2026** · Fases 0 a 3 implementadas en la rama `fase-1-ensayo-preciso` y fase 4 en `fase-4-grabaciones-y-video`. Fase 5 implementada sobre `develop`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
 
 ## Fase 3 · Implementación y validación
 
@@ -43,16 +43,35 @@ El metrónomo y la entrada funcionan sobre audio y vídeo. Una grabación se ali
 
 **Pendiente de aceptación** · CA-R54, CA-R55 y CA-N12 con un vídeo V propio y una referencia externa. Firefox y WebKit.
 
+## Fase 5 · Implementación y validación
+
+La fase se aplica a la biblioteca del navegador. La del servidor, que se retira en la fase 5 bis, conserva su pantalla y solo gana la búsqueda sin acentos.
+
+| Archivo | Función |
+|---|---|
+| [catalog.ts](../frontend/src/library/catalog.ts) | Búsqueda, filtros, afinaciones y orden, sin dependencias. Pruebas en [catalog_test.ts](../test/catalog_test.ts). |
+| [store.ts](../frontend/src/library/store.ts) | IndexedDB versión 2, con listas y papelera. Cada cambio se guarda entero o no se guarda. |
+| [Library.vue](../frontend/src/pages/Library.vue) | Vistas de la biblioteca, artista, listas y papelera. |
+| [shell.ts](../frontend/src/library/shell.ts) y [sw.js](../frontend/public/sw.js) | Reapertura de la biblioteca sin red. |
+
+**Decisiones** · El nivel es manual y por pista (Q03). Un arreglo está una sola vez en cada lista, y quitar la estrella no lo saca de ellas (Q04). Al restaurar un arreglo de la papelera vuelve a su sitio en las listas. Pistas, niveles y nombre de arreglo viajan en el GPC y con la cuenta. Las listas y la papelera se quedan en el navegador.
+
+**Canciones anteriores** · No tienen pistas indexadas. La biblioteca lo avisa y las lee al pulsar un botón, para no cargar el motor musical al abrirse.
+
+**Pruebas** · [catalog.spec.ts](../frontend/e2e/catalog.spec.ts) ejecuta CA-R01 a CA-R06, CA-N05 y CA-N15 en Chromium. [library.spec.ts](../frontend/e2e/library.spec.ts) comprueba listas y papelera con una cuenta simulada.
+
+**Pendiente** · Firefox y WebKit. Supabase real. El alta abre el reproductor hasta que exista el editor.
+
 ## Resumen
 
 | Prioridad | ✅ Hecho | 🟡 Parcial | ❌ Falta | ⚪ Sin medir |
 |---|---|---|---|---|
-| Imprescindible | 13 | 22 | 26 | 2 |
-| Deseable | 0 | 7 | 10 | 1 |
+| Imprescindible | 19 | 18 | 24 | 2 |
+| Deseable | 2 | 7 | 11 | 0 |
 | Futuro | 0 | 0 | 5 | 0 |
-| **Total** | 13 | 29 | 41 | 3 |
+| **Total** | 21 | 25 | 40 | 2 |
 
-El fork es un **reproductor** de tablaturas: importa, dibuja, suena y sincroniza con audio o YouTube. Faltan por completo el **editor** y las versiones, la **práctica con micrófono**, los **cues** y el proyecto portable **.gpc**. La biblioteca está a medias.
+El fork es un **reproductor** de tablaturas: importa, dibuja, suena y sincroniza con audio o YouTube. Faltan por completo el **editor** y las versiones, la **práctica con micrófono**, los **cues** y el proyecto portable **.gpc**.
 
 ## Defectos corregidos de la base
 
@@ -105,16 +124,16 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R01 | 🟡 Parcial | Búsqueda por título o artista sin distinguir mayúsculas. | Ignorar acentos. Nombre de arreglo, instrumentos y tipo para separar homónimos. |
-| R02 | 🟡 Parcial | Estado vacío y limpiar texto. Alta accesible desde la barra. | Filtros de instrumento, afinación y nivel. Recuperar consulta y posición al volver. |
-| R03 | ❌ Falta | Solo agrupa la lista por artista (ajuste). | Página de artista, afinación personalizada y elección de pista. |
-| R04 | 🟡 Parcial | Favoritos y columna de abiertos recientemente. | Orden seleccionable y búsqueda dentro de favoritos y creaciones. |
-| R05 | ❌ Falta | — | Listas completas. |
-| R06 | 🟡 Parcial | Alta desde plantilla vacía de guitarra o bajo, edición de título y artista, borrado con confirmación a `tabs/deleted`. | Métrica, tempo y arreglo en el alta. Duplicar. Recuperar lo borrado desde la interfaz. |
+| R01 | ✅ Hecho | Búsqueda por título, artista, arreglo y carpeta sin distinguir mayúsculas ni acentos. Cada fila muestra arreglo, tipo e instrumentos. CA-R01 aprobado el 26-12-2026. | — |
+| R02 | ✅ Hecho | Instrumento, afinación y nivel sobre la misma pista, con el nivel desconocido aparte. Limpiar filtros, vacío con alta y recuperación de consulta y posición al volver. El nivel se asigna por pista en la ficha. CA-R02 aprobado el 26-12-2026. | — |
+| R03 | ✅ Hecho | Página de artista, afinación personalizada de 4 a 8 cuerdas con el orden indicado y acceso directo a cada pista que coincide. CA-R03 aprobado el 26-12-2026. | — |
+| R04 | ✅ Hecho | Vistas de recientes, favoritos y creaciones propias, con búsqueda y orden por carpeta, título, artista, incorporación o apertura. CA-R04 aprobado el 26-12-2026. | — |
+| R05 | ✅ Hecho | Crear, renombrar, ordenar y borrar listas. Añadir, mover y retirar referencias sin repetirlas. Un fallo no cambia nada y nombra lista y arreglo. CA-R05 aprobado el 26-12-2026. | Las listas no se sincronizan entre equipos ni viajan en el GPC. |
+| R06 | ✅ Hecho | Alta con título, artista, arreglo, métrica, tempo y primera pista. Copia independiente. Papelera con recuperación, que avisa de las listas afectadas. CA-R06 aprobado el 26-12-2026. | Abrir en escritura cuando exista el editor (fase 9). |
 | R07 | ✅ Hecho | alphaTab dibuja la tablatura del archivo con ritmo, técnicas, secciones y cambios de compás. | Validar con la obra M, en especial cejilla y legibilidad. |
 | R08 | 🟡 Parcial | Tablatura, partitura, ambas u horizontal, desde Ajustes. Batería en partitura. | Cambio desde el reproductor sin perder la posición. Leyenda de batería. |
 | R09 | 🟡 Parcial | Cifrado y letra incluidos en el archivo, dibujados por alphaTab. | Hoja de solo acordes, diagramas propios y simplificación. |
-| R10 | ❌ Falta | — | Todo. |
+| R10 | ❌ Falta | — | Inferir acordes en posiciones sin cifrado y gestionar las propuestas. |
 
 ### Transporte y ensayo
 
@@ -203,6 +222,8 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R66 | 🟡 Parcial | Síntesis de alphaTab con el banco SONiVOX incluido (`sonivox.sf2`). | Preparación sin red, aviso de ausencia y panorama. Valorar la calidad del banco. |
 | R67 | 🟡 Parcial | Usa los programas del archivo y muestra el instrumento si la pista no tiene nombre. | Catálogo, preescucha, asignación y sustituciones. |
 | R68 | 🟡 Parcial | Partitura a lo ancho, adaptada a la ventana, con barra fija de transporte y pistas. Salto por secciones. | Aplicar la [distribución y los gestos de F04](02-flujos.md#barra-de-ensayo) y comprobar CA-R68 con M. |
+| R69 | ❌ Falta | alphaTab expone direcciones de púa y rasgueo por golpe. | Resolver el patrón por compás y mostrar la guía sincronizada con acceso a la digitación. |
+| R70 | ❌ Falta | El GPC v1 admite ajustes de ensayo. | Crear y asignar patrones y guardar sus definiciones y referencias en el GPC. |
 
 ### No funcionales
 
@@ -212,7 +233,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | N02 | ✅ Hecho | Escribe aparte y sustituye al terminar. Un `config.json` ilegible no se sobrescribe. CA-N02 aprobado el 26-12-2026 cortando el proceso, con error de disco y con archivo incompleto. | — |
 | N03 | ⚪ Sin medir | Referencia de la cuenta: entre el primer clic y el inicio pasan 4,01 s de 4 previstos (tres medidas, 26-12-2026). Con cuenta en cada vuelta, cada vuelta de 8 s se alarga unos 0,1 s. | Medir cursor y ataque, y la deriva del bucle. |
 | N04 | 🟡 Parcial | Atajos de transporte, bucle, cuenta, metrónomo y velocidad, con lista en Opciones. Los campos y los controles con foco reciben antes sus teclas. Solo y silencio enfocables. | Añadir ayuda por control, atajos de configuración y acceso a ⋯. Verificar el recorrido por teclado, incluida la partitura. |
-| N05 | ⚪ Sin medir | Filtro en el navegador sobre la lista completa. | Medir con 10 000 arreglos. |
+| N05 | ✅ Hecho | Índice preparado al abrir y 50 filas por tanda. CA-N05 aprobado el 26-12-2026 con 10 000 arreglos y 100 búsquedas en Chromium: percentil 95 de 82 ms en un Intel Core i5-8600K. | Acordar el equipo de referencia (Q14). |
 | N06 | 🟡 Parcial | El archivo musical no se altera al ensayar. Los ajustes van aparte. | Aplicarlo al guardar ediciones, cuando existan. |
 | N07 | 🟡 Parcial | Lista de extensiones y lectura previa en el navegador. | Verificar en el navegador los límites y la integridad de los archivos antes de retirar el servidor. |
 | N08 | 🟡 Parcial | Estilos para móvil y escala de partitura. | Comprobar zoom del 200 % y ventana estrecha. |
@@ -221,8 +242,8 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | N11 | ❌ Falta | — | Depende de R44–R48. |
 | N12 | 🟡 Parcial | Suspende el clic si el error estimado supera 100 ms y registra cada tramo y su recuperación. En simulación, percentil 95 de 10 ms en 200 pulsos y recuperación tras un salto de 250 ms en menos de 1 s. | Medir con el vídeo V y una referencia externa. |
 | N13 | ✅ Hecho | Reproductor oficial de 356 × 200, sin nada encima a 1280, 600 y 390 píxeles de ancho. Se detiene al cambiar de fuente. Sin conexión, el resto del ensayo sigue. La separación por IA solo admite archivos subidos. Comprobado el 26-12-2026. | Repetir CA-N13 con cues y micrófono. |
-| N14 | 🟡 Parcial | Uso en pestaña. Pruebas configuradas para Chromium, Firefox y WebKit. | Preparación sin conexión, instalación y gestión de cuota. |
-| N15 | ❌ Falta | El reproductor se carga aparte. | La biblioteca importa alphaTab a través de `zod.ts` y las páginas de alta y ajustes. Medir después. |
+| N14 | 🟡 Parcial | Uso en pestaña. La biblioteca se reabre sin red. Pruebas configuradas para Chromium, Firefox y WebKit. | Preparar el ensayo sin conexión, instalación y gestión de cuota. |
+| N15 | ✅ Hecho | Cada página se carga aparte. CA-N15 aprobado el 26-12-2026: 139,6 KiB de JS y CSS con Brotli, sin motor musical, vídeo ni banco de sonidos, y reapertura sin red desde alojamiento estático. | Con Supabase configurado se añade su cliente, sin medir. |
 | N16 | ⚪ Sin medir | — | Medir con 16 pistas y 500 compases. |
 | N17 | 🟡 Parcial | Transporte, mapa de compases, velocidad, mezcla, atajos, clic y fuentes de audio y vídeo en `frontend/src/practice`, con pruebas sin navegador que citan su requisito. | Extender la relación entre pruebas y requisitos. `Tab.vue` sigue siendo grande. |
 | N18 | ❌ Falta | — | Todo. |

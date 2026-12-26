@@ -78,7 +78,7 @@ El [plan técnico](07-stack-web.md) plantea dos usos para los LLM. El primero es
 
 Se interpreta «Qs» como los avisos de ensayo y «VitalPro» como Guitar Pro por el contexto. No se ha identificado una especificación externa de «VitalPro GPC» en las fuentes consultadas. Se proponen dos opciones explícitas en [F27](02-flujos.md).
 
-- **Guardar proyecto con cues (.gpc)** conserva el arreglo y sus avisos completos en un único archivo portable propio. Incluye una copia de intercambio en formato .gp cuando se pueda generar de forma válida.
+- **Guardar proyecto con cues (.gpc)** conserva el arreglo, sus patrones de rasgueo y sus avisos completos en un único archivo portable propio. Incluye una copia de intercambio en formato .gp cuando se pueda generar de forma válida.
 - **Exportar para Guitar Pro (.gp)** genera una partitura que se pueda abrir directamente en Guitar Pro, con avisos escritos en sus posiciones. La compatibilidad se comprobará por versión. No se atribuye a Guitar Pro la reproducción automática de la voz ni de las reglas propias.
 
 ## Registro de observaciones en Chrome

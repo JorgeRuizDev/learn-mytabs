@@ -2,7 +2,7 @@
 
 [Requisitos](03-requisitos.md) · [Estado del fork](08-seguimiento.md) · [Pruebas](05-criterios-aceptacion.md) · [Decisiones pendientes](06-preguntas-abiertas.md)
 
-**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0 a 4 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. La fase 4 sigue abierta: R54, R55 y N12 esperan medirse con el vídeo V. Sustituye al orden de entrega de [03](03-requisitos.md).
+**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0 a 5 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. La fase 4 sigue abierta: R54, R55 y N12 esperan medirse con el vídeo V. Sustituye al orden de entrega de [03](03-requisitos.md).
 
 ## Reglas del plan
 
@@ -23,7 +23,7 @@
 | [4 · Grabaciones y vídeo](#fase-4) | Ensayar sobre la grabación real con el clic en su sitio. | 6 | 1 | 1 |
 | [5 · Biblioteca](#fase-5) | Encontrar y ordenar el repertorio. | 8 | 0 | 0 |
 | [5 bis · Retirada del backend Deno](#fase-5-bis) | Abrir la biblioteca en una web estática, ensayar sin cuenta y sincronizar canciones elegidas con Supabase. | — | 4 | 3, 4 y 5 |
-| [6 · Cues y proyecto portable](#fase-6) | Avisos hablados antes de cada entrada, que viajan con el proyecto. | 8 | 3 | 1, 2, 4 y 5 bis |
+| [6 · Cues y proyecto portable](#fase-6) | Avisos hablados y guía de rasgueo por compás que viajan con el proyecto. | 10 | 3 | 1, 2, 4 y 5 bis |
 | [7 · Escucha con micrófono](#fase-7) | Tocar y ver si la nota llegó a tiempo y afinada. | 7 | 3 | 1 y 2 |
 | [8 · Grabación como referencia](#fase-8) | Compararse con la interpretación original y no solo con la partitura. | 4 | 0 | 4, 6 y 7 |
 | [9 · Editor de notas](#fase-9) | Corregir una nota o un ritmo sin salir de la aplicación. | 6 | 1 | 3 |
@@ -126,11 +126,11 @@ Encontrar y ordenar el repertorio.
 
 ### Fase 6 · Cues y proyecto portable
 
-Avisos hablados antes de cada entrada, que viajan con el proyecto.
+Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 
-- **Completa:** R51 crear cues, R52 programar cues, R58 niveles separados, R60 cues en .gpc, R61 cues en .gp, R62 pérdidas y duplicados, R63 voz, R65 panorama guardado.
+- **Completa:** R51 crear cues, R52 programar cues, R58 niveles separados, R60 cues en .gpc, R61 cues en .gp, R62 pérdidas y duplicados, R63 voz, R65 panorama guardado, R69 guía de púa y acceso a la digitación disponible, R70 patrones de rasgueo en .gpc.
 - **Avanza:** R53, recuperar los avisos con prefijo `[cue]`; R56, cues en la entrada y en las vueltas; R59, .gpc sin versiones ni borrador.
-- **Se cierra con:** CA-R51, CA-R52, CA-R58, CA-R60 a CA-R63 y CA-R65.
+- **Se cierra con:** CA-R51, CA-R52, CA-R58, CA-R60 a CA-R63, CA-R65, CA-R69 y CA-R70.
 - **Riesgo:** Medio. alphaTab puede escribir .gp, pero hay que comprobar en Guitar Pro 8 que no se pierde música. Fijar la voz local que se usará.
 
 <a id="fase-7"></a>
@@ -288,6 +288,8 @@ Se eligen una a una al terminar. No es un bloque.
 | R66 | SoundFont | Imprescindible | Parcial | 3 | 12 |
 | R67 | Catálogo de instrumentos | Imprescindible | Parcial | 3 | 10 |
 | R68 | Vista de ensayo | Imprescindible | Parcial | — | 3 |
+| R69 | Guía de púa por compás | Deseable | Falta | — | 6 |
+| R70 | Patrones de rasgueo en .gpc | Deseable | Falta | — | 6 |
 | N01 | Sin red | Imprescindible | Parcial | — | 12 |
 | N02 | Guardado íntegro | Imprescindible | Falta | — | 0 |
 | N03 | Precisión de tiempo | Imprescindible | Sin medir | 3 | 12 |
