@@ -16,6 +16,8 @@ import { defineComponent } from "vue";
 import { BDropdown, BDropdownDivider, BDropdownItem } from "bootstrap-vue-next";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { editSong, recordAccess, serverMode } from "../library/store.ts";
+import { openLocal, saveLocalSync } from "../library/files.ts";
 import { isLoggedIn } from "../auth-client.js";
 import { getKeySignature } from "../util.ts";
 import { clampCountInBars, clickClock, countIn, planCountIn, resolveCountInBars, setCountInLevel } from "../count-in.ts";
@@ -93,7 +95,7 @@ export default defineComponent({
     emits: ["setFixedHeader"],
     data() {
         return {
-            isLoggedIn: false,
+            isLoggedIn: false, serverMode, cueName: "", pendingRange: null,
             title: "",
             artist: "",
             youtube: {},
@@ -360,8 +362,12 @@ export default defineComponent({
                 return;
             }
             const { enabled, ...options } = settings;
-            this.setConfig("enableCountIn", enabled);
-            this.setConfig("countIn", options);
+            if (!serverMode) {
+                this.savePractice({ enableCountIn: enabled, countIn: options });
+            } else {
+                this.setConfig("enableCountIn", enabled);
+                this.setConfig("countIn", options);
+            }
             this.applyLooping();
             if (this.isCountingIn) {
                 this.countInNotice = "The change applies from the next lead-in";
@@ -389,7 +395,8 @@ export default defineComponent({
                 return;
             }
             this.applyLooping();
-            this.setConfig("isLooping", this.isLooping);
+            if (!serverMode) this.savePractice({ isLooping: this.isLooping, range: this.pendingRange ?? this.currentLoopBars() });
+            else this.setConfig("isLooping", this.isLooping);
         },
 
         speed(newVal) {
@@ -398,13 +405,13 @@ export default defineComponent({
             }
             const speed = clampSpeed(newVal);
 
+            this.setConfig("speed", speed);
             // Rate limit the speed change action
             speedActionBuffer.run(() => {
                 if (!this.api) {
                     return;
                 }
                 this.api.playbackSpeed = speed / 100;
-                this.setConfig("speed", speed);
             });
         },
 
@@ -478,6 +485,18 @@ export default defineComponent({
         const urlParams = new URLSearchParams(window.location.search);
 
         try {
+            if (!serverMode) {
+                const local = await openLocal(this.tabID);
+                if (this._isLeaving) return local.dispose();
+                this.tab = local.tab;
+                this.audioList = local.audioList;
+                this.youtubeList = local.youtubeList;
+                this.dispose = local.dispose;
+                this.scoreURL = URL.createObjectURL(local.score);
+                this.pendingRange = this.tab.practice.range;
+                this.masterVolume = this.getConfig("masterVolume", this.masterVolume);
+                await recordAccess(this.tabID);
+            }
             // Override trackID if provided in URL
             const trackParam = urlParams.get("track");
             if (trackParam) {
@@ -537,7 +556,7 @@ export default defineComponent({
         }
 
         // The page may have been left while loading
-        if (!this._isLeaving) {
+        if (!this._isLeaving && serverMode) {
             await this.initSocketIO();
         }
 
@@ -545,7 +564,10 @@ export default defineComponent({
     },
     beforeUnmount() {
         console.log("Before unmount");
+        this._isLeaving = true;
         this.destroyContainer();
+        this.dispose?.();
+        if (this.scoreURL) URL.revokeObjectURL(this.scoreURL);
         window.removeEventListener("keydown", this.keyEvents);
         window.removeEventListener("pointerdown", this.keepAudioDeviceAwake);
         this.closeKeepAwakeContext();
@@ -555,7 +577,6 @@ export default defineComponent({
             this._onDocumentClick = undefined;
         }
 
-        this._isLeaving = true;
         this.socket?.disconnect();
     },
     methods: {
@@ -564,6 +585,11 @@ export default defineComponent({
                 this.destroyContainer();
             }
 
+            if (!serverMode) {
+                const track = await this.initContainer(null, trackID);
+                this.setConfig("trackID", track);
+                return;
+            }
             const res = await fetch(baseURL + `/api/tab/${this.tabID}`, {
                 credentials: "include",
             });
@@ -647,6 +673,23 @@ export default defineComponent({
             this.setLoopEdge(edge, this.currentLoopBars()?.[edge] + delta);
         },
 
+        updateSections(map) {
+            this.sections = map.sections();
+            for (const cue of this.tab.cues ?? []) {
+                if (cue.bar < map.barCount) this.sections.push({ index: cue.bar, name: cue.label });
+            }
+            this.sections.sort((a, b) => a.index - b.index);
+        },
+        async saveCues(cues) {
+            try {
+                await editSong(this.tabID, data => data.cues = cues);
+                this.tab.cues = cues;
+                this.cueName = "";
+                this.updateSections(this.getBarMap());
+            } catch (error) {
+                generalError(error);
+            }
+        },
         goToSection(index) {
             const bar = this.getBarMap().first(index);
             if (!bar) {
@@ -1242,6 +1285,7 @@ export default defineComponent({
 
         setMaster(value) {
             this.masterVolume = setMasterVolume(value);
+            if (!serverMode) this.setConfig("masterVolume", this.masterVolume);
             this.applyLevels();
         },
 
@@ -1415,6 +1459,7 @@ export default defineComponent({
         },
 
         getFileURL(tempToken) {
+            if (!serverMode) return this.scoreURL;
             return baseURL + `/api/tab/${this.tabID}/file?tempToken=${tempToken}`;
         },
 
@@ -1542,6 +1587,9 @@ export default defineComponent({
                 this.api.playbackRangeChanged.on(() => {
                     this.playbackRange = this.api.playbackRange;
                     this.mediaClick?.setRange(this.api.playbackRange);
+                    if (!serverMode && this.ready && !this.savedPlaybackRange && !this.pendingRange) {
+                        this.setConfig("range", this.currentLoopBars());
+                    }
                 });
 
                 // Restore the saved playback range once the new player is ready.
@@ -1573,7 +1621,7 @@ export default defineComponent({
                             map.bars.map(bar => bar.index + 1).join(" → ") : "";
                     }
                     this.barCount = map.barCount;
-                    this.sections = map.sections();
+                    this.updateSections(map);
                     this.refreshSync();
                     this.updateCursorInfo(this.api.tickPosition);
 
@@ -1586,6 +1634,12 @@ export default defineComponent({
                         }
                     }, 0);
 
+                    if (this.pendingRange && this.pendingRange.to < map.barCount) {
+                        const range = this.pendingRange;
+                        this.pendingRange = null;
+                        this.selectionController.setBars(range);
+                    }
+                    this.pendingRange = null;
                     this.restorePlaybackRange();
                     if (this.savedPlaybackRange) {
                         setTimeout(() => this.seekToHighlightedRangeStart(), 0);
@@ -1951,7 +2005,7 @@ export default defineComponent({
             const audioPlayer = this.$refs.audioPlayer;
             this.audioSource ??= new AudioSource(audioPlayer, this.mediaEvents());
             await this.attachMedia(this.audioSource, audio, () => {
-                this.audioSource.open(baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`, this.api.playbackSpeed);
+                this.audioSource.open(audio.url ?? baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`, this.api.playbackSpeed);
 
                 // Switching in an external audio element resets it to position 0,
                 // which drags the cursor to the first bar. If a playback range is
@@ -2126,10 +2180,19 @@ export default defineComponent({
         },
 
         setConfig(key, value) {
+            if (!serverMode) return this.savePractice({ [key]: value });
             localStorage.setItem(`tab-${this.tabID}-${key}`, JSON.stringify(value));
         },
 
+        savePractice(changes) {
+            if (this._isLeaving || !this.tab.practice) return;
+            const patch = JSON.parse(JSON.stringify(changes));
+            if (Object.keys(patch).every(key => JSON.stringify(this.tab.practice[key]) === JSON.stringify(patch[key]))) return;
+            Object.assign(this.tab.practice, patch);
+            editSong(this.tabID, data => Object.assign(data.practice, patch)).catch(generalError);
+        },
         getConfig(key, defaultValue) {
+            if (!serverMode) return this.tab.practice[key] ?? defaultValue;
             const value = localStorage.getItem(`tab-${this.tabID}-${key}`);
             if (value === null) {
                 return defaultValue;
@@ -2140,6 +2203,10 @@ export default defineComponent({
         async saveYoutube() {
             let res;
             try {
+                if (!serverMode) {
+                    await saveLocalSync(this.tabID, this.youtube);
+                    return true;
+                }
                 res = await fetch(baseURL + `/api/tab/${this.tabID}/youtube/${this.youtube.videoID}`, {
                     method: "POST",
                     credentials: "include",
@@ -2165,6 +2232,10 @@ export default defineComponent({
         async saveAudio() {
             let res;
             try {
+                if (!serverMode) {
+                    await saveLocalSync(this.tabID, this.audio);
+                    return true;
+                }
                 res = await fetch(baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(this.audio.filename)}`, {
                     method: "POST",
                     credentials: "include",
@@ -2215,7 +2286,7 @@ export default defineComponent({
         <div ref="bassTabContainer" v-pre></div>
 
         <!-- Just add a margin, don't let youtube player overlay the tab -->
-        <div :class='{ "yt-margin": currentAudio.startsWith(`youtube-`) }'></div>
+        <div :class='{ "yt-margin": currentAudio.startsWith("youtube-") }'></div>
 
         <div class="count-in-display" v-if="isWaitingForMedia" role="status">Waiting for the recording…</div>
         <div class="count-in-display" v-else-if="countInProgress">
@@ -2272,6 +2343,17 @@ export default defineComponent({
                     <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
                 </select>
             </label>
+            <details v-if="!serverMode">
+                <summary>Cues</summary>
+                <form class="d-flex gap-2 my-2" @submit.prevent="saveCues([...tab.cues, { bar: cursor.bar, label: cueName }])">
+                    <input class="form-control" aria-label="Cue name" placeholder="Cue name" maxlength="512" required v-model.trim="cueName">
+                    <button class="btn btn-primary" :disabled="!cueName">Add at bar {{ cursor.bar + 1 }}</button>
+                </form>
+                <div v-for="(cue, index) in tab.cues" :key="index" class="d-flex gap-2 mb-1">
+                    <button class="btn btn-secondary" @click="goToSection(cue.bar); $refs.scoreView.close()">{{ cue.bar + 1 }} · {{ cue.label }}</button>
+                    <button class="btn btn-outline-danger" @click="saveCues(tab.cues.filter((_, i) => i !== index))">Remove</button>
+                </div>
+            </details>
             <details v-if="drumHits.length"><summary>Drum legend</summary>
                 <div v-for="hit in drumHits" :key="hit">{{ hit }}</div>
             </details>
@@ -2305,7 +2387,7 @@ export default defineComponent({
                 <select v-if="sections.length > 0" class="form-select section-select" aria-label="Go to section" :value="currentSection"
                     @change="goToSection(Number($event.target.value)); $event.target.value = currentSection; $event.target.blur()">
                     <option value="" disabled>Section</option>
-                    <option v-for="section in sections" :key="section.index" :value="section.index">{{ section.name }}</option>
+                    <option v-for="section in sections" :key="section.index + section.name" :value="section.index">{{ section.name }}</option>
                 </select>
 
                 <button type="button" class="btn btn-secondary" aria-label="Return to the start" title="Return to the start (Backspace)" @click="returnToStart()">
@@ -2438,7 +2520,7 @@ export default defineComponent({
                     <div class="name">Embedded Backing Track</div>
                 </div>
 
-                <div class="audio item" @click="audioYoutube(youtube.videoID)" v-for="youtube in youtubeList" :key="youtube.id" :class='{ active: currentAudio === "youtube-" + youtube.videoID }'>
+                <div class="audio item" @click="audioYoutube(youtube.videoID)" v-for="youtube in youtubeList" :key="youtube.videoID" :class='{ active: currentAudio === "youtube-" + youtube.videoID }'>
                     <div class="name">Youtube: {{ youtube.videoID }}</div>
                 </div>
 

@@ -9,7 +9,7 @@ export const SettingSchema = z.object({
         "animated",
     ),
     scrollMode: z.enum(ScrollMode).default(ScrollMode.Continuous),
-    groupByArtist: z.boolean().default(false),
+    groupByArtist: z.boolean().default(true),
     showKeySignature: z.boolean().default(false),
     showSyncOffset: z.boolean().default(true),
     // Bars per line, 0 for as many as fit

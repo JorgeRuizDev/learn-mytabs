@@ -11,7 +11,7 @@ import { createOggEncoder } from "wasm-media-encoders";
 import { ADMIN_EMAIL, ADMIN_PASSWORD, AUDIO_FILENAME, AUDIO_FILENAME2, STEM_EXAMPLE_FILENAME } from "./helpers.ts";
 
 Deno.env.set("MYTABS_LAUNCH_BROWSER", "false");
-// Off by default. start-server-no-login.ts covers that mode.
+// The other server exercises the shared library without a login.
 Deno.env.set("MYTABS_LOGIN", "true");
 Deno.env.set("MYTABS_PORT", Deno.env.get("MYTABS_E2E_PORT") ?? "47779");
 

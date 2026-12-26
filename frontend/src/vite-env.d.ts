@@ -13,6 +13,8 @@ declare global {
          * When true, navigation is restricted to demo tab, settings, and register pages.
          */
         isDemo: boolean;
+        serverLibrary: boolean;
+        supabase?: { url: string; publishableKey: string };
 
         /**
          * The alphaTab API instance exposed for debugging on the tab page.

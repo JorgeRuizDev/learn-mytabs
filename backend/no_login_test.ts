@@ -2,11 +2,12 @@ import { assertEquals } from "jsr:@std/assert@^1.0.17";
 import * as fs from "@std/fs";
 import * as path from "@std/path";
 
-// The default mode: MYTABS_LOGIN is not set
+// The optional server library with MYTABS_LOGIN unset
 const tempDir = await Deno.makeTempDir();
 Deno.env.set("DATA_DIR", tempDir);
 Deno.env.set("MYTABS_PORT", "47780");
 Deno.env.delete("MYTABS_LOGIN");
+Deno.env.set("MYTABS_SERVER_LIBRARY", "true");
 
 // main() needs a frontend build. Keep the real one if there is one.
 const distDir = "./dist";

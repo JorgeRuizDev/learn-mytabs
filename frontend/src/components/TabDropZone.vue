@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { supportedFormatCommaString } from "../../../backend/common.ts";
-import { importTabs } from "../import-tab.ts";
+import { importFormats, importTabs } from "../import-tab.ts";
 
 /** Drop a tab file anywhere in the window to add it to the library and open it. */
 const route = useRoute();
@@ -73,7 +72,7 @@ onBeforeUnmount(() => {
     <div v-if="isDragging || isImporting" class="tab-drop-zone" role="status">
         <div class="message">
             <div class="fs-3">{{ isImporting ? "Opening..." : "Drop to open the tab" }}</div>
-            <div v-if="!isImporting">{{ supportedFormatCommaString }}</div>
+            <div v-if="!isImporting">{{ importFormats }}</div>
         </div>
     </div>
 </template>

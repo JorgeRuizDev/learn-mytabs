@@ -22,7 +22,8 @@
 | [3 · Obra completa de Guitar Pro](#fase-3) | Importar una obra de cinco pistas, leerla, oírla y ensayarla sin sorpresas. | 7 | 5 | 1 y 2 |
 | [4 · Grabaciones y vídeo](#fase-4) | Ensayar sobre la grabación real con el clic en su sitio. | 6 | 1 | 1 |
 | [5 · Biblioteca](#fase-5) | Encontrar y ordenar el repertorio. | 8 | 0 | 0 |
-| [6 · Cues y proyecto portable](#fase-6) | Avisos hablados antes de cada entrada, que viajan con el proyecto. | 8 | 3 | 1, 2 y 4 |
+| [5 bis · Retirada del backend Deno](#fase-5-bis) | Abrir la biblioteca en una web estática, ensayar sin cuenta y sincronizar canciones elegidas con Supabase. | — | 4 | 3, 4 y 5 |
+| [6 · Cues y proyecto portable](#fase-6) | Avisos hablados antes de cada entrada, que viajan con el proyecto. | 8 | 3 | 1, 2, 4 y 5 bis |
 | [7 · Escucha con micrófono](#fase-7) | Tocar y ver si la nota llegó a tiempo y afinada. | 7 | 3 | 1 y 2 |
 | [8 · Grabación como referencia](#fase-8) | Compararse con la interpretación original y no solo con la partitura. | 4 | 0 | 4, 6 y 7 |
 | [9 · Editor de notas](#fase-9) | Corregir una nota o un ritmo sin salir de la aplicación. | 6 | 1 | 3 |
@@ -108,6 +109,19 @@ Encontrar y ordenar el repertorio.
 - **Se cierra con:** CA-R01 a CA-R06, CA-N05 y CA-N15.
 - **Riesgo:** Bajo. Hay que extraer instrumentos y afinaciones de cada archivo. Se puede adelantar o intercalar.
 
+<a id="fase-5-bis"></a>
+
+### Fase 5 bis · Retirada del backend Deno
+
+**Pendiente.** Publicar MyTabs como web estática. La biblioteca local ya funciona en el navegador. Queda retirar el servidor heredado y comprobar la transición de las bibliotecas existentes.
+
+- **Avanza:** N02, guardado íntegro en IndexedDB, N07, validación de archivos en el navegador, N14, uso sin instalación, y N17, eliminación de las dependencias del servidor. La fase 12 mantiene las pruebas de ensayo sin red con los recursos preparados.
+- **Migración:** ofrecer una importación de la biblioteca antigua antes de retirar el servidor. Conservar los originales, el audio, las referencias de YouTube, la sincronía, los favoritos y los ajustes de ensayo disponibles. Comprobar la copia antes de dar por terminada la migración.
+- **Despliegue:** retirar las rutas de la API, el acceso con contraseña, la persistencia en disco y la dependencia de Socket.IO. Adaptar la distribución, las pruebas y la documentación al alojamiento estático. Deno puede seguir ejecutando tareas de desarrollo.
+- **Sincronización opcional:** usar Supabase Auth con Google y Microsoft, Postgres para los metadatos y Storage privado para los archivos. El músico elige qué canciones locales subir. Cada cuenta mantiene su propia biblioteca.
+- **Riesgo alto:** comprobar primero una migración de prueba y resolver [Q41](06-preguntas-abiertas.md#decisiones-que-abre-el-fork) para los enlaces públicos y el control remoto. Acordar también el destino de la separación de pistas y la apertura de archivos con programas externos.
+- **Se cierra con:** CA-D01 a CA-D03 de [05](05-criterios-aceptacion.md#retirada-del-backend-deno) y una compilación que se pueda servir sin arrancar Deno.
+
 <a id="fase-6"></a>
 
 ### Fase 6 · Cues y proyecto portable
@@ -179,7 +193,7 @@ Ensayar sin red y dar por cerrado lo imprescindible.
 
 - **Completa:** N01 sin red, N03 precisión de tiempo, N04 teclado y accesibilidad, N14 preparación sin conexión, N16 obras grandes, N17 mantenibilidad, R66 SoundFont.
 - **Se cierra con:** CA-N01, CA-N03, CA-N04, CA-N14, CA-N16, CA-N17 y CA-R66. Repetir todas las pruebas integradas sin red.
-- **Riesgo:** Medio. Hay que decidir qué se puede hacer sin red si los datos viven en el servidor (Q39).
+- **Riesgo:** Medio. Verificar que la aplicación, la biblioteca local y el banco de sonidos preparado se pueden reabrir sin red.
 
 <a id="fase-13"></a>
 

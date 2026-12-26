@@ -16,6 +16,8 @@
             }
             const config = JSON.parse(appConfigElement.textContent);
             window.isDemo = config.isDemo;
+            window.serverLibrary = config.serverLibrary;
+            window.supabase = config.supabase;
         } catch (e) {
             window.isDemo = false;
         }

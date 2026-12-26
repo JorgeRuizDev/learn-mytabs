@@ -8,6 +8,9 @@ import SyncOptions from "../components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../icon.ts";
 import { getLoginStatus } from "../auth-client.ts";
 
+import { editSong, serverMode } from "../library/store.ts";
+import { openLocal, saveLocalSync } from "../library/files.ts";
+import { mediaType } from "../library/gpc.ts";
 import { inspectTab } from "../import-tab.ts";
 import { videoIdOf } from "../practice/youtube-source.ts";
 
@@ -15,7 +18,7 @@ export default defineComponent({
     components: { SyncOptions, Vue3Dropzone, FontAwesomeIcon },
     data() {
         return {
-            tabID: -1,
+            tabID: -1, serverMode, folder: "", subfolder: "",
             tab: {},
             page: "",
             youtubeURL: "",
@@ -48,6 +51,7 @@ export default defineComponent({
 
         this.loginEnabled = (await getLoginStatus()).loginEnabled;
 
+        if (!serverMode) return;
         // Resume polling if a separation job is already running (e.g. page reload)
         try {
             const status = await this.getSeparateStatus();
@@ -61,12 +65,24 @@ export default defineComponent({
         //this.isLocalIP = !!isPrivateIP(window.location.hostname);
     },
     beforeUnmount() {
+        this.dispose?.();
         this.stopSeparatePolling();
     },
     methods: {
         async load() {
             this.isLoading = true;
             try {
+                if (!serverMode) {
+                    const local = await openLocal(this.tabID);
+                    this.dispose?.();
+                    this.dispose = local.dispose;
+                    this.tab = local.tab;
+                    this.folder = this.tab.folder[0] ?? "";
+                    this.subfolder = this.tab.folder[1] ?? "";
+                    this.audioList = local.audioList;
+                    this.youtubeList = local.youtubeList;
+                    return;
+                }
                 const res = await fetch(baseURL + `/api/tab/${this.tabID}`, {
                     credentials: "include",
                 });
@@ -84,6 +100,18 @@ export default defineComponent({
 
         async submitInfo() {
             try {
+                if (!serverMode) {
+                    const folder = this.folder.trim();
+                    const subfolder = this.subfolder.trim();
+                    if (!folder && subfolder) throw new Error("Enter a folder before adding a subfolder");
+                    await editSong(this.tabID, data => {
+                        data.title = this.tab.title;
+                        data.artist = this.tab.artist;
+                        data.folder = [folder, subfolder].filter(Boolean);
+                    });
+                    notify({ text: "Tab info updated successfully", type: "success" });
+                    return;
+                }
                 const tabID = this.$route.params.id;
                 const res = await fetch(baseURL + `/api/tab/${tabID}`, {
                     method: "POST",
@@ -114,10 +142,18 @@ export default defineComponent({
                 const url = this.youtubeURL;
 
                 const videoID = videoIdOf(url);
-                if (!videoID) {
+                if (!videoID || (!serverMode && videoID.length !== 11)) {
                     throw new Error("Invalid YouTube URL");
                 }
-
+                if (!serverMode) {
+                    await editSong(this.tabID, data => {
+                        if (data.youtube.some(y => y.videoID === videoID)) throw new Error("Video already added");
+                        data.youtube.push({ videoID });
+                    });
+                    this.youtubeURL = "";
+                    await this.load();
+                    return;
+                }
                 // Send to api (/tab/:id/youtube)
                 const tabID = this.tab.id;
 
@@ -153,6 +189,7 @@ export default defineComponent({
             let res;
             try {
                 const tabID = this.tab.id;
+                if (!serverMode) return await this.saveMedia(video);
                 res = await fetch(baseURL + `/api/tab/${tabID}/youtube/${video.videoID}`, {
                     method: "POST",
                     credentials: "include",
@@ -186,6 +223,7 @@ export default defineComponent({
 
                 const tabID = this.tab.id;
 
+                if (!serverMode) return await this.removeMedia(video);
                 const res = await fetch(baseURL + `/api/tab/${tabID}/youtube/${video.videoID}`, {
                     method: "DELETE",
                     credentials: "include",
@@ -214,6 +252,17 @@ export default defineComponent({
                 const file = this.tabFiles[0].file;
 
                 if (!await inspectTab(file, true)) return;
+                if (!serverMode) {
+                    await editSong(this.tabID, (data, files) => {
+                        files.delete(data.score.key);
+                        data.score = { key: crypto.randomUUID(), filename: file.name, size: file.size };
+                        files.set(data.score.key, file);
+                        data.practice.range = null;
+                        data.practice.isLooping = false;
+                    }, true);
+                    this.$router.push(`/tab/${this.tabID}`);
+                    return;
+                }
 
                 const formData = new FormData();
                 formData.append("file", file);
@@ -248,6 +297,18 @@ export default defineComponent({
                 }
 
                 const file = this.audioFiles[0].file;
+                if (!serverMode) {
+                    const type = mediaType(file.name);
+                    if (!type) throw new Error("Unsupported media format");
+                    await editSong(this.tabID, (data, files) => {
+                        const key = crypto.randomUUID();
+                        data.media.push({ key, filename: file.name, size: file.size });
+                        files.set(key, file.slice(0, file.size, type));
+                    }, true);
+                    this.$refs.audioDropzone.clearFiles();
+                    await this.load();
+                    return;
+                }
                 const formData = new FormData();
                 formData.append("file", file);
 
@@ -274,11 +335,28 @@ export default defineComponent({
             }
         },
 
+        async saveMedia(item) {
+            await saveLocalSync(this.tabID, item);
+            notify({ text: "Sync saved", type: "success" });
+        },
+        async removeMedia(item) {
+            await editSong(this.tabID, (data, files) => {
+                if (item.videoID) data.youtube = data.youtube.filter(y => y.videoID !== item.videoID);
+                else {
+                    data.media = data.media.filter(m => m.key !== item.key);
+                    files.delete(item.key);
+                }
+                const source = item.videoID ? "youtube-" + item.videoID : "audio-" + item.filename;
+                if (data.practice.audio === source) data.practice.audio = "synth";
+            }, true);
+            await this.load();
+        },
         async saveAudio(audio) {
             let res;
             try {
                 const tabID = this.tab.id;
                 const encoded = encodeURIComponent(audio.filename);
+                if (!serverMode) return await this.saveMedia(audio);
                 res = await fetch(baseURL + `/api/tab/${tabID}/audio/${encoded}`, {
                     method: "POST",
                     credentials: "include",
@@ -313,6 +391,7 @@ export default defineComponent({
                 const tabID = this.tab.id;
                 const encoded = encodeURIComponent(audio.filename);
 
+                if (!serverMode) return await this.removeMedia(audio);
                 const res = await fetch(baseURL + `/api/tab/${tabID}/audio/${encoded}`, {
                     method: "DELETE",
                     credentials: "include",
@@ -543,6 +622,7 @@ export default defineComponent({
         },
 
         getAudioURL(tabID, filename) {
+            if (!serverMode) return this.audioList.find(media => media.filename === filename)?.url;
             return baseURL + `/api/tab/${tabID}/audio/${encodeURIComponent(filename)}`;
         },
 
@@ -601,7 +681,7 @@ export default defineComponent({
         <div class="menu">
             <div class="btn-group" role="group">
                 <router-link :to="`/tab/${tab.id}/edit/info`" class="btn btn-secondary">Info</router-link>
-                <router-link :to="`/tab/${tab.id}/edit/audio`" class="btn btn-secondary">Youtube & Audio files</router-link>
+                <router-link :to="`/tab/${tab.id}/edit/audio`" class="btn btn-secondary">Media</router-link>
                 <router-link :to="`/tab/${tab.id}/edit/tab-file`" class="btn btn-secondary">Tab file</router-link>
             </div>
         </div>
@@ -622,6 +702,16 @@ export default defineComponent({
                     <input type="text" class="form-control" id="tabArtist" v-model="tab.artist">
                 </div>
 
+                <div class="row mb-3" v-if="!serverMode">
+                    <div class="col">
+                        <label for="folder" class="form-label">Folder</label>
+                        <input id="folder" class="form-control" v-model="folder" maxlength="512">
+                    </div>
+                    <div class="col">
+                        <label for="subfolder" class="form-label">Subfolder</label>
+                        <input id="subfolder" class="form-control" v-model="subfolder" maxlength="512">
+                    </div>
+                </div>
                 <!-- Public (Dropdown). Without a login every tab is reachable. -->
                 <div class="mb-3" v-if="loginEnabled">
                     <label for="tabPublic" class="form-label">Share to public</label>
@@ -655,11 +745,12 @@ export default defineComponent({
 
             <div class="mb-4">
                 <!-- Youtube Item -->
-                <div v-for="video in youtubeList" :key="video.id" class="mb-3 pb-5 youtube-item">
+                <div v-for="video in youtubeList" :key="video.videoID" class="mb-3 pb-5 youtube-item">
                     <iframe
                         width="355"
                         height="200"
                         :src="`https://www.youtube.com/embed/${video.videoID}`"
+                        loading="lazy"
                         title="YouTube video player"
                         frameborder="0"
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -695,7 +786,7 @@ export default defineComponent({
                 <h3 class="mb-5">Audio files</h3>
 
                 <div class="mb-5">
-                    <div v-for="audio in audioList" class="audio-item mb-3 pb-3" :key="audio.id">
+                    <div v-for="audio in audioList" class="audio-item mb-3 pb-3" :key="audio.filename">
                         <div>
                             <div class="mb-2">
                                 <audio :src="getAudioURL(tabID, audio.filename)" controls></audio>
@@ -712,7 +803,7 @@ export default defineComponent({
                                 @update:simpleSync="audio.simpleSync = $event"
                                 @update:advancedSync='changeSync(audio, "advancedSync", $event)'
                             />
-                            <div v-if="!isSeparatedStem(audio.filename)">
+                            <div v-if="serverMode && !isSeparatedStem(audio.filename)">
                                 <div class="btn-group mb-3">
                                     <button
                                         class="btn btn-outline-secondary"
@@ -768,7 +859,7 @@ export default defineComponent({
                 <Vue3Dropzone
                     ref="audioDropzone"
                     v-model="audioFiles"
-                    :maxFileSize="100"
+                    :maxFileSize="serverMode ? 100 : 500"
                     @error="dropzoneError"
                 >
                     <template #placeholder-img>&nbsp;
@@ -777,7 +868,7 @@ export default defineComponent({
                         Drop your audio file here
                     </template>
                     <template #description>
-                        Formats: {{ supportedAudioFormatCommaString }} (flac will be converted to ogg)
+                        Formats: {{ supportedAudioFormatCommaString }}{{ serverMode ? " (flac will be converted to ogg)" : "" }}
                     </template>
                 </Vue3Dropzone>
 
@@ -793,13 +884,13 @@ export default defineComponent({
 
         <!-- Tab File Page -->
         <div v-else-if='this.page === "tab-file"' class="mb-5">
-            <h2 class="mt-4 mb-4">Method 1: Direct Edit</h2>
-            <p>
+            <h2 class="mt-4 mb-4" v-if="serverMode">Method 1: Direct Edit</h2>
+            <p v-if="serverMode">
                 If you can access the file system, you can edit/replace the tab directly, the path is:<br />
                 <strong>{{ filePath }}</strong>
             </p>
 
-            <h2 class="mt-4 mb-4">Method 2: Upload and replace the tab file</h2>
+            <h2 class="mt-4 mb-4">Replace the tab file</h2>
 
             <Vue3Dropzone
                 v-model="tabFiles"
