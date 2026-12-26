@@ -86,6 +86,8 @@ export interface ClickClock {
 }
 
 export interface CountInCallbacks {
+    /** The count is scheduled and the music starts at that time of the clock */
+    onScheduled?: (musicAt: number) => void;
     onBeat?: (beat: CountInBeat) => void;
     /** The last beat is over: the music starts now */
     onFinished: () => void;
@@ -120,6 +122,7 @@ export class CountIn {
         }
 
         const start = this.clock.now() + LEAD_MS;
+        callbacks.onScheduled?.(start + plan.durationMs);
         for (const beat of plan.beats) {
             this.clicks.push(this.clock.click(start + beat.at, beat.accent));
             this.at(start + beat.at, () => callbacks.onBeat?.(beat));
@@ -161,7 +164,9 @@ export class CountIn {
 class WebAudioClock implements ClickClock {
     private context: AudioContext | null = null;
     private output: GainNode | null = null;
+    private guide: GainNode | null = null;
     private level = 1;
+    private guideLevel = 1;
     private isRunning = false;
 
     async ready(): Promise<void> {
@@ -171,6 +176,9 @@ class WebAudioClock implements ClickClock {
                 this.output = this.context.createGain();
                 this.output.gain.value = this.level;
                 this.output.connect(this.context.destination);
+                this.guide = this.context.createGain();
+                this.guide.gain.value = this.guideLevel;
+                this.guide.connect(this.context.destination);
             }
             // Without a user gesture yet, resume() may never settle
             await Promise.race([this.context.resume(), new Promise((resolve) => setTimeout(resolve, 300))]);
@@ -184,6 +192,57 @@ class WebAudioClock implements ClickClock {
     setLevel(level: number): void {
         this.level = level;
         this.output?.gain.setTargetAtTime(level, this.context!.currentTime, 0.003);
+    }
+
+    /** Amplitude of the cues, 0 to 1. Also of the ones that are sounding. */
+    setGuideLevel(level: number): void {
+        this.guideLevel = level;
+        this.guide?.gain.setTargetAtTime(level, this.context!.currentTime, 0.003);
+    }
+
+    /** Short sound of a cue, unlike the clicks. */
+    tone(at: number, level: number): () => void {
+        if (!this.isRunning) {
+            return () => {};
+        }
+        const oscillator = this.context!.createOscillator();
+        oscillator.type = "triangle";
+        oscillator.frequency.setValueAtTime(660, at / 1000);
+        oscillator.frequency.setValueAtTime(990, at / 1000 + 0.06);
+        return this.playGuide(oscillator, at, 0.12, 0.5 * level);
+    }
+
+    voice(buffer: unknown, at: number, level: number): () => void {
+        if (!this.isRunning) {
+            return () => {};
+        }
+        const source = this.context!.createBufferSource();
+        source.buffer = buffer as AudioBuffer;
+        return this.playGuide(source, at, source.buffer.duration, level);
+    }
+
+    private playGuide(source: AudioScheduledSourceNode, at: number, duration: number, level: number): () => void {
+        const context = this.context!;
+        const gain = context.createGain();
+        const start = Math.max(at / 1000, context.currentTime);
+        // Short ramps: a sound that starts or ends at once clicks
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(level, start + 0.004);
+        gain.gain.setValueAtTime(level, Math.max(start + 0.004, start + duration - 0.01));
+        gain.gain.linearRampToValueAtTime(0, start + duration);
+        source.connect(gain).connect(this.guide!);
+        source.start(start);
+        source.stop(start + duration + 0.01);
+        source.onended = () => gain.disconnect();
+        return () => {
+            const now = context.currentTime;
+            if (now >= start + duration) {
+                return;
+            }
+            gain.gain.cancelScheduledValues(now);
+            gain.gain.setTargetAtTime(0, now, 0.004);
+            source.stop(now + 0.03);
+        };
     }
 
     now(): number {
@@ -220,6 +279,10 @@ class WebAudioClock implements ClickClock {
 export const clickClock = new WebAudioClock();
 
 export const countIn = new CountIn(clickClock);
+
+export function setGuideLevel(level: number): void {
+    clickClock.setGuideLevel(level);
+}
 
 export function setCountInLevel(level: number): void {
     clickClock.setLevel(level);

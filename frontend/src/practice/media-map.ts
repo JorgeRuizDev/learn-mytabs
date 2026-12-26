@@ -10,7 +10,7 @@ export interface MediaBeat {
 }
 
 /** Written time of each tick, in milliseconds at normal speed. */
-function writtenClock(map: BarMap): (tick: number) => number {
+export function writtenClock(map: BarMap): (tick: number) => number {
     const changes = [{ tick: 0, ms: 0, bpm: map.tempoAt(0) }];
     for (const { tick, bpm } of map.bars.flatMap((bar) => bar.tempos)) {
         const last = changes[changes.length - 1];

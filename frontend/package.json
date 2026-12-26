@@ -11,9 +11,11 @@
     },
     "dependencies": {
         "@foleyjs/core": "~2.7.0",
+        "@piper-plus/g2p": "0.5.0",
         "@supabase/supabase-js": "^2.121.0",
         "@zip.js/zip.js": "^2.28.2",
         "better-auth": "~1.4.17",
+        "onnxruntime-web": "1.31.1",
         "private-ip": "~3.0.2",
         "rollup-plugin-visualizer": "^6.0.3",
         "wasm-media-encoders": "~0.7.0",
