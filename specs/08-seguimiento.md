@@ -90,18 +90,20 @@ Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo
 
 **Pruebas** · [cues.spec.ts](../frontend/e2e/cues.spec.ts) y [strum.spec.ts](../frontend/e2e/strum.spec.ts) en Chromium, y `cue-player_test.ts`, `cue-score_test.ts`, `gpc_test.ts`, `strum_test.ts` y `voice-text_test.ts` en `test`. CA-N15 sigue en unos 144 KiB.
 
-**Guitar Pro** · El músico confirmó el 26 de diciembre de 2026 que los .gp exportados se ven bien.
+**Guitar Pro** · El músico confirmó el 26 de diciembre de 2026 que los .gp exportados de la obra A se ven bien.
 
-**Pendiente de aceptación** · Anotar la versión exacta de Guitar Pro para cerrar CA-R61. CA-R58 con cues sonando. Firefox y WebKit.
+**Pérdidas al exportar a .gp** · Se probó un archivo real de 82 compases y cinco pistas, guardado con Guitar Pro 8.1.3. Se conservan las notas, el tempo, los compases, las secciones, la letra y los nueve avisos. Los sonidos de Guitar Pro pasan a MIDI genérico, la mezcla vuelve a valores estándar y desaparecen los estilos y las vistas. El informe no lo avisa, porque compara solo lo que lee alphaTab. Se corrige en la [fase 6 ter](09-plan-fases.md#fase-6-ter).
+
+**Pendiente de aceptación** · CA-R61, CA-R62 y CA-R73, en la fase 6 ter. CA-R58 con cues sonando. Firefox y WebKit.
 
 ## Resumen
 
 | Prioridad | ✅ Hecho | 🟡 Parcial | ❌ Falta | ⚪ Sin medir |
 |---|---|---|---|---|
-| Imprescindible | 25 | 19 | 18 | 2 |
-| Deseable | 4 | 8 | 8 | 0 |
+| Imprescindible | 24 | 20 | 19 | 2 |
+| Deseable | 4 | 9 | 8 | 0 |
 | Futuro | 0 | 0 | 5 | 0 |
-| **Total** | 29 | 27 | 31 | 2 |
+| **Total** | 28 | 29 | 32 | 2 |
 
 El fork es un **reproductor** de tablaturas: importa, dibuja, suena, sincroniza con audio o YouTube y avisa durante el ensayo. Faltan por completo el **editor**, las versiones y la **práctica con micrófono**.
 
@@ -243,8 +245,9 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R58 | ✅ Hecho | Niveles de pista, guía de cues, metrónomo y cuenta por arreglo, y maestro por dispositivo. Silenciar una pista o aplicar solo no afecta a la guía. Con audio solo actúan el maestro y los auxiliares. YouTube conserva el volumen de su reproductor y solo se silencia. Medido 0,40 con pista al 50 % y maestro al 80 %. | Medir la salida con cues sonando. |
 | R59 | 🟡 Parcial | GPC v1 con partitura, audio, ajustes, mezcla, cues, clips y patrones. | Versiones, borrador y excluir grabaciones, fase 11. |
 | R60 | ✅ Hecho | Todos los atributos y clips viajan en el GPC. Comprobado en otro navegador. | — |
-| R61 | 🟡 Parcial | Exporta los avisos en una pista de guía sin sonido o junto a su parte. Relee la salida y la compara con el original. [cue-score.ts](../frontend/src/practice/cue-score.ts). | Confirmado por el músico en Guitar Pro. Falta anotar la versión exacta. La comparación usa alphaTab, que no ve lo que él mismo no lee. |
-| R62 | ✅ Hecho | Antes de guardar cuenta los avisos exactos, aproximados y excluidos, y las diferencias musicales. [ExportDialog.vue](../frontend/src/components/ExportDialog.vue). | — |
+| R61 | 🟡 Parcial | Exporta los avisos en una pista de guía sin sonido o junto a su parte. Relee la salida y la compara con el original. [cue-score.ts](../frontend/src/practice/cue-score.ts). | Conservar sonidos, mezcla y estilos (R73) y anotar la versión exacta de Guitar Pro, fase 6 ter. |
+| R62 | 🟡 Parcial | Antes de guardar cuenta los avisos exactos, aproximados y excluidos, y las diferencias musicales. [ExportDialog.vue](../frontend/src/components/ExportDialog.vue). | Avisar de las pérdidas que alphaTab no ve, fase 6 ter. |
+| R73 | ❌ Falta | La exportación genera un .gp nuevo con alphaTab. | Escribir los avisos dentro de una copia del original, fase 6 ter. |
 | R63 | 🟡 Parcial | Piper en el navegador, dos voces en español y clips propios. Si la voz no cabe o falta, suena el tono si está activado, o solo se ve el texto. | Voces en otros idiomas. |
 | R64 | ✅ Hecho | De −100 a +100 en marcha, con rampa, teclado y botón de centrar. Sustituye al panorama escrito en el archivo. CA-R64 aprobado el 26-12-2026: 1/0, 0,707/0,707 y 0/1 medidos en la salida del sintetizador, sin cortar notas ni el bucle. | Escucha con auriculares, altavoces y salida mono (Q38). |
 | R65 | ✅ Hecho | Se guarda por arreglo y pista, y se restaura aunque el archivo se sustituya con otro orden de pistas. Se exporta e importa como `.mezcla.json` y viaja en el GPC. La versión 1 abre centrada. | — |
@@ -256,7 +259,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R66 | 🟡 Parcial | Síntesis de alphaTab con el banco SONiVOX incluido (`sonivox.sf2`). | Preparación sin red, aviso de ausencia y panorama. Valorar la calidad del banco. |
 | R67 | 🟡 Parcial | Usa los programas del archivo y muestra el instrumento si la pista no tiene nombre. | Catálogo, preescucha, asignación y sustituciones. |
 | R68 | 🟡 Parcial | Partitura a lo ancho, adaptada a la ventana, con barra fija de transporte y pistas. Salto por secciones. | Aplicar la [distribución y los gestos de F04](02-flujos.md#barra-de-ensayo) y comprobar CA-R68 con M. |
-| R69 | ✅ Hecho | Fila de golpes por pista y compás con cursor, procedencia y digitación escrita o de la tablatura. [StrumGuide.vue](../frontend/src/components/StrumGuide.vue). | No propone posiciones cuando solo se conoce el nombre del acorde. |
+| R69 | ✅ Hecho | Fila de golpes por pista y compás con cursor, procedencia y digitación escrita o de la tablatura. [StrumGuide.vue](../frontend/src/components/StrumGuide.vue). | No propone posiciones cuando solo se conoce el nombre del acorde. En los arpegios muestra cada nota como un golpe, y no nombra el acorde si está escrito en una nota anterior del compás. |
 | R70 | ✅ Hecho | Patrones vacíos, desde los pulsos o desde Guitar Pro, asignables a varios compases. Viajan en el GPC. [StrumEditor.vue](../frontend/src/components/StrumEditor.vue). | — |
 
 ### No funcionales

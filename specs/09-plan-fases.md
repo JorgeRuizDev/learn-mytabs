@@ -2,7 +2,7 @@
 
 [Requisitos](03-requisitos.md) · [Estado del fork](08-seguimiento.md) · [Pruebas](05-criterios-aceptacion.md) · [Decisiones pendientes](06-preguntas-abiertas.md)
 
-**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0 a 5 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. La fase 4 sigue abierta: R54, R55 y N12 esperan medirse con el vídeo V. Sustituye al orden de entrega de [03](03-requisitos.md).
+**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0 a 5 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. La fase 4 sigue abierta: R54, R55 y N12 esperan medirse con el vídeo V. La fase 6 deja R61 y R62 abiertos, que se cierran en la nueva [fase 6 ter](#fase-6-ter). Sustituye al orden de entrega de [03](03-requisitos.md).
 
 ## Reglas del plan
 
@@ -23,8 +23,9 @@
 | [4 · Grabaciones y vídeo](#fase-4) | Ensayar sobre la grabación real con el clic en su sitio. | 6 | 1 | 1 |
 | [5 · Biblioteca](#fase-5) | Encontrar y ordenar el repertorio. | 8 | 0 | 0 |
 | [5 bis · Retirada del backend Deno](#fase-5-bis) | Abrir la biblioteca en una web estática, ensayar sin cuenta y sincronizar canciones elegidas con Supabase. | — | 4 | 3, 4 y 5 |
-| [6 · Cues y proyecto portable](#fase-6) | Avisos hablados y guía de rasgueo por compás que viajan con el proyecto. | 10 | 3 | 1, 2, 4 y 5 bis |
+| [6 · Cues y proyecto portable](#fase-6) | Avisos hablados y guía de rasgueo por compás que viajan con el proyecto. | 8 | 5 | 1, 2, 4 y 5 bis |
 | [6 bis · Histórico de archivos](#fase-6-bis) | Deshacer cualquier cambio de un archivo de Guitar Pro, en el navegador y en la nube. | 2 | 2 | 6 |
+| [6 ter · Exportación fiel a Guitar Pro](#fase-6-ter) | Llevar los avisos a Guitar Pro sin perder sonidos, mezcla ni estilo. | 3 | 0 | 6 |
 | [7 · Escucha con micrófono](#fase-7) | Tocar y ver si la nota llegó a tiempo y afinada. | 7 | 3 | 1 y 2 |
 | [8 · Grabación como referencia](#fase-8) | Compararse con la interpretación original y no solo con la partitura. | 4 | 0 | 4, 6 y 7 |
 | [9 · Editor de notas](#fase-9) | Corregir una nota o un ritmo sin salir de la aplicación. | 6 | 1 | 3 |
@@ -129,11 +130,11 @@ Encontrar y ordenar el repertorio.
 
 Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 
-- **Completa:** R51 crear cues, R52 programar cues, R58 niveles separados, R60 cues en .gpc, R61 cues en .gp, R62 pérdidas y duplicados, R63 voz, R65 panorama guardado, R69 guía de púa y acceso a la digitación disponible, R70 patrones de rasgueo en .gpc.
-- **Avanza:** R53, recuperar los avisos con prefijo `[cue]`; R56, cues en la entrada y en las vueltas; R59, .gpc sin versiones ni borrador.
-- **Se cierra con:** CA-R51, CA-R52, CA-R58, CA-R60 a CA-R63, CA-R65, CA-R69 y CA-R70.
+- **Completa:** R51 crear cues, R52 programar cues, R58 niveles separados, R60 cues en .gpc, R63 voz, R65 panorama guardado, R69 guía de púa y acceso a la digitación disponible, R70 patrones de rasgueo en .gpc.
+- **Avanza:** R53, recuperar los avisos con prefijo `[cue]`; R56, cues en la entrada y en las vueltas; R59, .gpc sin versiones ni borrador; R61, cues en .gp con pérdidas; R62, recuento de avisos y recuperación sin duplicados.
+- **Se cierra con:** CA-R51, CA-R52, CA-R58, CA-R60, CA-R63, CA-R65, CA-R69 y CA-R70.
 - **Riesgo:** Medio. alphaTab puede escribir .gp, pero hay que comprobar en Guitar Pro 8 que no se pierde música.
-- **Queda:** confirmar CA-R61 en Guitar Pro 8. La voz elegida, las mediciones y lo demás están en [08](08-seguimiento.md#fase-6--implementación-y-validación).
+- **Queda:** la exportación a .gp pierde sonidos, mezcla y estilo, y no lo avisa. Pasa a la [fase 6 ter](#fase-6-ter). La voz elegida, las mediciones y lo demás están en [08](08-seguimiento.md#fase-6--implementación-y-validación).
 
 <a id="fase-6-bis"></a>
 
@@ -146,6 +147,19 @@ Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 - **Datos:** añadir el [histórico](06b-historico-archivos.md#4-datos) a IndexedDB y a Supabase. El archivo actual de cada arreglo existente pasa a ser su primera entrada. La migración de la fase 5 bis incorpora las copias con marca de tiempo del servidor.
 - **Se cierra con:** CA-R71, con su [desglose](06b-historico-archivos.md#10-pruebas), y CA-R72.
 - **Riesgo:** Medio. Cambia el esquema local y el de la nube. Comprobar que una versión antigua de la aplicación abierta en otro dispositivo no borra archivos del histórico.
+
+<a id="fase-6-ter"></a>
+
+### Fase 6 ter · Exportación fiel a Guitar Pro
+
+**Pendiente y necesaria.** Llevar los avisos a Guitar Pro sin perder nada del archivo. Hoy alphaTab genera un .gp nuevo y descarta lo que no entiende. Una prueba con un archivo real guardado con Guitar Pro 8.1.3 lo mostró. Las pérdidas están en [08](08-seguimiento.md#fase-6--implementación-y-validación).
+
+- **Completa:** R73 exportación sin pérdidas, R61 cues en .gp, R62 pérdidas y duplicados.
+- **Enfoque:** en los .gp de Guitar Pro 7 y 8, añadir los avisos dentro de una copia del archivo original y dejar igual todo lo demás. Las reglas están en [04](04-datos.md).
+- **Otros formatos:** gpx, gp3, gp4, gp5, musicxml y capx siguen pasando por alphaTab. Antes de guardar se indica qué se pierde.
+- **Se cierra con:** CA-R61, CA-R62 y CA-R73.
+- **Riesgo:** Medio. El formato no está documentado y Guitar Pro puede rechazar un archivo mal formado. Empezar con una prueba corta: añadir un aviso y la pista de guía, abrir en Guitar Pro 8, guardar y reabrir.
+- **Hasta entonces:** no sustituir el original por el .gp exportado. La descarga del original no cambia.
 
 <a id="fase-7"></a>
 
@@ -177,7 +191,7 @@ Corregir una nota o un ritmo sin salir de la aplicación.
 - **Completa:** R26 notas, R27 pulsos y figuras, R28 validación de duración, R35 deshacer, R36 autoguardado, N06 tiempo exacto.
 - **Avanza:** R30, escribir las técnicas básicas.
 - **Se cierra con:** CA-R26 a CA-R28, CA-R35, CA-R36 y CA-N06.
-- **Riesgo:** **Alto.** Empezar con la prueba técnica de Q40: abrir M, cambiar una nota, exportar a .gp y comparar.
+- **Riesgo:** **Alto.** Empezar con la prueba técnica de Q40: abrir M, cambiar una nota, exportar a .gp y comparar. La comparación incluye sonidos, mezcla y estilos, que alphaTab pierde al exportar (R73).
 
 <a id="fase-10"></a>
 
@@ -227,6 +241,7 @@ Se eligen una a una al terminar. No es un bloque.
 | Fase 3 | Archivos de Guitar Pro propios o autorizados, a ser posible en varias versiones. La obra M se puede generar, pero no sustituye a un archivo guardado por el programa real. |
 | Fase 4 | Un vídeo propio en YouTube que se pueda insertar, con pulsos visibles. |
 | Fase 6 | Abrir los .gp exportados en Guitar Pro 8 y confirmar el resultado. |
+| Fase 6 ter | Un archivo propio de prueba guardado con Guitar Pro 8, con sonidos, mezcla y estilo cambiados. Abrir allí el resultado, compararlo con el original y anotar la versión exacta. |
 | Fase 7 | Probar con tu guitarra o bajo, tu micrófono o interfaz y auriculares. |
 | Fase 9 | Resolver Q40 con el resultado de la prueba técnica. |
 
@@ -294,8 +309,8 @@ Se eligen una a una al terminar. No es un bloque.
 | R58 | Niveles separados | Imprescindible | Hecho | 2 | 6 |
 | R59 | Proyecto .gpc | Imprescindible | Parcial | 6 | 11 |
 | R60 | Cues en .gpc | Imprescindible | Hecho | — | 6 |
-| R61 | Cues en .gp | Imprescindible | Parcial | — | 6 |
-| R62 | Pérdidas y duplicados | Imprescindible | Hecho | — | 6 |
+| R61 | Cues en .gp | Imprescindible | Parcial | 6 | 6 ter |
+| R62 | Pérdidas y duplicados | Imprescindible | Parcial | 6 | 6 ter |
 | R63 | Voz | Imprescindible | Parcial | — | 6 |
 | R64 | Panorama | Imprescindible | Falta | — | 2 |
 | R65 | Panorama guardado | Imprescindible | Hecho | 2 | 6 |
@@ -306,6 +321,7 @@ Se eligen una a una al terminar. No es un bloque.
 | R70 | Patrones de rasgueo en .gpc | Deseable | Hecho | — | 6 |
 | R71 | Histórico del archivo | Imprescindible | Falta | — | 6 bis |
 | R72 | Almacenamiento en Ajustes | Deseable | Parcial | — | 6 bis |
+| R73 | Exportación .gp sin pérdidas | Imprescindible | Falta | — | 6 ter |
 | N01 | Sin red | Imprescindible | Parcial | — | 12 |
 | N02 | Guardado íntegro | Imprescindible | Falta | — | 0 |
 | N03 | Precisión de tiempo | Imprescindible | Sin medir | 3 | 12 |

@@ -233,4 +233,12 @@ El archivo portable es la vía de traslado elegida. La persistencia privada del 
 
 **Proyección .gp.** Usar una anotación legible con prefijo propio [cue], mensaje y, cuando quepan, indicaciones de antelación y vuelta. Preservar el texto ordinario existente. En una pista de avisos separada, indicar también la parte destinataria. La lectura del .gp recupera como mínimo el texto y su ubicación representable. Las propiedades que no se puedan reconstruir se marcan para revisión. El archivo completo conserva los valores originales aunque la exportación de intercambio sea parcial. El .gp representa la guía mediante texto y silencios. El .gpc conserva la configuración de locución y los clips propios asociados.
 
+**Conservar el original al exportar (R73, fase 6 ter).** Un .gp de Guitar Pro 7 u 8 es un ZIP con la partitura en `Content/score.gpif`, en XML, y archivos aparte para estilos y vistas.
+
+- Partir de los bytes del original y modificar solo `score.gpif`. Copiar los demás archivos sin cambios, salvo que haya que declarar en ellos la pista de guía.
+- Los compases, voces y pulsos iguales se comparten por identificador. Duplicar el pulso, su voz y su compás antes de añadir un aviso, para que no aparezca en otros sitios.
+- La pista de guía necesita un compás propio en cada compás de la obra.
+- Al exportar de nuevo, retirar solo los avisos y la guía creados por MyTabs.
+- Comparar el XML con el original, además de la música que lee alphaTab. Cualquier otro cambio se muestra antes de guardar.
+
 **Ejemplo de comprobación.** En 4/4 a 120 BPM, un aviso del bajo en el inicio del compás 5 con dos negras de antelación se escribe en el 5 y se dispara al comenzar el tercer pulso del 4. Al 75 % conserva el destino y la antelación musical, que pasa de 1 s a unos 1,333 s.

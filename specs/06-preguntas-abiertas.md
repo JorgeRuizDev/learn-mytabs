@@ -89,7 +89,7 @@ Todas las respuestas provisionales son **P**. Las preguntas sobre el comportamie
 | ID | Pregunta | Propuesta provisional | Qué afecta |
 |---|---|---|---|
 | Q39 | ¿Se mantiene el servidor o se pasa a una web sin servidor? | **Decidido:** web estática con IndexedDB y Supabase opcional para acceso y sincronización. La fase 5 bis retira el servidor y la fase 12 valida la preparación sin conexión. | N01, N14, R59, R66 |
-| Q40 | ¿Qué documento usa el editor? | Probar primero a editar el modelo de alphaTab y exportar a .gp. Crear un modelo propio solo si no conserva lo necesario. | R24–R38, N06, R61 |
+| Q40 | ¿Qué documento usa el editor? | Probar primero a editar el modelo de alphaTab y exportar a .gp. Crear un modelo propio solo si no conserva lo necesario. Ya se sabe que exportar con alphaTab pierde sonidos, mezcla y estilos ([fase 6 ter](09-plan-fases.md#fase-6-ter)). Valorar si el editor puede escribir también sobre el archivo original. | R24–R38, N06, R61, R73 |
 | Q41 | ¿Se conservan los enlaces públicos y el control remoto? | Resolver antes de retirar el backend qué alternativa ofrecer para los enlaces públicos y el control remoto por Socket.IO. | Alcance de 01 |
 | Q42 | ¿Interfaz en español, inglés o ambas? | Ambas, con el vue-i18n que ya incluye el fork. | Todas las pantallas |
 | Q43 | ¿Se seguirán incorporando cambios del proyecto original? | Sí mientras sea barato. Añadir funciones en módulos nuevos y tocar poco `Tab.vue`. | N17 |
