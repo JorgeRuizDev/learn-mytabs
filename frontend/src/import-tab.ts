@@ -1,6 +1,10 @@
 import { notify } from "@kyvg/vue3-notification";
 import { baseURL, checkFetch } from "./app.ts";
 import { checkTabFile, maxTabBytes, supportedFormatCommaString, supportedFormatList } from "../../backend/common.ts";
+import { unpack } from "./library/gpc.ts";
+import { addSong, serverMode } from "./library/store.ts";
+
+export const importFormats = supportedFormatCommaString + (serverMode ? "" : ", .gpc");
 
 export interface ImportedTab {
     id: string;
@@ -31,13 +35,30 @@ export async function inspectTab(file: File, replacing = false) {
         clearTimeout(timer);
         worker.terminate();
     });
-    const action = replacing ? "Replace this score and keep a backup?" : "Add to library?";
+    const action = replacing ? (serverMode ? "Replace this score and keep a backup?" : "Replace this score?") : "Add to library?";
     return window.confirm([file.name, result.title, result.artist, result.summary, action].join("\n")) ? result : null;
 }
 
 export async function importTab(file: File): Promise<ImportedTab | null> {
+    if (!serverMode && file.name.toLowerCase().endsWith(".gpc")) {
+        const { data, files } = await unpack(file);
+        const score = new File([files.get(data.score.key)!], data.score.filename);
+        if (!await inspectTab(score)) return null;
+        return { id: await addSong(data, files), name: data.title };
+    }
     const score = await inspectTab(file);
     if (!score) return null;
+    if (!serverMode) {
+        const key = crypto.randomUUID();
+        const title = score.title.trim() || file.name;
+        const artist = score.artist.trim();
+        const id = await addSong({
+            version: 1, title, artist, folder: [artist || "Unknown Artist"], fav: false,
+            score: { key, filename: file.name, size: file.size },
+            media: [], youtube: [], cues: [], practice: {},
+        }, new Map([[key, file]]));
+        return { id, name: [artist, title].filter(Boolean).join(" - ") };
+    }
 
     const formData = new FormData();
     formData.append("file", file);

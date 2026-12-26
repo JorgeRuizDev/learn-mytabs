@@ -1,5 +1,6 @@
 import { createAuthClient } from "better-auth/vue";
 import { baseURL } from "./app.ts";
+import { serverMode } from "./library/store.ts";
 
 export const authClient = createAuthClient({
     baseURL: baseURL,
@@ -13,6 +14,7 @@ interface LoginStatus {
 }
 
 export async function getLoginStatus(): Promise<LoginStatus> {
+    if (!serverMode) return { loginEnabled: false, loggedIn: true };
     try {
         const res = await fetch(baseURL + "/api/login-status", { credentials: "include" });
         if (res.ok) {

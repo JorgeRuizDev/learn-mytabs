@@ -1,8 +1,10 @@
 <script>
 import { defineComponent } from "vue";
 import { notify } from "@kyvg/vue3-notification";
-import { baseURL, getSetting } from "../app.js";
+import { baseURL, getSetting, generalError } from "../app.js";
 import { isLoggedIn } from "../auth-client.js";
+import { changed, deleteSong, list, serverMode } from "../library/store.ts";
+import { cloud, importGuests } from "../library/cloud.ts";
 import TabItem from "../components/TabItem.vue";
 
 export default defineComponent({
@@ -17,7 +19,7 @@ export default defineComponent({
             isLoggedIn: false,
             searchQuery: "",
             setting: {},
-            recentLimit: 20,
+            recentLimit: 20, cloud, serverMode, selected: [], uploading: false,
         };
     },
 
@@ -30,6 +32,11 @@ export default defineComponent({
             return;
         }
 
+        if (!serverMode) {
+            changed.addEventListener("refresh", this.refresh);
+            await this.refresh();
+            return;
+        }
         try {
             const res = await fetch(baseURL + "/api/tabs", { credentials: "include" });
             const data = await res.json();
@@ -48,6 +55,9 @@ export default defineComponent({
         }
     },
 
+    beforeUnmount() {
+        changed.removeEventListener("refresh", this.refresh);
+    },
     computed: {
         filteredTabList() {
             if (!this.searchQuery.trim()) return this.tabList;
@@ -57,7 +67,7 @@ export default defineComponent({
             return this.tabList.filter((tab) => {
                 const title = (tab.title || "").toLowerCase();
                 const artist = (tab.artist || "").toLowerCase();
-                return title.includes(query) || artist.includes(query);
+                return title.includes(query) || artist.includes(query) || tab.folder?.some(name => name.toLowerCase().includes(query));
             });
         },
 
@@ -74,37 +84,55 @@ export default defineComponent({
         },
 
         groupedTabs() {
-            const groups = {};
+            const groups = new Map();
 
             for (const tab of this.filteredTabList) {
-                const rawArtist = tab.artist || "Unknown Artist";
+                const folder = tab.folder ?? [tab.artist.trim() || "Unknown Artist"];
 
-                // Normalize for grouping (ignore case + trim)
-                const key = rawArtist.trim().toLowerCase();
-
-                if (!groups[key]) {
-                    groups[key] = {
-                        displayName: rawArtist.trim() || "Unknown Artist",
-                        tabs: [],
-                    };
+                const key = JSON.stringify(folder.map(name => name.toLowerCase()));
+                if (!groups.has(key)) {
+                    groups.set(key, { key, folder, tabs: [] });
                 }
-
-                groups[key].tabs.push(tab);
+                groups.get(key).tabs.push(tab);
             }
 
-            // Sort artists alphabetically
-            const sortedArtists = Object.values(groups).sort((a, b) => a.displayName.localeCompare(b.displayName));
+            // Sort folders alphabetically
+            const sortedFolders = [...groups.values()].sort((a, b) => a.folder.join(" / ").localeCompare(b.folder.join(" / ")));
 
-            // Sort songs alphabetically inside each artist
-            sortedArtists.forEach((group) => {
+            // Sort songs alphabetically inside each folder
+            sortedFolders.forEach((group) => {
                 group.tabs.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
             });
 
-            return sortedArtists;
+            return sortedFolders;
         },
     },
 
     methods: {
+        async refresh() {
+            try {
+                const songs = await list();
+                this.tabList = songs.filter(song => song.data).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+                    .map(({ id, data, lastAccessAt }) => ({
+                        id, title: data.title, artist: data.artist, folder: data.folder, fav: data.fav, originalFilename: data.score.filename, lastAccessAt,
+                    }));
+                this.ready = true;
+            } catch (error) {
+                generalError(error);
+            }
+        },
+        async uploadLocal() {
+            this.uploading = true;
+            try {
+                await importGuests(this.selected);
+                this.selected = [];
+                this.$refs.uploadDialog.close();
+            } catch (error) {
+                generalError(error);
+            } finally {
+                this.uploading = false;
+            }
+        },
         handleFavToggled() {
             // Force re-render by creating a new array reference
             this.tabList = [...this.tabList];
@@ -114,6 +142,11 @@ export default defineComponent({
             if (!confirm(`Are you sure you want to delete ${artist} - ${title}?`)) return;
 
             try {
+                if (!serverMode) {
+                    await deleteSong(id);
+                    this.tabList = this.tabList.filter(tab => tab.id !== id);
+                    return;
+                }
                 const res = await fetch(baseURL + `/api/tab/${id}`, {
                     method: "DELETE",
                     credentials: "include",
@@ -143,8 +176,26 @@ export default defineComponent({
 
 <template>
     <div class="container-fluid home-container">
+        <div class="d-flex align-items-center gap-3 mb-3 ms-3" v-if="!serverMode">
+            <span>{{ cloud.connected ? cloud.email : "Local library · This browser" }}</span>
+            <button v-if="cloud.guests.length" class="btn btn-primary" @click="$refs.uploadDialog.showModal()">Upload local songs ({{ cloud.guests.length }})</button>
+            <dialog ref="uploadDialog" class="rounded border p-4">
+                <h4>Move local songs to {{ cloud.email }}</h4>
+                <p>Selected songs and their audio will sync with this account.</p>
+                <div class="mb-3" v-for="song in cloud.guests" :key="song.id">
+                    <label class="d-flex gap-2">
+                        <input type="checkbox" v-model="selected" :value="song.id">
+                        {{ song.data.title }} · {{ song.data.artist }}
+                    </label>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-secondary" @click="$refs.uploadDialog.close()" :disabled="uploading">Cancel</button>
+                    <button class="btn btn-primary" @click="uploadLocal" :disabled="uploading || !selected.length">Move and sync ({{ selected.length }})</button>
+                </div>
+            </dialog>
+        </div>
         <router-link to="/new-tab" class="drop-hint" v-if="ready">
-            Drop a Guitar Pro or MusicXML file anywhere to open it, or click to choose one
+            Drop a Guitar Pro {{ serverMode ? "" : "or GPC" }} file anywhere to open it, or click to choose one
         </router-link>
 
         <div class="row" v-if="ready">
@@ -160,7 +211,7 @@ export default defineComponent({
                             type="text"
                             class="form-control search-input"
                             v-model="searchQuery"
-                            placeholder="Search by title or artist..."
+                            placeholder="Search by title, artist or folder..."
                             ref="searchInput"
                             aria-label="Search tabs"
                         />
@@ -185,14 +236,14 @@ export default defineComponent({
                 </div>
 
                 <template v-if="this.setting.groupByArtist && groupedTabs">
-                    <div v-for="group in groupedTabs" :key="group.displayName" class="mb-4 ms-3">
-                        <h4>{{ group.displayName }}</h4>
+                    <div v-for="group in groupedTabs" :key="group.key" class="mb-4 ms-3">
+                        <h4>{{ group.folder.join(" / ") || "Unfiled" }}</h4>
 
                         <TabItem
                             v-for="tab in group.tabs"
                             :key="tab.id"
                             :tab="tab"
-                            :show-artist="false"
+                            :show-artist="!serverMode"
                             @delete="deleteTab"
                             @favToggled="handleFavToggled"
                         />

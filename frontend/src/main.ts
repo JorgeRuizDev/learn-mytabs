@@ -9,10 +9,12 @@ import { createBootstrap } from "bootstrap-vue-next";
 // Dependencies
 import { router } from "./router.ts";
 import { i18n } from "./i18n.ts";
+import { connect, cloud } from "./library/cloud.ts";
 
 // CSS
 import "./styles/main.scss";
 
+await connect().catch(error => cloud.error = String(error));
 const app = createApp(App);
 app.use(router);
 app.use(i18n);

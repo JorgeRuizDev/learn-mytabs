@@ -133,6 +133,14 @@
 | CA-N17 | Partir de R57 y localizar la regla de ganancia. Con dependencias instaladas y sin conexión ejecutar solo su prueba de dominio, provocar un fallo controlado en una copia de ensayo y repetir. | El índice identifica módulo, contrato y CA-R57. La prueba detecta el fallo y devuelve identificador, esperado y obtenido, sin abrir navegador ni pedir audio o un LLM. Registrar tiempo de ejecución. |
 | CA-N18 | Solicitar únicamente la pista de bajo y compases 5–6 de un documento de 500 compases. Repetir con presupuesto inferior al tamaño de la respuesta. | Solo se incluye el tramo solicitado con tempo, métrica y afinación vigentes e identificadores necesarios. Si excede el presupuesto, se pagina por eventos con continuación explícita. No se incluyen rutas, grabaciones ni el resto del catálogo. |
 
+## Retirada del backend Deno
+
+| Caso | Prueba | Resultado esperado |
+|---|---|---|
+| CA-D01 | Servir la compilación estática sin Deno ni configuración de Supabase. Importar dos canciones, ajustar el bucle y la entrada de una, recargar y exportar GP y GPC. | Ambas canciones se pueden tocar. Cada una conserva sus ajustes. El GP coincide con el original y el GPC se abre en otra biblioteca. No hay peticiones a la API heredada ni a Socket.IO. |
+| CA-D02 | Migrar una copia de una biblioteca del servidor con audio, enlaces de YouTube, sincronía, favoritos y ajustes de ensayo. Interrumpir la importación y repetirla. | Los originales siguen intactos. Se recupera cada canción una sola vez con sus archivos y metadatos. Los errores se identifican por canción. |
+| CA-D03 | Con Supabase configurado, probar Google y Microsoft. Elegir una de dos canciones locales, abrirla en otro navegador y comprobar el acceso desde una cuenta distinta. Interrumpir la conexión y volver a sincronizar. | Solo se sube la canción elegida. La otra cuenta carece de acceso a sus datos y archivos. La copia local se puede tocar durante la interrupción y los cambios pendientes se sincronizan al recuperar la conexión. |
+
 ## Prueba integrada del primer hito musical utilizable
 
 Importar M desde una versión verificada de Guitar Pro. Leer la guitarra principal, seleccionar una sección intermedia y abrir la mezcla. Oír las cinco pistas con sus instrumentos del SoundFont, aislar el bajo y después recuperar el acompañamiento. Repetir dos compases al 75 % con entrada y metrónomo continuo. Cambiar de pista durante la reproducción y comprobar que la selección temporal se mantiene. Guardar, reabrir y repetir sin red con los recursos preparados. Verificar los resultados musicales con la relación independiente de M y registrar las técnicas y elementos pendientes de representación o sonido.

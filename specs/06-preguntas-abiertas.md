@@ -26,7 +26,7 @@ Todas las respuestas provisionales son **P**. Las preguntas sobre el comportamie
 
 | ID | Pregunta y origen | Propuesta provisional | Cómo resolver y qué afecta |
 |---|---|---|---|
-| Q01 | ¿Cómo llevar el trabajo entre equipos? | Decidido el destino web, servido por el servidor del fork (Q39). Uso en pestaña, instalación opcional cuando esté disponible y exportación portable por proyecto. | Probar traslado entre navegadores y funcionamiento tras preparar recursos sin conexión. R59, N14. |
+| Q01 | ¿Cómo llevar el trabajo entre equipos? | Decidido el destino web con alojamiento estático y sincronización opcional (Q39). Uso en pestaña, instalación opcional cuando esté disponible y exportación portable por proyecto. | Probar traslado entre navegadores y funcionamiento tras preparar recursos sin conexión. R59, N14. |
 | Q02 | ¿Debe el primer lanzamiento abrir archivos existentes? O15, D06. | Sí. Guitar Pro es imprescindible para el primer hito musical utilizable (R41). El alta manual y formato propio ya disponibles sirven de base; MusicXML se incorpora después. | Preparar muestras autorizadas por versión y verificar lectura y ensayo de la obra completa. **Fork:** ya abre Guitar Pro y MusicXML. Queda verificar por versión. |
 | Q03 | ¿Nivel por canción o por pista y quién lo asigna? O02. | Nivel manual opcional por pista. Combinar filtros sobre la misma parte. | Probar con dos partes de dificultad distinta. Revisar R02 y el índice si se prefiere nivel de arreglo. |
 | Q04 | ¿Qué pasa con favoritos y listas al quitar una estrella o borrar un arreglo? O04, D04. | Listas independientes, sin repeticiones dentro de una lista. Confirmar retirada del documento, enumerar referencias y ofrecer recuperación. | Validar si un repertorio necesita repetir una pieza en distintas posiciones. Ajustar R04–R06. |
@@ -74,7 +74,7 @@ Todas las respuestas provisionales son **P**. Las preguntas sobre el comportamie
 | ID | Decisión de partida | Qué queda por comprobar |
 |---|---|---|
 | Q31 | Volumen por pista independiente, con niveles de 0 a 100 % y persistencia por arreglo. | Hecho con rampas de 10 ms (26-12-2026). Falta validar de oído la curva de amplitud, rampas de transición, margen de salida y uso táctil del mezclador con varias pistas del mismo instrumento. R57–R58. |
-| Q32 | Stack web. La propuesta inicial era TypeScript, Svelte, Vite y APIs del navegador. | Medir sobre hardware de escritorio y móvil. Verificar capacidad sin instalar, cuotas, reinicio, interrupciones de audio, exportación y reapertura entre navegadores. **Fork:** usa Vue 3, Vite y Deno. **Decidido: se mantienen y se descarta Svelte**, porque migrar obligaría a rehacer lo que ya funciona. |
+| Q32 | Stack web. La propuesta inicial era TypeScript, Svelte, Vite y APIs del navegador. | Medir sobre hardware de escritorio y móvil. Verificar capacidad sin instalar, cuotas, reinicio, interrupciones de audio, exportación y reapertura entre navegadores. **Fork:** usa Vue 3, Vite y Deno. **Decidido:** se mantienen Vue 3 y Vite. Deno puede seguir como herramienta de desarrollo. La fase 5 bis retira el backend. |
 | Q33 | Priorizar la evaluación e integración de alphaTab como adaptador de lectura de archivos y representación musical en el siguiente incremento. | Verificar fidelidad con M, selección de notas, coste al editar, cursor y licencia de cada recurso. Mantener un documento musical coherente y un reloj de reproducción. **Fork:** alphaTab 1.8.4 ya está integrado para leer y reproducir. Queda evaluar su modelo para editar (Q40). |
 | Q34 | Priorizar que los LLM puedan mantener el proyecto con contexto pequeño. Dejar opcional el intercambio musical con un modelo. | Medir coste de contexto en tareas reales y confirmar si se desea asistencia integrada. No se ha elegido proveedor ni se envía contenido automáticamente. |
 | Q35 | Presupuestos provisionales de rendimiento en [03](03-requisitos.md). | Acordar equipo de referencia y datos de prueba antes de publicar cifras de rendimiento. Separar primera carga, reapertura, primera nota y fluidez sostenida. |
@@ -84,13 +84,13 @@ Todas las respuestas provisionales son **P**. Las preguntas sobre el comportamie
 
 ## Decisiones que abre el fork
 
-**Confirmado el 25 de diciembre de 2026:** se mantienen el servidor y Vue como base (Q32 y Q39). Las demás propuestas siguen pendientes de confirmar.
+**Decisiones de plataforma:** se mantiene Vue (Q32) y se retira el servidor del fork en la [fase 5 bis](09-plan-fases.md#fase-5-bis) (Q39). Las demás propuestas siguen pendientes de confirmar.
 
 | ID | Pregunta | Propuesta provisional | Qué afecta |
 |---|---|---|---|
-| Q39 | ¿Se mantiene el servidor o se pasa a una web sin servidor? | **Decidido: se mantiene el servidor del fork.** Queda como propuesta añadir después caché en el navegador para ensayar sin conexión. | N01, N14, R59, R66 |
+| Q39 | ¿Se mantiene el servidor o se pasa a una web sin servidor? | **Decidido:** web estática con IndexedDB y Supabase opcional para acceso y sincronización. La fase 5 bis retira el servidor y la fase 12 valida la preparación sin conexión. | N01, N14, R59, R66 |
 | Q40 | ¿Qué documento usa el editor? | Probar primero a editar el modelo de alphaTab y exportar a .gp. Crear un modelo propio solo si no conserva lo necesario. | R24–R38, N06, R61 |
-| Q41 | ¿Se conservan los enlaces públicos y el control remoto? | Conservarlos sin ampliarlos. Los enlaces están desactivados por defecto. | Alcance de 01 |
+| Q41 | ¿Se conservan los enlaces públicos y el control remoto? | Resolver antes de retirar el backend qué alternativa ofrecer para los enlaces públicos y el control remoto por Socket.IO. | Alcance de 01 |
 | Q42 | ¿Interfaz en español, inglés o ambas? | Ambas, con el vue-i18n que ya incluye el fork. | Todas las pantallas |
 | Q43 | ¿Se seguirán incorporando cambios del proyecto original? | Sí mientras sea barato. Añadir funciones en módulos nuevos y tocar poco `Tab.vue`. | N17 |
 

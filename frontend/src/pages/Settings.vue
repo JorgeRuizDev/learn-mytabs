@@ -1,4 +1,5 @@
 <script lang="ts">
+import { serverMode } from "../library/store.ts";
 import { defineComponent } from "vue";
 import { SettingSchema } from "../zod.ts";
 import { baseURL, checkFetch, generalError, getSetting, successMessage } from "../app.js";
@@ -26,7 +27,7 @@ export default defineComponent({
                 toolbarAutoHide: false,
                 preferredInstrument: "none",
             },
-            isProcessing: false,
+            isProcessing: false, serverMode,
         };
     },
     mounted() {
@@ -251,7 +252,7 @@ export default defineComponent({
 
         <!-- Group by artist -->
         <div class="mb-3">
-            <label for="groupByArtist" class="form-label">Group tabs by Artist</label>
+            <label for="groupByArtist" class="form-label">Group tabs by folder</label>
             <select id="groupByArtist" class="form-select" v-model="setting.groupByArtist">
                 <option :value="false">No</option>
                 <option :value="true">Yes</option>
@@ -261,11 +262,11 @@ export default defineComponent({
         <h2 class="mt-5 mb-4">Others</h2>
 
         <div class="mb-3">
-            <label class="form-label">Load/Save Settings to Server</label>
+            <label class="form-label" v-if="serverMode">Load/Save Settings to Server</label>
 
             <div class="d-flex gap-2">
-                <button class="btn btn-secondary" :disabled="isProcessing" @click.prevent="loadFromServer">Load from Server</button>
-                <button class="btn btn-secondary" :disabled="isProcessing" @click.prevent="saveToServer">Save to Server</button>
+                <button v-if="serverMode" class="btn btn-secondary" :disabled="isProcessing" @click.prevent="loadFromServer">Load from Server</button>
+                <button v-if="serverMode" class="btn btn-secondary" :disabled="isProcessing" @click.prevent="saveToServer">Save to Server</button>
                 <button class="btn btn-danger" :disabled="isProcessing" @click.prevent="resetToDefault">Reset Local</button>
             </div>
         </div>

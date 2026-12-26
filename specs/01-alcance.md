@@ -66,7 +66,7 @@ El objetivo adicional es que el intérprete sepa **qué tocó, cuándo lo tocó 
 
 ## Plataforma y mezcla solicitadas · P
 
-> **Decidido.** Se mantiene el servidor Deno del fork, con inicio de sesión, y Vue en la interfaz. El ensayo sin conexión se añadirá sobre esa base. Ver Q32 y Q39 de [06](06-preguntas-abiertas.md#decisiones-que-abre-el-fork).
+> **Decidido.** La interfaz usa Vue y la biblioteca se guarda en el navegador. La sincronización con Supabase es opcional. La [fase 5 bis](09-plan-fases.md#fase-5-bis) retira el backend Deno y la fase 12 valida el ensayo sin conexión. Ver Q32 y Q39 de [06](06-preguntas-abiertas.md#decisiones-que-abre-el-fork).
 
 La aplicación será una **web instalable y adaptable a escritorio, tableta y móvil**. La biblioteca y el ensayo local funcionarán sin conexión una vez preparados los recursos. Se podrá llevar el proyecto a otro navegador mediante un archivo portable. El vídeo seguirá siendo opcional y conectado.
 

@@ -46,12 +46,15 @@ let httpServer: ServerType;
 export async function main() {
     console.log(`It's MyTabs v${appVersion}`);
 
-    if (isInitDB()) {
-        console.log("Database initialized.");
-    }
+    const serverLibrary = isLoginEnabled || Deno.env.get("MYTABS_SERVER_LIBRARY") === "true";
+    if (serverLibrary) {
+        if (isInitDB()) {
+            console.log("Database initialized.");
+        }
 
-    await migrate();
-    await removeInterruptedWrites();
+        await migrate();
+        await removeInterruptedWrites();
+    }
 
     const frontendDir = getFrontendDir();
 
@@ -73,9 +76,12 @@ export async function main() {
     // Read index.html content
     const indexHTMLContent = await Deno.readTextFile(path.join(frontendDir, "index.html"));
 
-    // Inject demo mode flag using cheerio
+    // Inject only public configuration into the browser.
+    const url = Deno.env.get("MYTABS_SUPABASE_URL");
+    const publishableKey = Deno.env.get("MYTABS_SUPABASE_PUBLISHABLE_KEY");
+    const supabase = url && publishableKey && !serverLibrary ? { url, publishableKey } : undefined;
     const $ = cheerio.load(indexHTMLContent);
-    $("head").append(`<script id="app-config" type="application/json">${JSON.stringify({ isDemo: isDemoMode })}</script>`);
+    $("head").append(`<script id="app-config" type="application/json">${JSON.stringify({ isDemo: isDemoMode, serverLibrary, supabase }).replaceAll("<", "\\u003c")}</script>`);
     const indexHTML = $.html();
 
     if (isDemoMode) {
@@ -110,7 +116,13 @@ export async function main() {
     });
 
     // Socket Controller
-    const io = socketIO(httpServer);
+    if (serverLibrary) {
+        socketIO(httpServer);
+    }
+
+    if (!serverLibrary) {
+        app.all("/api/*", (c) => c.json({ ok: false, msg: "Browser library enabled" }, 404));
+    }
 
     // CORS for development
     if (isDev()) {

@@ -4,15 +4,17 @@ import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
 import "@jaxtheprime/vue3-dropzone/dist/style.css";
 import { notify } from "@kyvg/vue3-notification";
 import { baseURL } from "../app.js";
-import { importTabs } from "../import-tab.ts";
-import { supportedFormatCommaString } from "../../../backend/common.js";
+import { importTabs, importFormats } from "../import-tab.ts";
+import { serverMode } from "../library/store.ts";
+import bass from "../../../extra/empty-bass.gp?url";
+import guitar from "../../../extra/empty-guitar.gp?url";
 
 export default defineComponent({
     components: { Vue3Dropzone },
     data() {
         return {
             files: [],
-            supportedFormatCommaString,
+            supportedFormatCommaString: importFormats,
             isUploading: false,
         };
     },
@@ -41,6 +43,12 @@ export default defineComponent({
         async createEmpty(type) {
             this.isUploading = true;
             try {
+                if (!serverMode) {
+                    const blob = await (await fetch(type === "bass" ? bass : guitar)).blob();
+                    const id = await importTabs([new File([blob], type + ".gp")]);
+                    if (id) this.$router.push(`/tab/${id}`);
+                    return;
+                }
                 const res = await fetch(baseURL + `/api/new-tab/template/${type}`, {
                     method: "POST",
                     credentials: "include",
@@ -68,7 +76,7 @@ export default defineComponent({
 
 <template>
     <div class="container my-container">
-        <div class="display-6 mb-4 mt-5">Upload Guitar Pro or MusicXML files</div>
+        <div class="display-6 mb-4 mt-5">Import tabs</div>
 
         <Vue3Dropzone
             v-model="files"
@@ -86,7 +94,7 @@ export default defineComponent({
             class="btn btn-primary w-100 mt-4"
             :disabled="isUploading"
         >
-            {{ isUploading ? "Uploading..." : "Upload" }}
+            {{ isUploading ? "Importing..." : "Import" }}
         </button>
 
         <ul class="mt-3">

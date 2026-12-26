@@ -4,7 +4,11 @@
 
 Una etiqueta, un estado accesible o un parámetro de navegación acredita únicamente lo que se mostró. **Todos los identificadores locales, relaciones, tipos, unidades internas y reglas de persistencia que se proponen son hipótesis de diseño.** No se conoce el esquema de almacenamiento ni la representación interna de la web.
 
-## 0. Lo que guarda el fork hoy
+## 0. Bibliotecas durante la transición
+
+**Biblioteca del navegador.** IndexedDB almacena los archivos y los metadatos de cada canción, incluidos el rango del bucle, la entrada y los cues. Supabase sincroniza las canciones elegidas con la cuenta del músico. El formato GPC v1 conserva el original, el audio y un manifiesto con las referencias de YouTube. La [fase 5 bis](09-plan-fases.md#fase-5-bis) retira el backend Deno.
+
+### Biblioteca heredada del servidor
 
 El modelo de los apartados 2 a 6 es el objetivo. El fork no tiene documento musical propio: conserva el archivo importado y unos metadatos.
 

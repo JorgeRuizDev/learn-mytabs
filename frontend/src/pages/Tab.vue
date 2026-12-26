@@ -16,6 +16,8 @@ import { defineComponent } from "vue";
 import { BDropdown, BDropdownDivider, BDropdownItem } from "bootstrap-vue-next";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { editSong, recordAccess, serverMode } from "../library/store.ts";
+import { openLocal } from "../library/files.ts";
 import { isLoggedIn } from "../auth-client.js";
 import { getKeySignature } from "../util.ts";
 import { clampCountInBars, countIn, planCountIn, resolveCountInBars, setCountInLevel } from "../count-in.ts";
@@ -72,7 +74,7 @@ export default defineComponent({
     emits: ["setFixedHeader"],
     data() {
         return {
-            isLoggedIn: false,
+            isLoggedIn: false, serverMode, cueName: "", pendingRange: null,
             title: "",
             artist: "",
             youtube: {},
@@ -315,8 +317,12 @@ export default defineComponent({
                 return;
             }
             const { enabled, ...options } = settings;
-            this.setConfig("enableCountIn", enabled);
-            this.setConfig("countIn", options);
+            if (!serverMode) {
+                this.savePractice({ enableCountIn: enabled, countIn: options });
+            } else {
+                this.setConfig("enableCountIn", enabled);
+                this.setConfig("countIn", options);
+            }
             this.applyLooping();
             if (this.isCountingIn) {
                 this.countInNotice = "The change applies from the next lead-in";
@@ -344,7 +350,8 @@ export default defineComponent({
                 return;
             }
             this.applyLooping();
-            this.setConfig("isLooping", this.isLooping);
+            if (!serverMode) this.savePractice({ isLooping: this.isLooping, range: this.pendingRange ?? this.currentLoopBars() });
+            else this.setConfig("isLooping", this.isLooping);
         },
 
         speed(newVal) {
@@ -353,13 +360,13 @@ export default defineComponent({
             }
             const speed = clampSpeed(newVal);
 
+            this.setConfig("speed", speed);
             // Rate limit the speed change action
             speedActionBuffer.run(() => {
                 if (!this.api) {
                     return;
                 }
                 this.api.playbackSpeed = speed / 100;
-                this.setConfig("speed", speed);
             });
         },
 
@@ -387,6 +394,7 @@ export default defineComponent({
             }
 
             this.applyLevels();
+            if (!this.currentAudio.startsWith("audio-")) this.$refs.audioPlayer?.pause();
 
             if (this.currentAudio === "synth") {
                 await this.initSynth();
@@ -428,6 +436,18 @@ export default defineComponent({
         const urlParams = new URLSearchParams(window.location.search);
 
         try {
+            if (!serverMode) {
+                const local = await openLocal(this.tabID);
+                if (this._isLeaving) return local.dispose();
+                this.tab = local.tab;
+                this.audioList = local.audioList;
+                this.youtubeList = local.youtubeList;
+                this.dispose = local.dispose;
+                this.scoreURL = URL.createObjectURL(local.score);
+                this.pendingRange = this.tab.practice.range;
+                this.masterVolume = this.getConfig("masterVolume", this.masterVolume);
+                await recordAccess(this.tabID);
+            }
             // Override trackID if provided in URL
             const trackParam = urlParams.get("track");
             if (trackParam) {
@@ -487,7 +507,7 @@ export default defineComponent({
         }
 
         // The page may have been left while loading
-        if (!this._isLeaving) {
+        if (!this._isLeaving && serverMode) {
             await this.initSocketIO();
         }
 
@@ -495,7 +515,10 @@ export default defineComponent({
     },
     beforeUnmount() {
         console.log("Before unmount");
+        this._isLeaving = true;
         this.destroyContainer();
+        this.dispose?.();
+        if (this.scoreURL) URL.revokeObjectURL(this.scoreURL);
         window.removeEventListener("keydown", this.keyEvents);
         window.removeEventListener("pointerdown", this.keepAudioDeviceAwake);
         this.closeKeepAwakeContext();
@@ -505,8 +528,9 @@ export default defineComponent({
             this._onDocumentClick = undefined;
         }
 
-        this._isLeaving = true;
         this.socket?.disconnect();
+        this.youtubePlayer?.destroy();
+        clearInterval(this.youtubeTimer);
     },
     methods: {
         async load(trackID) {
@@ -514,6 +538,11 @@ export default defineComponent({
                 this.destroyContainer();
             }
 
+            if (!serverMode) {
+                const track = await this.initContainer(null, trackID);
+                this.setConfig("trackID", track);
+                return;
+            }
             const res = await fetch(baseURL + `/api/tab/${this.tabID}`, {
                 credentials: "include",
             });
@@ -597,6 +626,23 @@ export default defineComponent({
             this.setLoopEdge(edge, this.currentLoopBars()?.[edge] + delta);
         },
 
+        updateSections(map) {
+            this.sections = map.sections();
+            for (const cue of this.tab.cues ?? []) {
+                if (cue.bar < map.barCount) this.sections.push({ index: cue.bar, name: cue.label });
+            }
+            this.sections.sort((a, b) => a.index - b.index);
+        },
+        async saveCues(cues) {
+            try {
+                await editSong(this.tabID, data => data.cues = cues);
+                this.tab.cues = cues;
+                this.cueName = "";
+                this.updateSections(this.getBarMap());
+            } catch (error) {
+                generalError(error);
+            }
+        },
         goToSection(index) {
             const bar = this.getBarMap().first(index);
             if (!bar) {
@@ -856,6 +902,7 @@ export default defineComponent({
 
         setMaster(value) {
             this.masterVolume = setMasterVolume(value);
+            if (!serverMode) this.setConfig("masterVolume", this.masterVolume);
             this.applyLevels();
         },
 
@@ -1029,6 +1076,7 @@ export default defineComponent({
         },
 
         getFileURL(tempToken) {
+            if (!serverMode) return this.scoreURL;
             return baseURL + `/api/tab/${this.tabID}/file?tempToken=${tempToken}`;
         },
 
@@ -1155,6 +1203,9 @@ export default defineComponent({
                 // Used for showing/hiding the "Restart" button
                 this.api.playbackRangeChanged.on(() => {
                     this.playbackRange = this.api.playbackRange;
+                    if (!serverMode && this.ready && !this.savedPlaybackRange && !this.pendingRange) {
+                        this.setConfig("range", this.currentLoopBars());
+                    }
                 });
 
                 // Restore the saved playback range once the new player is ready.
@@ -1177,7 +1228,7 @@ export default defineComponent({
                             map.bars.map(bar => bar.index + 1).join(" → ") : "";
                     }
                     this.barCount = map.barCount;
-                    this.sections = map.sections();
+                    this.updateSections(map);
                     this.updateCursorInfo(this.api.tickPosition);
 
                     // A new player starts with its own levels. alphaTab sets them
@@ -1189,6 +1240,12 @@ export default defineComponent({
                         }
                     }, 0);
 
+                    if (this.pendingRange && this.pendingRange.to < map.barCount) {
+                        const range = this.pendingRange;
+                        this.pendingRange = null;
+                        this.selectionController.setBars(range);
+                    }
+                    this.pendingRange = null;
                     this.restorePlaybackRange();
                     if (this.savedPlaybackRange) {
                         setTimeout(() => this.seekToHighlightedRangeStart(), 0);
@@ -1674,7 +1731,7 @@ export default defineComponent({
             this.api.player.output.handler = this.audioHandler;
             this.applyLevels();
 
-            const path = baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`;
+            const path = this.audio.url ?? baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`;
 
             audioPlayer.src = path;
             audioPlayer.load();
@@ -1708,7 +1765,14 @@ export default defineComponent({
             this.closeAllList();
 
             if (!this.youtubePlayer) {
-                await this.initYoutubePlayer();
+                try {
+                    await this.initYoutubePlayer();
+                } catch (error) {
+                    this.isInitializingAudio = false;
+                    this.currentAudio = "synth";
+                    generalError(error);
+                    return;
+                }
             }
 
             // Bug? If change to EnabledExternalMedia, and this.api.updateSettings(), this sync point can not be applied correctly.
@@ -1769,13 +1833,9 @@ export default defineComponent({
         },
 
         async initYoutubePlayer() {
-            const ytWarning = setTimeout(() => {
-                notify({
-                    type: "warning",
-                    title: "Warning",
-                    text: "If YouTube is taking too long to load, please refresh the page.",
-                });
-            }, 5000);
+            const unavailable = new Error("YouTube unavailable. Switching to Synth.");
+            const timeout = Promise.withResolvers();
+            const ytWarning = setTimeout(() => timeout.reject(unavailable), 15000);
 
             this.$refs.youtube.innerHTML = "";
 
@@ -1795,7 +1855,14 @@ export default defineComponent({
 
                 const youtubeApiReady = Promise.withResolvers();
                 window.onYouTubePlayerAPIReady = youtubeApiReady.resolve;
-                await youtubeApiReady.promise;
+                tag.onerror = () => youtubeApiReady.reject(unavailable);
+                try {
+                    await Promise.race([youtubeApiReady.promise, timeout.promise]);
+                } catch (error) {
+                    clearTimeout(ytWarning);
+                    tag.remove();
+                    throw error;
+                }
                 console.log("YouTube API ready");
 
                 // Now Youtube Script is loaded
@@ -1805,7 +1872,7 @@ export default defineComponent({
             }
 
             const youtubePlayerReady = Promise.withResolvers();
-            let currentTimeInterval = 0;
+            this.youtubeTimer = 0;
             const player = new YT.Player(playerElement, {
                 height: "180",
                 width: "320",
@@ -1821,19 +1888,19 @@ export default defineComponent({
                         //
                         switch (e.data) {
                             case YT.PlayerState.PLAYING:
-                                currentTimeInterval = window.setInterval(() => {
+                                this.youtubeTimer = window.setInterval(() => {
                                     this.api?.player?.output?.updatePosition?.(player.getCurrentTime() * 1000);
                                 }, 50);
                                 this.transport?.mediaPlaying();
                                 this.api?.play();
                                 break;
                             case YT.PlayerState.ENDED:
-                                window.clearInterval(currentTimeInterval);
+                                window.clearInterval(this.youtubeTimer);
                                 this.transport?.finished(false);
                                 this.api?.stop();
                                 break;
                             case YT.PlayerState.PAUSED:
-                                window.clearInterval(currentTimeInterval);
+                                window.clearInterval(this.youtubeTimer);
                                 // Ignore the pause caused by restarting with a count-in,
                                 // otherwise it would cancel the pending count-in playback.
                                 if (this.isCountingIn) {
@@ -1855,7 +1922,14 @@ export default defineComponent({
                 },
             });
 
-            await youtubePlayerReady.promise;
+            try {
+                await Promise.race([youtubePlayerReady.promise, timeout.promise]);
+            } catch (error) {
+                player.destroy();
+                throw error;
+            } finally {
+                clearTimeout(ytWarning);
+            }
             console.log("YouTube Player ready");
 
             let initialSeek = -1;
@@ -1906,7 +1980,6 @@ export default defineComponent({
 
             this.youtubePlayer = player;
             this.alphaTabYoutubeHandler = alphaTabYoutubeHandler;
-            clearTimeout(ytWarning);
         },
 
         getStaveProfile() {
@@ -2017,10 +2090,19 @@ export default defineComponent({
         },
 
         setConfig(key, value) {
+            if (!serverMode) return this.savePractice({ [key]: value });
             localStorage.setItem(`tab-${this.tabID}-${key}`, JSON.stringify(value));
         },
 
+        savePractice(changes) {
+            if (this._isLeaving || !this.tab.practice) return;
+            const patch = JSON.parse(JSON.stringify(changes));
+            if (Object.keys(patch).every(key => JSON.stringify(this.tab.practice[key]) === JSON.stringify(patch[key]))) return;
+            Object.assign(this.tab.practice, patch);
+            editSong(this.tabID, data => Object.assign(data.practice, patch)).catch(generalError);
+        },
         getConfig(key, defaultValue) {
+            if (!serverMode) return this.tab.practice[key] ?? defaultValue;
             const value = localStorage.getItem(`tab-${this.tabID}-${key}`);
             if (value === null) {
                 return defaultValue;
@@ -2031,6 +2113,12 @@ export default defineComponent({
         async saveYoutube() {
             let res;
             try {
+                if (!serverMode) {
+                    await editSong(this.tabID, data => {
+                        data.youtube.find(y => y.videoID === this.youtube.videoID).simpleSync = this.youtube.simpleSync;
+                    });
+                    return;
+                }
                 res = await fetch(baseURL + `/api/tab/${this.tabID}/youtube/${this.youtube.videoID}`, {
                     method: "POST",
                     credentials: "include",
@@ -2053,6 +2141,12 @@ export default defineComponent({
         async saveAudio() {
             let res;
             try {
+                if (!serverMode) {
+                    await editSong(this.tabID, data => {
+                        data.media.find(m => m.key === this.audio.key).simpleSync = this.audio.simpleSync;
+                    });
+                    return;
+                }
                 res = await fetch(baseURL + `/api/tab/${this.tabID}/audio/${this.audio.filename}`, {
                     method: "POST",
                     credentials: "include",
@@ -2100,7 +2194,7 @@ export default defineComponent({
         <div ref="bassTabContainer" v-pre></div>
 
         <!-- Just add a margin, don't let youtube player overlay the tab -->
-        <div :class='{ "yt-margin": currentAudio.startsWith(`youtube-`) }'></div>
+        <div :class='{ "yt-margin": currentAudio.startsWith("youtube-") }'></div>
 
         <div class="count-in-display" v-if="countInProgress">
             <span class="visually-hidden" role="status">Lead-in: {{ countInProgress.bars }} bars</span>
@@ -2144,6 +2238,17 @@ export default defineComponent({
                     <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
                 </select>
             </label>
+            <details v-if="!serverMode">
+                <summary>Cues</summary>
+                <form class="d-flex gap-2 my-2" @submit.prevent="saveCues([...tab.cues, { bar: cursor.bar, label: cueName }])">
+                    <input class="form-control" aria-label="Cue name" placeholder="Cue name" maxlength="512" required v-model.trim="cueName">
+                    <button class="btn btn-primary" :disabled="!cueName">Add at bar {{ cursor.bar + 1 }}</button>
+                </form>
+                <div v-for="(cue, index) in tab.cues" :key="index" class="d-flex gap-2 mb-1">
+                    <button class="btn btn-secondary" @click="goToSection(cue.bar); $refs.scoreView.close()">{{ cue.bar + 1 }} · {{ cue.label }}</button>
+                    <button class="btn btn-outline-danger" @click="saveCues(tab.cues.filter((_, i) => i !== index))">Remove</button>
+                </div>
+            </details>
             <details v-if="drumHits.length"><summary>Drum legend</summary>
                 <div v-for="hit in drumHits" :key="hit">{{ hit }}</div>
             </details>
@@ -2170,14 +2275,14 @@ export default defineComponent({
                 <button v-if="ready" type="button" class="btn btn-secondary" @click="$refs.scoreView.showModal()">View</button>
                 <div class="audio-selector selector" ref="audioSelector">
                     <button type="button" class="button" :aria-expanded="showAudioList" @click='showList("audio")'>
-                        Audio
+                        {{ serverMode ? "Audio" : "Media" }}
                     </button>
                 </div>
 
                 <select v-if="sections.length > 0" class="form-select section-select" aria-label="Go to section" :value="currentSection"
                     @change="goToSection(Number($event.target.value)); $event.target.value = currentSection; $event.target.blur()">
                     <option value="" disabled>Section</option>
-                    <option v-for="section in sections" :key="section.index" :value="section.index">{{ section.name }}</option>
+                    <option v-for="section in sections" :key="section.index + section.name" :value="section.index">{{ section.name }}</option>
                 </select>
 
                 <button type="button" class="btn btn-secondary" aria-label="Return to the start" title="Return to the start (Backspace)" @click="returnToStart()">
@@ -2294,7 +2399,7 @@ export default defineComponent({
                     <div class="name">Embedded Backing Track</div>
                 </div>
 
-                <div class="audio item" @click="audioYoutube(youtube.videoID)" v-for="youtube in youtubeList" :key="youtube.id" :class='{ active: currentAudio === "youtube-" + youtube.videoID }'>
+                <div class="audio item" @click="audioYoutube(youtube.videoID)" v-for="youtube in youtubeList" :key="youtube.videoID" :class='{ active: currentAudio === "youtube-" + youtube.videoID }'>
                     <div class="name">Youtube: {{ youtube.videoID }}</div>
                 </div>
 

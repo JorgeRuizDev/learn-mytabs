@@ -24,7 +24,7 @@ https://its-mytabs.kuma.pet/tab/1?audio=youtube-VuKSlOT__9s&track=2
 - Supports guitar tabs and bass tabs
 - Sync your tabs with audio files (.mp3, .ogg) or Youtube videos
 - MIDI Synth - able to mute tracks and solo tracks
-- Supports .gp, .gpx, .gp3, .gp4, .gp5, .musicxml, .capx formats
+- Imports Guitar Pro (.gp, .gpx, .gp3, .gp4, .gp5) and GPC projects
 - Drag & drop a tab file anywhere to open it
 - Simple UI/UX
 - Mobile friendly
@@ -35,7 +35,8 @@ https://its-mytabs.kuma.pet/tab/1?audio=youtube-VuKSlOT__9s&track=2
 - Notes coloring
 - Dark/Light tab colors
 - Able to show the score view instead of tab view
-- Able to share tabs with others with a link
+- Export the original score or a GPC project from the dashboard
+- Organize songs by folder and subfolder with independent practice settings
 
 ## Installation
 
@@ -123,14 +124,32 @@ MYTABS_PORT=47777
 # (boolean) Whether to launch the browser when starting the app (Desktop only) (Default: true)
 MYTABS_LAUNCH_BROWSER=true
 
-# (boolean) Whether to ask for a login (Default: false)
+# Use the legacy shared server library (default: false)
+MYTABS_SERVER_LIBRARY=false
+
+# Enable the legacy server library with its password login (default: false)
 MYTABS_LOGIN=false
 ```
 
-### Login
+### Browser library
 
-There is no login by default: anyone who can reach the server can open, edit and delete your tabs. If other people can reach it, either set `MYTABS_LOGIN=true` to use an account, which also lets you
-choose which tabs are public, or set `MYTABS_HOST=127.0.0.1` to only accept connections from your own computer (not for Docker).
+The default library runs in the browser with no account, API or cloud setup. Run `deno task setup` and `deno task start` or host the built `dist/` directory with a fallback to `index.html` for app routes. Use localhost or HTTPS. IndexedDB stores songs for this browser profile and origin. Clearing site data removes the local library.
+
+Import from **New Tab** or drag a score or GPC onto the app. **Edit → Info** changes the folder and optional subfolder. New scores go into the artist's folder. **Edit → Media** accepts YouTube links and audio files. **View → Cues** adds named bookmarks at the current bar. The player remembers each song's loop, count-in, tempo, track, mix and source.
+
+The dashboard's **GP** button downloads the original score in its original format. **GPC** downloads a versioned ZIP containing `manifest.json` and the score and audio under `files/<uuid>`. Version 1 stores the title, artist, folder path, cues, sync settings, YouTube IDs and practice settings in the manifest. YouTube playback requires a connection. GPC imports create a new song. The package limit is 500 MiB, including a 1 MiB manifest and a score of up to 16 MiB.
+
+### Optional Supabase sync
+
+1. Create a Supabase project and run [backend/supabase.sql](backend/supabase.sql) once in the SQL editor. It creates a private bucket and owner-scoped policies for songs and files.
+2. Enable [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [Microsoft](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure) in Supabase Auth. Register the project's Auth callback URL with each provider and configure the app origin with a trailing slash as an allowed redirect URL. Disable email/password sign-in for an OAuth-only project.
+3. Set `MYTABS_SUPABASE_URL` and `MYTABS_SUPABASE_PUBLISHABLE_KEY` in the server's environment and restart. For static hosting, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local` before building. Use the public publishable key only. Leave both unset for local-only mode.
+
+Sign in and choose **Upload local songs** to move selected songs into the account. The account library syncs on startup, after edits, on reconnect and when the window regains focus. **Sync now** retries failed transfers. Concurrent edits preserve a separate conflict copy. Signing out returns to the guest library. Each account keeps its own browser cache. Supabase Free limits individual uploads to 50 MB. Larger local audio can still be exported in a GPC.
+
+### Existing server libraries
+
+Use `MYTABS_SERVER_LIBRARY=true` for the older shared library or `MYTABS_LOGIN=true` for its password-protected mode. For frontend development with the server library, also set `VITE_SERVER_LIBRARY=true`. These modes use the existing server data directory and legacy APIs. Anyone who can reach a shared server without login can edit its tabs. The browser library and Supabase sync use separate storage.
 
 ## Keyboard Shortcuts
 

@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import { BButton, BButtonGroup, BFormInput, BSpinner } from "bootstrap-vue-next";
 import { authClient, getLoginStatus } from "../auth-client.ts";
 import { notify } from "@kyvg/vue3-notification";
+import { cloud, signIn, signOut, sync } from "../library/cloud.ts";
 import Logo from "../components/Logo.vue";
 
 export default defineComponent({
@@ -18,7 +19,7 @@ export default defineComponent({
             isLoggedIn: false,
             loginEnabled: false,
             ready: false,
-            fixedNavbar: false,
+            fixedNavbar: false, cloud, showProviders: false,
         };
     },
     async mounted() {
@@ -30,10 +31,13 @@ export default defineComponent({
     watch: {
         $route() {
             this.fixedNavbar = false;
+            this.showProviders = false;
         },
     },
     methods: {
+        signIn, sync,
         async signOut() {
+            if (cloud.connected) return signOut();
             const res = await authClient.signOut();
             this.$router.push("/login");
         },
@@ -71,6 +75,19 @@ export default defineComponent({
                     </router-link>
                 </div>
 
+                <div class="right" v-if="cloud.enabled">
+                    <div v-if="!cloud.connected" class="dropdown">
+                        <button class="btn btn-outline-secondary dropdown-toggle" @click="showProviders = !showProviders" :aria-expanded="showProviders">Sign in</button>
+                        <div class="dropdown-menu dropdown-menu-end" :class="{ show: showProviders }">
+                            <button class="dropdown-item" @click="signIn('google')">Continue with Google</button>
+                            <button class="dropdown-item" @click="signIn('azure')">Continue with Microsoft</button>
+                        </div>
+                    </div>
+                    <template v-else>
+                        <a href="#" @click.prevent="sync" :title="cloud.email">{{ cloud.syncing ? "Syncing…" : "Sync now" }}</a>
+                        <a href="#" @click.prevent="signOut">Sign out</a>
+                    </template>
+                </div>
                 <div class="right" v-show="ready" v-if="loginEnabled">
                     <a href="#" @click.prevent="signOut()" v-if="isLoggedIn">
                         <font-awesome-icon :icon='["fas", "arrow-right-from-bracket"]' />
@@ -85,6 +102,7 @@ export default defineComponent({
             </div>
         </div>
 
+        <div v-if="cloud.error" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
         <router-view v-slot="{ Component }">
             <component :is="Component" @setFixedHeader="onSetFixedHeader" />
         </router-view>
@@ -165,6 +183,10 @@ $navHeight: 100px;
 
     .my-navbar {
         height: $navHeightMobile;
+        .toolbar .right .dropdown-toggle {
+            font-size: 0.85rem;
+            padding: 5px;
+        }
 
         .navbar-brand {
             width: $navHeightMobile;

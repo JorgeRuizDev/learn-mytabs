@@ -46,12 +46,12 @@ Corregidos en la fase 0, cada uno con su prueba.
 
 ## Diferencias de planteamiento
 
-Las specs se escribieron antes de elegir este fork. La plataforma y la tecnología ya están decididas: se mantiene la base del fork. El resto está pendiente en [06](06-preguntas-abiertas.md#decisiones-que-abre-el-fork).
+La biblioteca local y la sincronización opcional ya están implementadas. El servidor heredado sigue disponible. Su retirada está pendiente en la [fase 5 bis](09-plan-fases.md#fase-5-bis). Las demás decisiones se recogen en [06](06-preguntas-abiertas.md#decisiones-que-abre-el-fork).
 
 | Tema | Specs | Fork | Decisión |
 |---|---|---|---|
-| Plataforma | Web sin servidor, datos en el navegador | Servidor Deno con datos en disco y cuenta de usuario opcional, desactivada por defecto | Q39 · Se mantiene el fork |
-| Tecnología | Svelte, Vite y TypeScript | Vue 3, Vite y Deno, con parte del código en JavaScript | Q32 · Se mantiene el fork |
+| Plataforma | Web sin servidor, datos en el navegador | Servidor Deno con datos en disco y cuenta de usuario opcional, desactivada por defecto | Q39 · Web estática, IndexedDB y Supabase opcional |
+| Tecnología | Svelte, Vite y TypeScript | Vue 3, Vite y Deno, con parte del código en JavaScript | Q32 · Vue 3 y Vite. Deno para desarrollo |
 | Documento | Modelo musical propio y versionado | Archivo original más `config.json` | Q40 |
 | Compartir | Sin publicación remota | Enlace público opcional por tablatura | Q41 |
 | Idioma | Sin definir (specs en español) | Inglés, con vue-i18n apenas usado | Q42 |
@@ -187,13 +187,13 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| N01 | 🟡 Parcial | Funciona con servidor en el propio equipo, sin internet salvo YouTube y la descarga del modelo de IA. | Ensayar sin conexión con el servidor, con recursos ya preparados. Ver Q39. |
+| N01 | 🟡 Parcial | Funciona con servidor en el propio equipo, sin internet salvo YouTube y la descarga del modelo de IA. | Reabrir la web estática y ensayar sin red con recursos preparados. Ver Q39. |
 | N02 | ✅ Hecho | Escribe aparte y sustituye al terminar. Un `config.json` ilegible no se sobrescribe. CA-N02 aprobado el 26-12-2026 cortando el proceso, con error de disco y con archivo incompleto. | — |
 | N03 | ⚪ Sin medir | Referencia de la cuenta: entre el primer clic y el inicio pasan 4,01 s de 4 previstos (tres medidas, 26-12-2026). Con cuenta en cada vuelta, cada vuelta de 8 s se alarga unos 0,1 s. | Medir cursor y ataque, y la deriva del bucle. |
 | N04 | 🟡 Parcial | Atajos de transporte, bucle, cuenta, metrónomo y velocidad, con lista en Opciones. Los campos y los controles con foco reciben antes sus teclas. Solo y silencio enfocables. | Recorrido básico completo por teclado, incluida la partitura. |
 | N05 | ⚪ Sin medir | Filtro en el navegador sobre la lista completa. | Medir con 10 000 arreglos. |
 | N06 | 🟡 Parcial | El archivo musical no se altera al ensayar. Los ajustes van aparte. | Aplicarlo al guardar ediciones, cuando existan. |
-| N07 | 🟡 Parcial | Lista de extensiones y lectura previa en el navegador. | Límite y validación del contenido en el servidor. |
+| N07 | 🟡 Parcial | Lista de extensiones y lectura previa en el navegador. | Verificar en el navegador los límites y la integridad de los archivos antes de retirar el servidor. |
 | N08 | 🟡 Parcial | Estilos para móvil y escala de partitura. | Comprobar zoom del 200 % y ventana estrecha. |
 | N09 | ❌ Falta | — | Depende de R44–R48. |
 | N10 | ❌ Falta | — | Depende de R44. |
@@ -210,4 +210,4 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 Al terminar un cambio, actualizar aquí la fila del requisito y la columna Fork de [03](03-requisitos.md). ✅ indica que el código cubre el requisito. Cuando se ejecute su caso CA, anotar en la fila la fecha y el resultado.
 
-**Documento ausente.** Varias specs enlazan un plan técnico `07-stack-web.md` que no está en el repositorio. Si se recupera, adaptarlo a la base decidida en Q32 y Q39. Lo que proponga sobre Svelte o una web sin servidor queda sin efecto.
+**Documento ausente.** Varias specs enlazan un plan técnico `07-stack-web.md` que no está en el repositorio. Si se recupera, adaptarlo a la base decidida en Q32 y Q39. La base elegida es Vue 3 con alojamiento estático y sincronización opcional.
