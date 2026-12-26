@@ -4,6 +4,9 @@ import { checkTabFile, maxTabBytes, supportedFormatCommaString, supportedFormatL
 import { unpack } from "./library/gpc.ts";
 import { addSong, editSong, loadSong, serverMode, setTracks } from "./library/store.ts";
 import type { Blank, CatalogTrack, Entry } from "./library/catalog.ts";
+import { type Cue, type CueCandidate, cueFromCandidate, MAX_CUES, newCandidates } from "./practice/cues.ts";
+import type { CueLayout, CueReport } from "./practice/cue-score.ts";
+import { type BarSignature, followScore } from "./practice/score-change.ts";
 
 export const importFormats = supportedFormatCommaString + (serverMode ? "" : ", .gpc");
 
@@ -18,6 +21,9 @@ interface Inspection {
     summary: string;
     tracks: CatalogTrack[];
     content: Entry["content"];
+    bars: BarSignature[];
+    /** Texts marked as cues */
+    cues: CueCandidate[];
 }
 
 /** The score engine is only loaded in the worker, and only while it is needed. */
@@ -36,7 +42,7 @@ async function runWorker<T>(message: object, transfer: Transferable[] = []): Pro
 }
 
 /** @throws If the file is not a tab */
-async function inspectScore(file: File): Promise<Inspection> {
+export async function inspectScore(file: File): Promise<Inspection> {
     const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
     if (!supportedFormatList.includes(ext)) {
         throw new Error(`Unsupported file. Use ${supportedFormatCommaString}`);
@@ -53,6 +59,32 @@ export async function inspectTab(file: File, replacing = false) {
     const result = await inspectScore(file);
     const action = replacing ? (serverMode ? "Replace this score and keep a backup?" : "Replace this score?") : "Add to library?";
     return window.confirm([file.name, result.title, result.artist, result.summary, action].join("\n")) ? result : null;
+}
+
+/**
+ * Put another score in a song of this browser. What was tied to bars that may be others waits for a new place.
+ * @returns How many cues and strumming patterns wait
+ */
+export async function replaceScore(id: string, file: File, inspected: Inspection): Promise<number> {
+    const { data: old, files: oldFiles } = await loadSong(id);
+    const before = await inspectScore(new File([oldFiles.get(old.score.key)!], old.score.filename));
+    let pending = 0;
+    await editSong(id, (data, files) => {
+        if (data.score.key !== old.score.key) throw new Error("The score was replaced in another window. Reload and try again.");
+        files.delete(data.score.key);
+        data.score = { key: crypto.randomUUID(), filename: file.name, size: file.size };
+        files.set(data.score.key, file);
+        pending = followScore(data, { before: before.tracks, after: inspected.tracks }, { before: before.bars, after: inspected.bars });
+        setTracks(data, inspected);
+        data.practice.range = null;
+        data.practice.isLooping = false;
+    }, true);
+    return pending;
+}
+
+/** Guitar Pro copy of a score with its cues, made without blocking the page. */
+export function exportCues(score: Blob, cues: Cue[], layout: CueLayout): Promise<{ bytes: Uint8Array<ArrayBuffer>; report: CueReport }> {
+    return score.arrayBuffer().then((buffer) => runWorker({ cmd: "mytabs.exportCues", bytes: new Uint8Array(buffer), cues: JSON.parse(JSON.stringify(cues)), layout }, [buffer]));
 }
 
 /** Create an arrangement with one bar of rests (R06). */
@@ -89,6 +121,14 @@ export async function catalogSong(id: string): Promise<void> {
     });
 }
 
+/** Offer the texts marked as cues. They can be edited or removed later, in Cues. */
+function chooseCues({ cues, tracks }: Inspection): Cue[] {
+    const found = newCandidates(cues, [], tracks.map((track) => track.name.trim())).slice(0, MAX_CUES);
+    const texts = found.slice(0, 12).map(({ text, bar }) => `${bar + 1} · ${text}`);
+    const question = [`This score has ${found.length} ${found.length === 1 ? "text" : "texts"} marked as cues. Add them as cues?`, ...texts, found.length > texts.length ? "…" : ""];
+    return found.length && window.confirm(question.filter(Boolean).join("\n")) ? found.map(cueFromCandidate) : [];
+}
+
 /**
  * Add a tab file to the library.
  * @throws If the file is not a tab, or the server rejects it
@@ -119,7 +159,7 @@ export async function importTab(file: File): Promise<ImportedTab | null> {
             score: { key, filename: file.name, size: file.size },
             media: [],
             youtube: [],
-            cues: [],
+            cues: chooseCues(score),
             practice: {},
         }, new Map([[key, file]]));
         return { id, name: [artist, title].filter(Boolean).join(" - ") };

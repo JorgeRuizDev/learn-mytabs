@@ -24,6 +24,7 @@ import { clampCountInBars, clickClock, countIn, planCountIn, resolveCountInBars,
 import { setupSelection } from "../selection.ts";
 import { firstChangedBar, formatMarks, formatRoute, MIN_MARKS, parseMarks, resolveMarks } from "../../../backend/sync-map.ts";
 import { BarMap, moveLoopEdge, readBarMap, routeOf } from "../practice/bar-map.ts";
+import { newCue } from "../practice/cues.ts";
 import { MediaClick } from "../practice/media-click.ts";
 import { MediaMap } from "../practice/media-map.ts";
 import { AudioSource, EmbeddedSource } from "../practice/media-source.ts";
@@ -494,7 +495,6 @@ export default defineComponent({
                 this.dispose = local.dispose;
                 this.scoreURL = URL.createObjectURL(local.score);
                 this.pendingRange = this.tab.practice.range;
-                this.masterVolume = this.getConfig("masterVolume", this.masterVolume);
                 await recordAccess(this.tabID);
             }
             // Override trackID if provided in URL
@@ -679,6 +679,9 @@ export default defineComponent({
                 if (cue.bar < map.barCount) this.sections.push({ index: cue.bar, name: cue.label });
             }
             this.sections.sort((a, b) => a.index - b.index);
+        },
+        addCue() {
+            return this.saveCues([...this.tab.cues, newCue(this.cursor.bar, this.cueName, { voice: false })]);
         },
         async saveCues(cues) {
             try {
@@ -1285,7 +1288,6 @@ export default defineComponent({
 
         setMaster(value) {
             this.masterVolume = setMasterVolume(value);
-            if (!serverMode) this.setConfig("masterVolume", this.masterVolume);
             this.applyLevels();
         },
 
@@ -2349,7 +2351,7 @@ export default defineComponent({
             </label>
             <details v-if="!serverMode">
                 <summary>Cues</summary>
-                <form class="d-flex gap-2 my-2" @submit.prevent="saveCues([...tab.cues, { bar: cursor.bar, label: cueName }])">
+                <form class="d-flex gap-2 my-2" @submit.prevent="addCue()">
                     <input class="form-control" aria-label="Cue name" placeholder="Cue name" maxlength="512" required v-model.trim="cueName">
                     <button class="btn btn-primary" :disabled="!cueName">Add at bar {{ cursor.bar + 1 }}</button>
                 </form>

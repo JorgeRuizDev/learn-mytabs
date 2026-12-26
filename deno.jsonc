@@ -73,6 +73,10 @@
     },
 
     "imports": {
+        // Only for the tests of the frontend modules
+        "@coderline/alphatab": "npm:@coderline/alphatab@1.8.4",
+        "@zip.js/zip.js": "npm:@zip.js/zip.js@^2.28.2",
+        "@piper-plus/g2p/es": "npm:@piper-plus/g2p@0.5.0/es",
         "@foleyjs/core": "npm:@foleyjs/core@~2.7.0",
         "@hono/hono": "jsr:@hono/hono@~4.9.12",
         "@hono/node-server": "npm:@hono/node-server@~1.19.9",

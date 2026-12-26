@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reactive } from "vue";
 import { checkTabFile } from "../../../backend/common.ts";
-import { type Files, manifest, mediaType } from "./gpc.ts";
+import { type Files, filesOf, manifest, mediaType } from "./gpc.ts";
 import { acknowledge, applyRemote, changed, list, loadSong, moveGuests, serverMode, type Song, useLibrary } from "./store.ts";
 
 const url = window.supabase?.url ?? import.meta.env.VITE_SUPABASE_URL;
@@ -71,7 +71,7 @@ function schedule() {
 }
 
 function entries(song?: Song) {
-    return song?.data ? [song.data.score, ...song.data.media] : [];
+    return song?.data ? filesOf(song.data) : [];
 }
 
 function path(song: Song, key: string) {

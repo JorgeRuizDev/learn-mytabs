@@ -1,5 +1,5 @@
 /**
- * Track levels, pan, mute and solo (R18, R57, R64) and the metronome level (R58).
+ * Track levels, pan, mute and solo (R18, R57, R64) and the metronome and guide levels (R58).
  * Holds the state that the mixer shows and works out what the synthesizer gets.
  * `track-bus.ts` turns that into sound.
  */
@@ -26,6 +26,8 @@ export interface TrackMix {
 /** Kept for each arrangement. Mute and solo belong to the session. */
 export interface SavedMix {
     metronome: number;
+    /** Guide of cues */
+    cues: number;
     tracks: (MixerTrack & { volume: number; pan: number })[];
 }
 
@@ -51,6 +53,9 @@ export function panLabel(pan: number): string {
 export class Mixer {
     /** Also the level of the lead-in clicks */
     metronome = FULL_VOLUME;
+    /** Voices and tones of the cues. Muting tracks does not change it. */
+    cues = FULL_VOLUME;
+    isGuideMuted = false;
     private volumes: Record<number, number> = {};
     private pans: Record<number, number> = {};
     private muted: Record<number, boolean> = {};
@@ -78,6 +83,19 @@ export class Mixer {
 
     setMetronome(value: unknown): void {
         this.metronome = clampVolume(value, this.metronome);
+    }
+
+    setCues(value: unknown): void {
+        this.cues = clampVolume(value, this.cues);
+    }
+
+    toggleGuideMute(): void {
+        this.isGuideMuted = !this.isGuideMuted;
+    }
+
+    /** Amplitude of the guide, 0 to 1 */
+    get guideLevel(): number {
+        return this.isGuideMuted ? 0 : this.cues / FULL_VOLUME;
     }
 
     isMuted(track: number): boolean {
@@ -122,6 +140,8 @@ export class Mixer {
     /** The master volume belongs to the device and is not part of the mix. */
     reset(): void {
         this.metronome = FULL_VOLUME;
+        this.cues = FULL_VOLUME;
+        this.isGuideMuted = false;
         this.volumes = {};
         this.pans = {};
         this.muted = {};
@@ -131,6 +151,7 @@ export class Mixer {
     save(): SavedMix {
         return {
             metronome: this.metronome,
+            cues: this.cues,
             tracks: this.tracks.map((track) => ({ ...track, volume: this.volumeOf(track.index), pan: this.panOf(track.index) })),
         };
     }
@@ -138,6 +159,7 @@ export class Mixer {
     private restore(saved: unknown): void {
         const mix = saved as Partial<SavedMix> | null | undefined;
         this.setMetronome(mix?.metronome);
+        this.setCues(mix?.cues);
         const rows = Array.isArray(mix?.tracks) ? mix.tracks.filter((row) => row && typeof row === "object") : [];
         for (const [track, row] of matchTracks(this.tracks, rows)) {
             this.setVolume(track.index, row.volume);
@@ -166,6 +188,64 @@ export function matchTracks<T extends MixerTrack>(tracks: MixerTrack[], rows: T[
     // Renamed or retuned in place
     tracks.forEach((track) => take(track, (row) => row.index === track.index && row.program === track.program && row.isPercussion === track.isPercussion));
     return matches;
+}
+
+/** Names of the tracks in a mix file. Those with the same one are numbered in order. */
+function trackKeys(tracks: MixerTrack[]): string[] {
+    const seen = new Map<string, number>();
+    return tracks.map((track) => {
+        const name = `${track.name} · ${track.isPercussion ? "drums" : track.program} · ${track.tuning.join(",")}`;
+        const count = (seen.get(name) ?? 0) + 1;
+        seen.set(name, count);
+        return count > 1 ? `${name} · ${count}` : name;
+    });
+}
+
+/** Mix of an arrangement as a file (R65). Neither the master volume nor mute and solo are in it. */
+export function exportMix(mix: SavedMix): string {
+    const keys = trackKeys(mix.tracks);
+    const byTrack = (value: (track: SavedMix["tracks"][number]) => number) => Object.fromEntries(mix.tracks.map((track, i) => [keys[i], value(track)]));
+    return JSON.stringify({ format: "mytabs-mix", version: 2, metronome: mix.metronome, cues: mix.cues, levels: byTrack(({ volume }) => volume), pan: byTrack(({ pan }) => pan) }, null, 4);
+}
+
+/**
+ * Reads a mix file for the tracks of a mixer. Version 1 has no pan and opens centered.
+ * @throws If anything in it is wrong, so that nothing of it is applied
+ */
+export function importMix(text: string, current: SavedMix): SavedMix {
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        throw new Error("This is not a mix file");
+    }
+    if (data?.format !== "mytabs-mix" || ![1, 2].includes(data.version)) {
+        throw new Error("This is not a mix file, or it was made with a newer version");
+    }
+    const check = (value: unknown, name: string, min = 0) => {
+        if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > FULL_VOLUME) {
+            throw new Error(`The mix has a value out of range: ${name}. Nothing was changed.`);
+        }
+        return value;
+    };
+    const isMap = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+    const pan = data.version === 1 && data.pan === undefined && isMap(data.levels) ? Object.fromEntries(Object.keys(data.levels).map((key) => [key, 0])) : data.pan;
+    if (!isMap(data.levels) || !isMap(pan) || Object.keys(data.levels).sort().join("\n") !== Object.keys(pan).sort().join("\n")) {
+        throw new Error("The levels and the pans of the mix are not for the same tracks. Nothing was changed.");
+    }
+    for (const key of Object.keys(pan)) {
+        check(data.levels[key], key);
+        check(pan[key], key, -MAX_PAN);
+    }
+    const keys = trackKeys(current.tracks);
+    if (!keys.some((key) => key in pan)) {
+        throw new Error("The mix is for other tracks. Nothing was changed.");
+    }
+    return {
+        metronome: check(data.metronome, "metronome"),
+        cues: data.cues === undefined ? current.cues : check(data.cues, "cues"),
+        tracks: current.tracks.map((track, i) => keys[i] in pan ? { ...track, volume: data.levels[keys[i]] as number, pan: pan[keys[i]] as number } : track),
+    };
 }
 
 const MASTER_KEY = "masterVolume";

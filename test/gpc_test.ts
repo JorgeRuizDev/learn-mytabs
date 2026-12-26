@@ -1,0 +1,134 @@
+// Portable projects: cues, clips and strumming patterns travel complete, and foreign files are refused.
+import { assert, assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@^1.0.17";
+import { type Files, manifest, type ManifestInput, pack, unpack } from "../frontend/src/library/gpc.ts";
+import { type Cue, newCue } from "../frontend/src/practice/cues.ts";
+import { type BarSignature, firstUnsureBar, followScore } from "../frontend/src/practice/score-change.ts";
+import { exportMix, importMix, Mixer } from "../frontend/src/practice/mixer.ts";
+import { assign, newPattern, type StrumBook } from "../frontend/src/practice/strum.ts";
+
+const score = crypto.randomUUID();
+const clip = crypto.randomUUID();
+const files: Files = new Map([[score, new Blob(["score"])], [clip, new Blob(["voice"])]]);
+
+function song(more: Partial<ManifestInput> = {}): ManifestInput {
+    return {
+        version: 1,
+        title: "Patio de sal",
+        artist: "",
+        folder: ["Prueba"],
+        score: { key: score, filename: "a.gp", size: 5 },
+        media: [],
+        youtube: [],
+        cues: [],
+        practice: {},
+        ...more,
+    };
+}
+
+const cues = [
+    newCue(0, "General"),
+    newCue(4, "Entra el bajo", { track: 1, laps: [2], voiceId: "es_ES-davefx-medium", speech: "Ahora entra el bajo", volume: 60 }),
+    newCue(2, "Callado", { enabled: false, clip, position: { num: 1, den: 12 }, lead: { value: 1.5, unit: "seconds" } }),
+    newCue(9, "Sin sitio", { status: "pending", tone: true, passes: [1, 2] }),
+];
+
+function book(): StrumBook {
+    const patterns = [newPattern("Suelto", { numerator: 4, denominator: 4 }, 8, false), newPattern("Alterno", { numerator: 3, denominator: 4 }, 12, true)];
+    return assign({ patterns, assignments: [] }, 0, [4, 5], patterns[1].id);
+}
+
+Deno.test("CA-R60 CA-R70 CA-R62 a project keeps cues, clips and patterns, with and without the Guitar Pro copy", async () => {
+    const data = manifest.parse(song({ cues, clips: [{ key: clip, filename: "voz.wav", size: 5 }], practice: { strum: book() } }));
+    const strum = data.practice.strum;
+    for (const exchange of [undefined, new Blob(["copy"])]) {
+        const opened = await unpack(await pack(data, files, exchange));
+        assertEquals(opened.data, data);
+        assertEquals(opened.data.cues as Cue[], cues.map((cue) => ({ ...cue })));
+        assertEquals(opened.data.practice.strum, strum);
+        assertEquals(await opened.files.get(clip)!.text(), "voice");
+        assertEquals(opened.files.size, 2);
+    }
+});
+
+Deno.test("CA-R60 a cue saved before phase 6 opens as a visual one, with an identity that does not change", () => {
+    const data = manifest.parse(song({ cues: [{ bar: 2, label: "Verse" }, { bar: 2, label: "Verse" }] }));
+    assertEquals(data.cues.length, 2);
+    assertEquals([data.cues[0].visual, data.cues[0].voice, data.cues[0].tone, data.cues[0].lead.value], [true, false, false, 0]);
+    assert(data.cues[0].id !== data.cues[1].id);
+    assertEquals(manifest.parse(JSON.parse(JSON.stringify(data))), data);
+});
+
+Deno.test("CA-R58 the master volume does not travel, and an older mix opens with the guide at 100", () => {
+    const data = manifest.parse(song({ practice: { masterVolume: 20, mix: { metronome: 50, tracks: [] } } as ManifestInput["practice"] }));
+    assertEquals(data.practice, { mix: { metronome: 50, cues: 100, tracks: [] } });
+});
+
+Deno.test("CA-R60 CA-R70 references to nothing are refused", () => {
+    const invalid: Partial<ManifestInput>[] = [
+        { cues: [cues[0], cues[0]] },
+        { cues: [cues[2]] },
+        { cues: [{ ...cues[0], volume: 101 }] },
+        { practice: { strum: { patterns: [], assignments: [{ track: 0, bar: 0, pattern: "nada" }] } } },
+        { practice: { strum: { ...book(), patterns: book().patterns } } },
+        { practice: { strum: { patterns: [{ ...newPattern("Corto", { numerator: 4, denominator: 4 }, 8, true), strokes: ["down"] }], assignments: [] } } },
+    ];
+    for (const more of invalid) {
+        assertThrows(() => manifest.parse(song(more)));
+    }
+});
+
+Deno.test("CA-R62 a file that is not a project is refused", async () => {
+    await assertRejects(() => unpack(new Blob(["PK not a zip"])));
+    const { BlobWriter, TextReader, ZipWriter } = await import("@zip.js/zip.js");
+    const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
+    await writer.add("score.gpif", new TextReader("<GPIF/>"));
+    const foreign = await writer.close();
+    await assertRejects(() => unpack(foreign), Error, "Missing GPC manifest");
+});
+
+const track = (index: number, name: string) => ({ index, name, program: 25, isPercussion: false, tuning: [64] });
+const bars = (...music: string[]): BarSignature[] => music.map((notes) => ({ form: "4/4", music: notes }));
+
+Deno.test("R52 replacing the score never moves a cue to another bar in silence", () => {
+    assertEquals(firstUnsureBar(bars("a", "b", "c"), bars("a", "x", "c")), null);
+    assertEquals(firstUnsureBar(bars("a", "b", "c"), bars("a", "new", "b", "c")), 1);
+    assertEquals(firstUnsureBar(bars("a", "b"), bars("a", "b", "c")), 2);
+
+    const data = { cues: [newCue(0, "a", { track: 1 }), newCue(1, "b"), newCue(0, "c", { track: 0 })], practice: { strum: book() } };
+    const tracks = { before: [track(0, "Guitarra"), { ...track(1, "Bajo"), program: 33 }], after: [{ ...track(0, "Bajo"), program: 33 }, track(1, "Piano")] };
+    tracks.after[1].program = 0;
+    assertEquals(followScore(data, tracks, { before: bars("a", "b"), after: bars("a", "new", "b") }), 4);
+    assertEquals(data.cues.map(({ track, status }) => [track, status]), [[0, "ok"], [undefined, "pending"], [0, "pending"]]);
+    assert(data.practice.strum.assignments.every(({ status }) => status === "pending"));
+});
+
+Deno.test("CA-R65 a mix travels as a file, and one with a wrong value changes nothing", () => {
+    const tracks = [track(0, "Guitarra"), track(1, "Guitarra"), track(2, "Bajo")];
+    const source = new Mixer(tracks);
+    source.setPan(0, -60);
+    source.setPan(1, 60);
+    source.setVolume(2, 35);
+    source.setCues(70);
+    const file = exportMix(source.save());
+
+    const target = new Mixer(tracks);
+    assertEquals(importMix(file, target.save()), source.save());
+    const old = JSON.parse(file);
+    assertEquals(importMix(JSON.stringify({ ...old, version: 1, pan: undefined, cues: undefined }), source.save()).tracks.map(({ pan, volume }) => [pan, volume]), [[0, 100], [0, 100], [0, 35]]);
+    const keys = Object.keys(old.pan);
+    for (const pan of [{ ...old.pan, [keys[0]]: 101 }, { ...old.pan, [keys[0]]: "5" }, { [keys[0]]: 1 }]) {
+        assertThrows(() => importMix(JSON.stringify({ ...old, pan }), target.save()));
+    }
+    assertThrows(() => importMix("{}", target.save()));
+    assertEquals(target.save(), new Mixer(tracks).save());
+});
+
+Deno.test("CA-R58 muting a track or making another one solo does not change the guide", () => {
+    const mixer = new Mixer([track(0, "Guitarra"), track(1, "Bajo")]);
+    mixer.setCues(50);
+    mixer.toggleMute(1);
+    mixer.toggleSolo(0);
+    assertEquals(mixer.guideLevel, 0.5);
+    mixer.toggleGuideMute();
+    assertEquals([mixer.guideLevel, mixer.save().cues], [0, 50]);
+});

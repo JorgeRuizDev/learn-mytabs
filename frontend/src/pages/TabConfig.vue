@@ -8,11 +8,11 @@ import SyncOptions from "../components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../icon.ts";
 import { getLoginStatus } from "../auth-client.ts";
 
-import { editSong, serverMode, setTracks } from "../library/store.ts";
+import { editSong, serverMode } from "../library/store.ts";
 import { family, levels, tuningLabel } from "../library/catalog.ts";
 import { openLocal, saveLocalSync } from "../library/files.ts";
 import { mediaType } from "../library/gpc.ts";
-import { inspectTab } from "../import-tab.ts";
+import { inspectTab, replaceScore } from "../import-tab.ts";
 import { videoIdOf } from "../practice/youtube-source.ts";
 
 export default defineComponent({
@@ -262,14 +262,10 @@ export default defineComponent({
                 const inspected = await inspectTab(file, true);
                 if (!inspected) return;
                 if (!serverMode) {
-                    await editSong(this.tabID, (data, files) => {
-                        files.delete(data.score.key);
-                        data.score = { key: crypto.randomUUID(), filename: file.name, size: file.size };
-                        files.set(data.score.key, file);
-                        setTracks(data, inspected);
-                        data.practice.range = null;
-                        data.practice.isLooping = false;
-                    }, true);
+                    const pending = await replaceScore(this.tabID, file, inspected);
+                    if (pending) {
+                        notify({ type: "warn", text: `${pending} cues or strumming patterns need a new place, because the bars changed. They are kept, without sounding, until you choose it.` });
+                    }
                     this.$router.push(`/tab/${this.tabID}`);
                     return;
                 }

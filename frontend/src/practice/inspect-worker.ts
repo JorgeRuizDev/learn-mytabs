@@ -1,5 +1,7 @@
 import { importer, midi, Settings } from "@coderline/alphatab";
 import { createBlank } from "./blank.ts";
+import { exportCues, readCues } from "./cue-score.ts";
+import { barSignatures } from "./score-change.ts";
 import { catalogScore, instrument, scoreWarnings, validateScore } from "./score-view.ts";
 
 self.onmessage = ({ data }) => {
@@ -7,6 +9,11 @@ self.onmessage = ({ data }) => {
         const settings = new Settings();
         if (data.cmd === "mytabs.create") {
             self.postMessage({ bytes: createBlank(data.blank, settings) });
+            return;
+        }
+        if (data.cmd === "mytabs.exportCues") {
+            const result = exportCues(data.bytes, data.cues, data.layout, settings);
+            self.postMessage(result, { transfer: [result.bytes.buffer] });
             return;
         }
         const score = importer.ScoreLoader.loadScoreFromBytes(data.bytes, settings);
@@ -40,7 +47,7 @@ self.onmessage = ({ data }) => {
             ...warnings,
             "Playback uses Sonivox. Unsupported source effects may be omitted.",
         ].filter(Boolean).join("\n");
-        self.postMessage({ title: score.title, artist: score.artist, summary, ...catalogScore(score) });
+        self.postMessage({ title: score.title, artist: score.artist, summary, ...catalogScore(score), bars: barSignatures(score), cues: readCues(score) });
     } catch (error) {
         self.postMessage({ error: "Cannot read score. " + String(error) });
     }
