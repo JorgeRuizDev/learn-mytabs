@@ -46,3 +46,21 @@ export function study() {
     guitar[3].voices[0].beats[0].notes[0].isLetRing = true;
     return new exporter.Gp7Exporter().export(score, settings);
 }
+
+/** Score A of specs/05: 4/4 at 120 and, from bar 5, 3/4 at 90. The guitar rests in bar 3. */
+export function scoreA(): Uint8Array<ArrayBuffer> {
+    const four = "3.3.4 3.3.4 3.3.4 3.3.4";
+    const three = "3.3.4 3.3.4 3.3.4";
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(
+        [
+            '\\title "Patio de sal"',
+            '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)',
+            `\\ts 4 4 \\tempo 120 \\section "Inicio" ${four} | ${four} | r.4 r.4 r.4 r.4 | ${four} | \\ts 3 4 \\tempo 90 \\section "Salida" 3.3.4{txt "Con fuerza"} 3.3.4 3.3.4 | ${three}`,
+            '\\track "Bajo" {instrument 33} \\staff{tabs} \\tuning (g2 d2 a1 e1)',
+            `${four} | ${four} | ${four} | ${four} | ${three} | ${three}`,
+        ].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}

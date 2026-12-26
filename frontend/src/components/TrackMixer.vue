@@ -15,8 +15,12 @@ export default defineComponent({
         blocked: { type: String, default: "" },
         master: { type: Number, required: true },
         masterMuted: { type: Boolean, required: true },
+        /** Shows the row of the guide of cues */
+        hasGuide: { type: Boolean, default: false },
+        guideVisible: { type: Boolean, default: false },
+        marksVisible: { type: Boolean, default: false },
     },
-    emits: ["select", "change", "update:master", "toggleMasterMute", "close"],
+    emits: ["select", "change", "update:guideVisible", "update:marksVisible", "editCues", "exportMix", "importMix", "update:master", "toggleMasterMute", "close"],
     data() {
         return { FULL_VOLUME, MAX_PAN };
     },
@@ -32,6 +36,14 @@ export default defineComponent({
         },
         setMetronome(value: string | number) {
             this.mixer.setMetronome(value);
+            this.$emit("change");
+        },
+        setCues(value: string | number) {
+            this.mixer.setCues(value);
+            this.$emit("change");
+        },
+        toggleGuideMute() {
+            this.mixer.toggleGuideMute();
             this.$emit("change");
         },
         toggleSolo(track: number) {
@@ -57,6 +69,10 @@ export default defineComponent({
     <div class="track-list" role="group" aria-label="Tracks and mix">
         <div class="header">
             <button type="button" class="btn btn-sm btn-secondary reset-mix" @click="reset()">Reset mix</button>
+            <template v-if="hasGuide">
+                <button type="button" class="btn btn-sm btn-secondary" @click='$emit("exportMix")'>Export mix</button>
+                <button type="button" class="btn btn-sm btn-secondary" @click='$emit("importMix")'>Import mix…</button>
+            </template>
             <button type="button" class="btn-close btn-close-white close" aria-label="Close" @click='$emit("close")'></button>
         </div>
         <p class="hint blocked" v-if="blocked">Track levels: {{ blocked }}</p>
@@ -114,6 +130,20 @@ export default defineComponent({
             </div>
         </div>
 
+        <div class="track guide" v-if="hasGuide" role="group" aria-label="Guide">
+            <div class="top">
+                <button type="button" class="name" @click='$emit("editCues")'>Guide of cues</button>
+                <button type="button" class="toggle" :aria-pressed="guideVisible" :class="{ active: guideVisible }" @click='$emit("update:guideVisible", !guideVisible)'>Show</button>
+                <button type="button" class="toggle" :aria-pressed="marksVisible" :class="{ active: marksVisible }" @click='$emit("update:marksVisible", !marksVisible)'>Marks on the tab</button>
+                <button type="button" class="toggle mute" :aria-pressed="mixer.isGuideMuted" :class="{ active: mixer.isGuideMuted }" @click="toggleGuideMute()">Mute</button>
+            </div>
+            <div class="control">
+                <span class="label" aria-hidden="true">Volume</span>
+                <input type="range" min="0" :max="FULL_VOLUME" step="1" aria-label="Volume of the cues" :value="mixer.cues" @input="setCues(valueOf($event))" />
+                <span class="value">{{ mixer.cues }} %</span>
+            </div>
+        </div>
+
         <div class="levels">
             <div class="control">
                 <label for="metronomeLevel">Metronome and lead-in</label>
@@ -148,8 +178,13 @@ $line: 1px solid darken($color, 5%);
     z-index: 1;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
     padding: 8px 14px;
+
+    .close {
+        margin-left: auto;
+    }
+
     background-color: $color;
     border-bottom: $line;
 }

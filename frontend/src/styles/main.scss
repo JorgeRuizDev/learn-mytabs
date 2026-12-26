@@ -30,6 +30,28 @@
     z-index: 1001;
 }
 
+.cue-marks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    z-index: 1000;
+}
+
+.cue-mark {
+    position: absolute;
+    max-width: 180px;
+    overflow: hidden;
+    padding: 0 6px;
+    border-left: 3px solid #d9a441;
+    background: rgba(50, 57, 62, 0.9);
+    color: white;
+    font-size: 12px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .at-selection-single {
     position: absolute;
     background: rgba(64, 64, 255, 0.1);

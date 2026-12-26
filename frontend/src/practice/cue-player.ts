@@ -16,6 +16,8 @@ const SHOWN_MS = 1500;
 const SHOWN_AFTER_MS = 600;
 /** After the count, the projection of the count is good until the player tells its position */
 const HANDOVER_MS = 1500;
+/** The synthesizer tells its position in steps, and starts them again on each lap. It goes on meanwhile. */
+const BRIDGE_MS = 1000;
 const LOG_SIZE = 500;
 
 /** Where the sounds go. Times in milliseconds of the audio clock. */
@@ -43,6 +45,8 @@ export interface PlayerScore {
     timeline: Timeline;
     /** Why it can only show cues, empty when it can also play them */
     silent: string;
+    /** It never stops to load: between two known positions it goes on at the same pace */
+    isSteady: boolean;
     /** The sound that goes with the position is heard this much later than the clock, or 0 when both go together */
     latency: () => number;
 }
@@ -70,6 +74,8 @@ interface Emitted extends EmittedCue {
 export interface ShownCue {
     key: string;
     cue: Cue;
+    /** It should have sounded and could not */
+    isFallback: boolean;
 }
 
 export class CuePlayer {
@@ -87,6 +93,8 @@ export class CuePlayer {
     /** The music starts at a known time */
     private start: { at: number; ms: number; isExact: boolean } | null = null;
     private lastMs: number | null = null;
+    /** When that was */
+    private lastAt = 0;
     private timer: ReturnType<typeof setTimeout> | undefined;
 
     /**
@@ -99,6 +107,11 @@ export class CuePlayer {
         private voiceOf: (cue: Cue) => CueVoice | null,
         private onShown: (cues: ShownCue[]) => void = () => {},
     ) {}
+
+    /** Counting in, or waiting for the first position. */
+    get isStarting(): boolean {
+        return this.start !== null;
+    }
 
     get lap(): number {
         return this.currentLap;
@@ -211,8 +224,9 @@ export class CuePlayer {
         for (const item of this.emitted.values()) {
             if (!item.isShown && item.at <= now) {
                 item.isShown = true;
-                if (item.cue.visual || (item.sound === "none" && (item.cue.voice || item.cue.tone))) {
-                    this.shown.push({ item: { key: item.key, cue: item.cue }, until: Math.max(item.at + SHOWN_MS, item.targetAt + SHOWN_AFTER_MS) });
+                const isFallback = item.sound === "none" && (item.cue.voice || item.cue.tone);
+                if (item.cue.visual || isFallback) {
+                    this.shown.push({ item: { key: item.key, cue: item.cue, isFallback }, until: Math.max(item.at + SHOWN_MS, item.targetAt + SHOWN_AFTER_MS) });
                     hasChanged = true;
                 }
             }
@@ -229,10 +243,14 @@ export class CuePlayer {
         if (position && (!this.start || now >= this.start.at)) {
             this.start = null;
             this.noticeJump(position.ms);
+            this.lastAt = now;
             return position;
         }
         if (this.start && (now < this.start.at || (this.start.isExact && now - this.start.at < HANDOVER_MS))) {
             return { ms: this.start.ms + (now - this.start.at) * this.speed, speed: this.speed };
+        }
+        if (!position && !this.start && this.lastMs !== null && this.score!.isSteady && now - this.lastAt < BRIDGE_MS) {
+            return { ms: this.lastMs + (now - this.lastAt) * this.speed, speed: this.speed };
         }
         return null;
     }
@@ -241,7 +259,8 @@ export class CuePlayer {
     private noticeJump(ms: number): void {
         const last = this.lastMs;
         this.lastMs = ms;
-        if (last === null || (ms > last - 100 && ms < last + 1000 * this.speed)) {
+        // The musician hears no difference below this
+        if (last === null || (ms > last - 100 && ms < last + (this.clock.now() - this.lastAt + 1000) * this.speed)) {
             return;
         }
         const { startMs, endMs } = this.getPlans()[0];

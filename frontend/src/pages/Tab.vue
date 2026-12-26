@@ -16,15 +16,17 @@ import { BDropdown, BDropdownDivider, BDropdownItem } from "bootstrap-vue-next";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { editSong, recordAccess, serverMode } from "../library/store.ts";
-import { openLocal, saveLocalSync } from "../library/files.ts";
+import { checkClip, openLocal, saveCues, saveLocalSync } from "../library/files.ts";
 import { isLoggedIn } from "../auth-client.js";
 import { connectSocketIO } from "../socket.ts";
 import { getKeySignature } from "../util.ts";
-import { clampCountInBars, clickClock, countIn, planCountIn, resolveCountInBars, setCountInLevel } from "../count-in.ts";
+import { clampCountInBars, clickClock, countIn, planCountIn, resolveCountInBars, setCountInLevel, setGuideLevel } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
 import { firstChangedBar, formatMarks, formatRoute, MIN_MARKS, parseMarks, resolveMarks } from "../../../backend/sync-map.ts";
 import { BarMap, moveLoopEdge, readBarMap, routeOf } from "../practice/bar-map.ts";
-import { newCue } from "../practice/cues.ts";
+import { CueGuide } from "../practice/cue-guide.ts";
+import { setupCueMarks } from "../practice/cue-marks.ts";
+import { CueHistory } from "../practice/cues.ts";
 import { MediaClick } from "../practice/media-click.ts";
 import { MediaMap } from "../practice/media-map.ts";
 import { AudioSource, EmbeddedSource } from "../practice/media-source.ts";
@@ -32,11 +34,14 @@ import { YoutubeSource } from "../practice/youtube-source.ts";
 import { drumLegend, instrument, loadLinearMidi, routeProblems, scoreWarnings, techniques } from "../practice/score-view.ts";
 import { delayCursor, getAudioLatency, setAudioLatency } from "../practice/cursor-delay.ts";
 import { setupFollowCursor } from "../practice/follow-cursor.ts";
-import { getMasterVolume, Mixer, setMasterVolume } from "../practice/mixer.ts";
+import { exportMix, getMasterVolume, importMix, Mixer, setMasterVolume } from "../practice/mixer.ts";
 import { isTextField, resolveShortcut } from "../practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
 import { sendMix, useSynthWorker } from "../practice/synth.ts";
 import { Transport } from "../practice/transport.ts";
+import { decodeClip } from "../practice/voice.ts";
+import CueBanner from "../components/CueBanner.vue";
+import CuePanel from "../components/CuePanel.vue";
 import NumberField from "../components/NumberField.vue";
 import PracticePanel from "../components/PracticePanel.vue";
 import SyncEditor from "../components/SyncEditor.vue";
@@ -88,15 +93,25 @@ export default defineComponent({
     /** @type {Transport} */
     transport: null,
 
+    /** @type {CueGuide} Only for songs of this browser */
+    guide: null,
+
+    cueMarks: null,
+
+    cueHistory: null,
+
+    /** Recordings of the musician, also of cues deleted in this session, so that they can come back */
+    clips: null,
+
     followCursor: null,
 
     undoCursorDelay: null,
 
-    components: { NumberField, PracticePanel, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: { CueBanner, CuePanel, NumberField, PracticePanel, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
     emits: ["setFixedHeader"],
     data() {
         return {
-            isLoggedIn: false, serverMode, cueName: "", pendingRange: null,
+            isLoggedIn: false, serverMode, pendingRange: null,
             title: "",
             artist: "",
             youtube: {},
@@ -143,6 +158,14 @@ export default defineComponent({
             audioLatency: getAudioLatency(),
             isFollowing: true,
             showPractice: false,
+            showCues: false,
+            // The line of cues starts hidden: they are heard
+            isGuideVisible: false,
+            areMarksVisible: false,
+            shownCues: [],
+            canUndoCues: false,
+            // Counts the voices that become ready
+            voiceChanges: 0,
             enableBackingTrack: true,
             isLooping: false,
             speed: NORMAL_SPEED,
@@ -391,6 +414,10 @@ export default defineComponent({
             this.setConfig("enableMetronome", this.enableMetronome);
         },
 
+        areMarksVisible() {
+            this.showCueMarks();
+        },
+
         isLooping() {
             if (!this.api) {
                 return;
@@ -493,6 +520,8 @@ export default defineComponent({
                 this.audioList = local.audioList;
                 this.youtubeList = local.youtubeList;
                 this.dispose = local.dispose;
+                this.clips = local.clips;
+                this.cueHistory = new CueHistory();
                 this.scoreURL = URL.createObjectURL(local.score);
                 this.pendingRange = this.tab.practice.range;
                 await recordAccess(this.tabID);
@@ -676,23 +705,94 @@ export default defineComponent({
         updateSections(map) {
             this.sections = map.sections();
             for (const cue of this.tab.cues ?? []) {
-                if (cue.bar < map.barCount) this.sections.push({ index: cue.bar, name: cue.label });
+                if (cue.bar < map.barCount && cue.status === "ok" && !this.sections.some(({ index, name }) => index === cue.bar && name === cue.label)) this.sections.push({ index: cue.bar, name: cue.label });
             }
             this.sections.sort((a, b) => a.index - b.index);
         },
-        addCue() {
-            return this.saveCues([...this.tab.cues, newCue(this.cursor.bar, this.cueName, { voice: false })]);
+
+        // --- Cues ---
+
+        /** Applied at once and saved behind, because editing must not wait. */
+        setCues(cues, isUndo = false) {
+            if (!isUndo) {
+                this.cueHistory.remember(this.tab.cues);
+            }
+            this.canUndoCues = this.cueHistory.canUndo;
+            this.tab.cues = cues;
+            this.updateSections(this.getBarMap());
+            this.guide?.setCues(cues);
+            this.showCueMarks();
+            const copy = JSON.parse(JSON.stringify(cues));
+            // In order, so that the last one is what stays
+            this._cueSave = (this._cueSave ?? Promise.resolve()).then(() => saveCues(this.tabID, copy, this.clips)).catch(generalError);
         },
-        async saveCues(cues) {
-            try {
-                await editSong(this.tabID, data => data.cues = cues);
-                this.tab.cues = cues;
-                this.cueName = "";
-                this.updateSections(this.getBarMap());
-            } catch (error) {
-                generalError(error);
+
+        undoCues() {
+            const cues = this.cueHistory.undo();
+            if (cues) {
+                this.setCues(cues, true);
             }
         },
+
+        async addClip(file) {
+            checkClip(file);
+            await decodeClip(file);
+            const key = crypto.randomUUID();
+            this.clips.set(key, { filename: file.name, blob: file });
+            return key;
+        },
+
+        cueTiming(cue) {
+            return this.guide.timing(cue, clampSpeed(this.speed) / 100);
+        },
+
+        previewCue(cue) {
+            return this.guide.preview(cue);
+        },
+
+        prepareVoices() {
+            this.guide?.prepare();
+        },
+
+        clipName(key) {
+            return this.clips.get(key)?.filename ?? "";
+        },
+
+        createGuide() {
+            return new CueGuide({
+                tick: () => this.api?.tickPosition ?? 0,
+                speed: () => this.api?.playbackSpeed ?? 1,
+                isPlaying: () => this.transport?.state === "playing",
+                clipOf: (key) => this.clips.get(key)?.blob,
+                onShown: (cues) => this.shownCues = cues,
+                onVoices: () => this.voiceChanges++,
+            });
+        },
+
+        /** The bars, the selection or the source changed. */
+        refreshGuide() {
+            const map = this.getBarMap();
+            if (!this.guide || !map.bars.length) {
+                return;
+            }
+            this.guide.setScore({
+                map,
+                range: this.api.playbackRange,
+                isLooping: this.isLooping && this.getCountInBars().lap === 0,
+                media: this.mediaClick && { click: this.mediaClick, map: this.mediaMap, reason: this.syncReason },
+            });
+        },
+
+        showCueMarks() {
+            this.cueMarks?.show(this.areMarksVisible ? this.tab.cues : []);
+        },
+
+        /** Start again from where the cursor is: every cue can come again. */
+        restart() {
+            this.guide?.player.moved();
+            this.transport.restart();
+        },
+
         goToSection(index) {
             const bar = this.getBarMap().first(index);
             if (!bar) {
@@ -713,6 +813,7 @@ export default defineComponent({
         },
 
         returnToStart() {
+            this.guide?.player.moved();
             if (this.api && this.ready) {
                 this.transport.returnToStart();
                 this.updateCursorInfo(this.api.tickPosition);
@@ -861,6 +962,9 @@ export default defineComponent({
                     prepare: () => {
                         this.clearNotices();
                         this.keepAudioDeviceAwake();
+                        if (this.tab.cues?.length) {
+                            this.guide?.wake();
+                        }
                         this.api.settings.player.scrollMode = this.scrollMode;
                         this.api.updateSettings();
 
@@ -876,6 +980,10 @@ export default defineComponent({
                         }
                         this._mediaStart = this.mediaSource && from !== null ? { at: performance.now(), ms: this.mediaSource.target } : null;
                         this.api.play();
+                        // After a count it already knows
+                        if (from !== null && !this.guide?.player.isStarting) {
+                            this.guide?.starting(from);
+                        }
                     },
                     pause: () => this.api.pause(),
                     settle: (from, onSettled) => this.settleMedia(from, onSettled),
@@ -896,6 +1004,11 @@ export default defineComponent({
                     this.isWaitingForMedia = state === "waiting";
                     this.isCountingIn = state === "waiting" || state === "counting";
                     this.playing = this.isCountingIn || state === "playing";
+                    if (state === "ready") {
+                        this.guide?.player.moved();
+                    } else if (state !== "playing") {
+                        this.guide?.player.pause();
+                    }
                 },
             );
         },
@@ -914,6 +1027,7 @@ export default defineComponent({
             show(1, 1);
             countIn.cancel();
             countIn.start(plan, {
+                onScheduled: (musicAt) => this.guide?.startingAt(from, musicAt),
                 onBeat: ({ bar, beat }) => show(bar, beat),
                 onFinished: () => {
                     this.countInProgress = null;
@@ -943,6 +1057,7 @@ export default defineComponent({
                     if (next) this.api.tickPosition = next.start + position - bar.start;
                 }
                 this.api.isLooping = this.isLooping && this.getCountInBars().lap === 0;
+                this.refreshGuide();
             }
         },
 
@@ -964,6 +1079,7 @@ export default defineComponent({
             this.api.masterVolume = master;
             this.api.metronomeVolume = this.enableMetronome ? metronome : 0;
             setCountInLevel(master * metronome);
+            setGuideLevel(master * this.mixer.guideLevel);
             this.mediaClick?.setEnabled(this.enableMetronome || this.isPreviewing);
         },
 
@@ -1014,10 +1130,18 @@ export default defineComponent({
                 this.mediaSource?.handler.play();
                 return;
             }
-            this.transport.finished(this.isLooping);
+            this.finished();
             if (!this.isLooping) {
                 this.api.pause();
             }
+        },
+
+        /** The end of the selected bars, or of the score. The guide notices by itself the laps without a count. */
+        finished() {
+            if (this.isLooping && this.getCountInBars().lap > 0 && this.transport.state === "playing") {
+                this.guide?.player.nextLap();
+            }
+            this.transport.finished(this.isLooping);
         },
 
         /** The speed that counts is the one the recording has, not the one that was asked for. */
@@ -1056,6 +1180,7 @@ export default defineComponent({
             this.showSyncEditor = false;
             this.mediaClick?.stop();
             this.mediaClick = null;
+            this.mediaMap = null;
             this.mediaSource?.leave();
             this.mediaSource = null;
             this.mediaProblem = null;
@@ -1064,6 +1189,7 @@ export default defineComponent({
             this.changedBar = null;
             clearTimeout(this._rateTimer);
             this.clearNotices();
+            this.refreshGuide();
         },
 
         /** Give the recording to alphaTab, with its marks. */
@@ -1129,7 +1255,9 @@ export default defineComponent({
             } else if (!this.syncReason && problems.length > 0) {
                 this.syncReason = `${problems[0]}. ${media ? where : ""}`;
             }
-            this.mediaClick.setMap(this.syncReason ? null : new MediaMap(points, bars));
+            this.mediaMap = this.syncReason ? null : new MediaMap(points, bars);
+            this.mediaClick.setMap(this.mediaMap);
+            this.refreshGuide();
         },
 
         /** Before counting in, the recording has to be stopped at the right place. */
@@ -1286,6 +1414,30 @@ export default defineComponent({
             this.setConfig("mix", this.mixer.save());
         },
 
+        exportMix() {
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(new Blob([exportMix(this.mixer.save())], { type: "application/json" }));
+            link.download = `${this.tab.title}.mezcla.json`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        },
+
+        async importMix(input) {
+            const file = input.files[0];
+            input.value = "";
+            if (!file) {
+                return;
+            }
+            try {
+                const mix = importMix(await file.text(), this.mixer.save());
+                this.mixer = new Mixer(mix.tracks, mix);
+                this.changeMix();
+                notify({ type: "success", text: "Mix imported" });
+            } catch (error) {
+                notify({ type: "error", text: error.message });
+            }
+        },
+
         setMaster(value) {
             this.masterVolume = setMasterVolume(value);
             this.applyLevels();
@@ -1316,7 +1468,7 @@ export default defineComponent({
             }
 
             this.api.tickPosition = playbackRange.startTick;
-            this.transport.restart();
+            this.restart();
             return true;
         },
 
@@ -1457,7 +1609,7 @@ export default defineComponent({
                 }
             }
 
-            this.transport.restart();
+            this.restart();
         },
 
         getFileURL(tempToken) {
@@ -1569,6 +1721,11 @@ export default defineComponent({
                 this.selectionController = setupSelection(this.$refs.bassTabContainer, this.api, () => this.getBarMap());
 
                 this.transport = this.createTransport();
+                if (!serverMode) {
+                    this.guide = this.createGuide();
+                    this.guide.setCues(this.tab.cues);
+                    this.cueMarks = setupCueMarks(this.$refs.bassTabContainer, this.api);
+                }
                 this.applyLatency();
                 this.isFollowing = true;
                 this.followCursor = setupFollowCursor(this.api, () => this.playing, (isFollowing) => {
@@ -1589,6 +1746,7 @@ export default defineComponent({
                 this.api.playbackRangeChanged.on(() => {
                     this.playbackRange = this.api.playbackRange;
                     this.mediaClick?.setRange(this.api.playbackRange);
+                    this.refreshGuide();
                     if (!serverMode && this.ready && !this.savedPlaybackRange && !this.pendingRange) {
                         this.setConfig("range", this.currentLoopBars());
                     }
@@ -1625,6 +1783,7 @@ export default defineComponent({
                     this.barCount = map.barCount;
                     this.updateSections(map);
                     this.refreshSync();
+                    this.refreshGuide();
                     this.updateCursorInfo(this.api.tickPosition);
 
                     // A new player starts with its own levels. alphaTab sets them
@@ -1674,7 +1833,7 @@ export default defineComponent({
 
                     this.transport.moved();
                     if (this.playing || (isDoubleClick && this.canPlay())) {
-                        this.transport.restart();
+                        this.restart();
                     }
                 });
 
@@ -1794,7 +1953,7 @@ export default defineComponent({
                 });
 
                 this.api.playerFinished.on(() => {
-                    this.transport.finished(this.isLooping);
+                    this.finished();
                 });
             });
         },
@@ -1803,6 +1962,10 @@ export default defineComponent({
             // Not through the transport: the player is going away
             countIn.cancel();
             this.leaveMedia();
+            this.guide?.dispose();
+            this.guide = null;
+            this.cueMarks = null;
+            this.shownCues = [];
             this.transport = null;
             this.undoCursorDelay?.();
             this.undoCursorDelay = null;
@@ -2152,6 +2315,13 @@ export default defineComponent({
         },
 
         showList(type) {
+            const showCues = type === "cues" && !this.showCues;
+            if (type === "cues") {
+                this.closeAllList();
+                this.showCues = showCues;
+                return;
+            }
+            this.showCues = false;
             if (type === "track") {
                 this.showTrackList = !this.showTrackList;
                 this.showAudioList = false;
@@ -2171,6 +2341,7 @@ export default defineComponent({
             this.showTrackList = false;
             this.showAudioList = false;
             this.showPractice = false;
+            this.showCues = false;
         },
 
         edit() {
@@ -2306,6 +2477,8 @@ export default defineComponent({
             <div class="notice" role="status">{{ countInNotice }}</div>
         </div>
 
+        <CueBanner v-if="!serverMode && ready" :cues="shownCues" :tracks="tracks" :visible="isGuideVisible" />
+
         <div class="click-notice" role="status" v-if="clickNotice && !isCountingIn">{{ clickNotice }}</div>
 
         <div class="media-problem" role="alert" v-if="mediaProblem">
@@ -2349,17 +2522,6 @@ export default defineComponent({
                     <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
                 </select>
             </label>
-            <details v-if="!serverMode">
-                <summary>Cues</summary>
-                <form class="d-flex gap-2 my-2" @submit.prevent="addCue()">
-                    <input class="form-control" aria-label="Cue name" placeholder="Cue name" maxlength="512" required v-model.trim="cueName">
-                    <button class="btn btn-primary" :disabled="!cueName">Add at bar {{ cursor.bar + 1 }}</button>
-                </form>
-                <div v-for="(cue, index) in tab.cues" :key="index" class="d-flex gap-2 mb-1">
-                    <button class="btn btn-secondary" @click="goToSection(cue.bar); $refs.scoreView.close()">{{ cue.bar + 1 }} · {{ cue.label }}</button>
-                    <button class="btn btn-outline-danger" @click="saveCues(tab.cues.filter((_, i) => i !== index))">Remove</button>
-                </div>
-            </details>
             <details v-if="drumHits.length"><summary>Drum legend</summary>
                 <div v-for="hit in drumHits" :key="hit">{{ hit }}</div>
             </details>
@@ -2461,6 +2623,7 @@ export default defineComponent({
                 </div>
 
                 <button type="button" class="btn btn-secondary practice-button" :aria-expanded="showPractice" @click='showList("practice")'>Options</button>
+                <button type="button" class="btn btn-secondary" v-if="!serverMode && ready" :aria-expanded="showCues" @click='showList("cues")'>Cues</button>
 
                 <div class="btn-edit" v-if="isLoggedIn">
                     <button class="btn btn-secondary" @click="edit()">
@@ -2478,6 +2641,26 @@ export default defineComponent({
                 :latency="audioLatency"
                 @update:latency="setLatency"
                 @close="showPractice = false"
+            />
+
+            <CuePanel
+                v-if="showCues"
+                class="list"
+                :cues="tab.cues"
+                :tracks="tracks"
+                :map="getBarMap()"
+                :cursor-bar="cursor.bar"
+                :can-undo="canUndoCues"
+                :timing="cueTiming"
+                :preview="previewCue"
+                :add-clip="addClip"
+                :clip-name="clipName"
+                :version="`${voiceChanges} ${speed} ${syncReason} ${barCount}`"
+                @change="setCues"
+                @undo="undoCues()"
+                @seek="goToSection"
+                @installed="prepareVoices()"
+                @close="showCues = false"
             />
 
             <SyncEditor
@@ -2510,8 +2693,16 @@ export default defineComponent({
                 @change="changeMix"
                 @update:master="setMaster"
                 @toggle-master-mute="toggleMasterMute"
+                :has-guide="!serverMode"
+                v-model:guide-visible="isGuideVisible"
+                v-model:marks-visible="areMarksVisible"
+                @edit-cues='showList("cues")'
+                @export-mix="exportMix()"
+                @import-mix="$refs.mixFile.click()"
                 @close="showTrackList = false"
             />
+
+            <input type="file" ref="mixFile" accept=".json" aria-label="Mix file" hidden @change="importMix($event.target)" />
 
             <div class="audio-list list" v-if="showAudioList" ref="audioList">
                 <div class="p-2 text-end list-header">

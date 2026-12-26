@@ -99,6 +99,11 @@ export class MediaClick {
         return this.current;
     }
 
+    /** Speed of the recording, 1 is normal */
+    get speed(): number {
+        return this.rate;
+    }
+
     /** Position of the recording now, projected. Null when it is not steady. */
     get position(): number | null {
         return this.origin === null ? null : (this.clock.now() - this.origin) * this.rate;

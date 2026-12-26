@@ -23,11 +23,10 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     await page.getByLabel("Last bar").fill("3");
     await page.getByLabel("Last bar").blur();
     await page.getByRole("button", { name: "Count in", exact: true }).click();
-    await page.getByRole("button", { name: "View", exact: true }).click();
-    await page.getByText("Cues", { exact: true }).click();
-    await page.getByLabel("Cue name").fill("Verse");
+    await page.getByRole("button", { name: "Cues", exact: true }).click();
+    await page.getByLabel("New cue").fill("Verse");
     await page.getByRole("button", { name: /Add at bar/ }).click();
-    await expect(page.getByRole("button", { name: /Verse/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Edit Verse" })).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Last bar")).toHaveValue("3");
     await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveAttribute("aria-pressed", "true");

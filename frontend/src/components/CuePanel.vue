@@ -1,0 +1,500 @@
+<script lang="ts">
+import { defineComponent, type PropType } from "vue";
+import { notify } from "@kyvg/vue3-notification";
+import type { BarMap } from "../practice/bar-map.ts";
+import type { CueTiming } from "../practice/cue-guide.ts";
+import { type Cue, type LeadUnit, leadUnits, MAX_CUES, newCue, reduce, sortCues, speechOf } from "../practice/cues.ts";
+import { countOf } from "../practice/strum.ts";
+import { DEFAULT_VOICE, voices } from "../practice/voice-list.ts";
+import { installVoice, isInstalled } from "../practice/voice.ts";
+import NumberField from "./NumberField.vue";
+
+const REASONS: Record<string, string> = {
+    "too long": "The voice does not fit before its place.",
+    "no voice": "The voice is not ready.",
+    "no clock": "This recording has no confirmed sync marks.",
+};
+
+/** Timeline and editor of the cues (F23). The page owns them: this one says how they should be. */
+export default defineComponent({
+    components: { NumberField },
+    props: {
+        cues: { type: Array as PropType<Cue[]>, required: true },
+        tracks: { type: Array as PropType<{ id: number; name: string }[]>, required: true },
+        map: { type: Object as PropType<BarMap>, required: true },
+        /** Where a new cue goes */
+        cursorBar: { type: Number, required: true },
+        canUndo: { type: Boolean, required: true },
+        timing: { type: Function as PropType<(cue: Cue) => CueTiming>, required: true },
+        preview: { type: Function as PropType<(cue: Cue) => Promise<string>>, required: true },
+        /** Keeps the recording of a cue. Answers with its key. */
+        addClip: { type: Function as PropType<(file: File) => Promise<string>>, required: true },
+        clipName: { type: Function as PropType<(key: string) => string>, required: true },
+        /** Changes when the times do, to show them again */
+        version: { type: String, required: true },
+    },
+    emits: ["change", "undo", "seek", "installed", "import", "export", "close"],
+    data() {
+        return { leadUnits, voices, selected: "", newLabel: "", installing: null as number | null, missing: [] as string[], notice: "" };
+    },
+    computed: {
+        sorted(): Cue[] {
+            return sortCues(this.cues);
+        },
+        cue(): Cue | undefined {
+            return this.cues.find(({ id }) => id === this.selected);
+        },
+        bars(): { index: number; cues: Cue[] }[] {
+            return Array.from({ length: this.map.barCount }, (_, index) => ({ index, cues: this.sorted.filter((cue) => cue.bar === index && cue.status === "ok") }));
+        },
+        times(): Map<string, CueTiming> {
+            void this.version;
+            return new Map(this.cues.map((cue) => [cue.id, this.timing(cue)]));
+        },
+        /** Places inside the bar of the cue: sixteenths and triplets, and its own when it is another one */
+        places(): { value: string; label: string }[] {
+            const bar = this.cue && this.map.first(this.cue.bar);
+            if (!bar) {
+                return [];
+            }
+            const places = new Map<string, { at: number; label: string }>();
+            for (const division of [Math.max(16, bar.denominator), 12]) {
+                if (division % bar.denominator || !Number.isInteger((bar.numerator * division) / bar.denominator)) {
+                    continue;
+                }
+                for (let step = 0; step < (bar.numerator * division) / bar.denominator; step++) {
+                    const { num, den } = reduce({ num: step, den: division });
+                    const beat = Math.floor((step * bar.denominator) / division) + 1;
+                    const count = countOf(step, division, bar);
+                    const label = count === String(beat) ? `Beat ${beat}` : `Beat ${beat} ${count}${division === 12 ? " (triplet)" : ""}`;
+                    if (!places.has(`${num}/${den}`)) {
+                        places.set(`${num}/${den}`, { at: num / den, label });
+                    }
+                }
+            }
+            const own = this.cue!.position;
+            if (!places.has(this.placeOf(this.cue!))) {
+                places.set(this.placeOf(this.cue!), { at: own.num / own.den, label: `${own.num}/${own.den} of a whole note` });
+            }
+            return [...places].sort(([, a], [, b]) => a.at - b.at).map(([value, { label }]) => ({ value, label }));
+        },
+        voiceId(): string {
+            return this.cue?.voiceId || DEFAULT_VOICE;
+        },
+        /** Voices that some cue needs and this browser does not have */
+        needed(): { id: string; name: string; megabytes: number }[] {
+            const used = new Set(this.cues.filter((cue) => cue.voice && !cue.clip && this.times.get(cue.id)?.status === "missing").map((cue) => cue.voiceId || DEFAULT_VOICE));
+            return voices.filter(({ id }) => used.has(id));
+        },
+        summary(): string {
+            const time = this.cue && this.times.get(this.cue.id);
+            if (!this.cue || !time) {
+                return "";
+            }
+            if (time.problem) {
+                return time.problem;
+            }
+            const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+            const where = time.leadMs === 0 ? "On its place" : time.startBar === null ? `${seconds(time.leadMs)} before, in the lead-in` : `From bar ${time.startBar}, beat ${Number(time.startBeat.toFixed(2))} · ${seconds(time.leadMs)} before`;
+            const length = this.cue.voice && time.voiceMs !== null ? ` · voice of ${seconds(time.voiceMs)}` : "";
+            const spare = time.choice.sound === "voice" ? ` · ${seconds(time.leadMs - time.voiceMs!)} free` : "";
+            return where + length + spare;
+        },
+        problem(): string {
+            const time = this.cue && this.times.get(this.cue.id);
+            if (!this.cue || !time || time.problem || !this.cue.enabled || time.status === "preparing" || !time.choice.reason) {
+                return "";
+            }
+            const instead = time.choice.sound === "tone" ? "The tone will sound instead." : "It will only be shown.";
+            return `${time.status === "failed" ? time.error + "." : REASONS[time.choice.reason] ?? ""} ${instead}`;
+        },
+    },
+    methods: {
+        speechOf,
+        placeOf({ position }: Cue): string {
+            const { num, den } = reduce(position);
+            return `${num}/${den}`;
+        },
+        where(cue: Cue): string {
+            const bar = this.map.first(cue.bar);
+            const beat = bar ? 1 + (cue.position.num * bar.denominator) / cue.position.den : 1;
+            return `${cue.bar + 1}.${Number(beat.toFixed(2))}`;
+        },
+        trackName(track: number | undefined): string {
+            return track === undefined ? "Everyone" : this.tracks.find(({ id }) => id === track)?.name ?? `Track ${track + 1}`;
+        },
+        add() {
+            if (this.cues.length >= MAX_CUES) {
+                notify({ type: "error", text: `A song has room for ${MAX_CUES} cues.` });
+                return;
+            }
+            const cue = newCue(this.cursorBar, this.newLabel);
+            this.newLabel = "";
+            this.selected = cue.id;
+            this.$emit("change", [...this.cues, cue]);
+        },
+        update(change: Partial<Cue>, id = this.selected) {
+            this.$emit("change", this.cues.map((cue) => cue.id === id ? { ...cue, ...change } : cue));
+        },
+        /** Choosing a place also settles a cue that lost its own. */
+        moveTo(bar: number, position = this.cue!.position) {
+            const target = this.map.first(Math.max(0, Math.min(bar, this.map.barCount - 1)))!;
+            const isInside = position.num / position.den < target.numerator / target.denominator;
+            this.update({ bar: target.index, position: isInside ? position : { num: 0, den: 1 }, status: "ok" });
+        },
+        setPlace(value: string) {
+            const [num, den] = value.split("/").map(Number);
+            this.moveTo(this.cue!.bar, { num, den });
+        },
+        setLead(value: string, unit = this.cue!.lead.unit) {
+            const number = Number(value);
+            this.update({ lead: { value: Number.isFinite(number) ? Math.max(0, Math.min(64, number)) : this.cue!.lead.value, unit } });
+        },
+        setUnit(unit: string) {
+            this.setLead(String(this.cue!.lead.value), unit as LeadUnit);
+        },
+        setTimes(key: "passes" | "laps", text: string) {
+            const numbers = [...new Set(text.split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 1000))].sort((a, b) => a - b).slice(0, 64);
+            this.update({ [key]: numbers });
+        },
+        setLabel(input: HTMLInputElement) {
+            if (input.value.trim()) {
+                this.update({ label: input.value.trim() });
+            } else {
+                input.value = this.cue!.label;
+            }
+        },
+        duplicate(cue: Cue) {
+            const copy = { ...JSON.parse(JSON.stringify(cue)), id: crypto.randomUUID(), source: undefined };
+            this.selected = copy.id;
+            this.$emit("change", this.cues.toSpliced(this.cues.indexOf(cue) + 1, 0, copy));
+        },
+        remove(cue: Cue) {
+            this.$emit("change", this.cues.filter(({ id }) => id !== cue.id));
+        },
+        /** The first whole beat that leaves room for the voice. */
+        startEarlier() {
+            const cue = this.cue!;
+            const needed = this.times.get(cue.id)!.voiceMs!;
+            const fits = Array.from({ length: 64 }, (_, i) => ({ value: i + 1, unit: "beats" as const })).find((lead) => this.timing({ ...cue, lead }).leadMs >= needed);
+            if (fits) {
+                this.update({ lead: fits });
+            }
+        },
+        async hear(cue: Cue) {
+            this.notice = "";
+            this.notice = await this.preview(cue);
+        },
+        async chooseClip(input: HTMLInputElement) {
+            const file = input.files?.[0];
+            const { id } = this.cue!;
+            input.value = "";
+            if (!file) {
+                return;
+            }
+            try {
+                this.update({ clip: await this.addClip(file), voice: true }, id);
+            } catch (error) {
+                notify({ type: "error", text: error instanceof Error ? error.message : String(error) });
+            }
+        },
+        async install(id: string) {
+            this.installing = 0;
+            try {
+                await installVoice(id, (part) => this.installing = part);
+                if (await isInstalled(id)) {
+                    this.$emit("installed");
+                }
+            } catch (error) {
+                notify({ type: "error", text: `${error instanceof Error ? error.message : error}. Try again, or use your own recording.` });
+            } finally {
+                this.installing = null;
+            }
+        },
+        valueOf(e: Event): string {
+            return (e.target as HTMLInputElement).value;
+        },
+        isChecked(e: Event): boolean {
+            return (e.target as HTMLInputElement).checked;
+        },
+    },
+});
+</script>
+
+<template>
+    <div class="cue-panel" role="dialog" aria-label="Cues" @keydown.stop="$event.key === 'Escape' && $emit('close')">
+        <div class="header">
+            <strong>Cues</strong>
+            <button type="button" class="btn btn-sm btn-secondary" :disabled="!canUndo" @click='$emit("undo")'>Undo</button>
+            <button type="button" class="btn btn-sm btn-secondary" @click='$emit("import")'>Import from score…</button>
+            <button type="button" class="btn btn-sm btn-secondary" @click='$emit("export")'>Export…</button>
+            <button type="button" class="btn-close btn-close-white ms-auto" aria-label="Close" @click='$emit("close")'></button>
+        </div>
+
+        <div class="timeline" role="group" aria-label="Bars">
+            <button
+                type="button"
+                v-for="bar in bars"
+                :key="bar.index"
+                class="bar"
+                :class="{ current: bar.index === cursorBar, filled: bar.cues.length }"
+                :aria-label="`Bar ${bar.index + 1}, ${bar.cues.length} cues`"
+                :aria-current="bar.index === cursorBar"
+                @click='$emit("seek", bar.index)'
+            >
+                {{ bar.index + 1 }}
+                <span class="dots"><i v-for="item in bar.cues.slice(0, 4)" :key="item.id" :class="{ off: !item.enabled }"></i></span>
+            </button>
+        </div>
+
+        <form class="new-cue" @submit.prevent="add()">
+            <input class="form-control" aria-label="New cue" placeholder="Come in with the bass" maxlength="512" required v-model.trim="newLabel" />
+            <button class="btn btn-primary" :disabled="!newLabel">Add at bar {{ cursorBar + 1 }}</button>
+        </form>
+
+        <div class="voice-needed" v-for="voice in needed" :key="voice.id">
+            <span>The voice “{{ voice.name }}” is not in this browser. It works without a connection once downloaded.</span>
+            <progress v-if="installing !== null" :value="installing" max="1" aria-label="Download of the voice"></progress>
+            <button v-else type="button" class="btn btn-sm btn-primary" @click="install(voice.id)">Download voice ({{ voice.megabytes }} MB)</button>
+        </div>
+
+        <p class="hint" v-if="!cues.length">A cue tells you what comes, before it does. Choose a bar and write one.</p>
+
+        <ul>
+            <li v-for="item in sorted" :key="item.id" :class="{ active: item.id === selected, off: !item.enabled }">
+                <button type="button" class="name" :aria-expanded="item.id === selected" @click="selected = item.id === selected ? '' : item.id">
+                    <span class="where">{{ where(item) }}</span>
+                    <span class="label">{{ item.label }}</span>
+                    <small>{{ trackName(item.track) }}{{ item.status === "pending" ? " · needs a new place" : "" }}{{ item.enabled ? "" : " · off" }}</small>
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary" :aria-label="`Listen to ${item.label}`" @click="hear(item)">Listen</button>
+                <button type="button" class="btn btn-sm btn-secondary" :aria-pressed="!item.enabled" :aria-label="`Turn off ${item.label}`" @click="update({ enabled: !item.enabled }, item.id)">Off</button>
+
+                <div class="editor" v-if="item.id === selected && cue" role="group" :aria-label="`Edit ${cue.label}`">
+                    <label class="wide">Shown text<input class="form-control" maxlength="512" :value="cue.label" @change="setLabel($event.target as HTMLInputElement)" /></label>
+                    <label>Bar<NumberField class="form-control" min="1" :max="map.barCount" step="1" :value="cue.bar + 1" @commit="moveTo(Number($event) - 1)" /></label>
+                    <label>Beat<select class="form-select" aria-label="Beat" :value="placeOf(cue)" @change="setPlace(valueOf($event))">
+                        <option v-for="place in places" :key="place.value" :value="place.value">{{ place.label }}</option>
+                    </select></label>
+                    <label>For<select class="form-select" aria-label="For" :value="cue.track ?? ''" @change="update({ track: valueOf($event) === '' ? undefined : Number(valueOf($event)) })">
+                        <option value="">Everyone</option>
+                        <option v-for="track in tracks" :key="track.id" :value="track.id">{{ track.name }}</option>
+                    </select></label>
+
+                    <div class="wide checks">
+                        <label><input type="checkbox" class="form-check-input" :checked="cue.voice" @change="update({ voice: isChecked($event) })" /> Voice</label>
+                        <label><input type="checkbox" class="form-check-input" :checked="cue.tone" @change="update({ tone: isChecked($event) })" /> Tone</label>
+                        <label><input type="checkbox" class="form-check-input" :checked="cue.visual" @change="update({ visual: isChecked($event) })" /> Text</label>
+                    </div>
+
+                    <template v-if="cue.voice">
+                        <template v-if="cue.clip">
+                            <span class="wide">Your recording: {{ clipName(cue.clip) || "missing" }}
+                                <button type="button" class="btn btn-sm btn-secondary" @click="update({ clip: undefined })">Use a voice instead</button>
+                            </span>
+                        </template>
+                        <template v-else>
+                            <label class="wide">Spoken text, if it is another one<input class="form-control" maxlength="512" :placeholder="cue.label" :value="cue.speech" @change="update({ speech: valueOf($event).trim() })" /></label>
+                            <label class="wide">Voice<select class="form-select" aria-label="Spoken by" :value="voiceId" @change="update({ voiceId: valueOf($event) })">
+                                <option v-if="!voices.some(({ id }) => id === voiceId)" :value="voiceId">{{ voiceId }} (not available here)</option>
+                                <option v-for="voice in voices" :key="voice.id" :value="voice.id">{{ voice.name }}</option>
+                            </select></label>
+                        </template>
+                        <label class="wide">Your own recording<input type="file" class="form-control" accept=".mp3,.ogg,.m4a,.flac,.wav" @change="chooseClip($event.target as HTMLInputElement)" /></label>
+                    </template>
+
+                    <label>Before<NumberField class="form-control" min="0" max="64" step="any" :value="cue.lead.value" @commit="setLead($event)" /></label>
+                    <label>Unit<select class="form-select" aria-label="Unit" :value="cue.lead.unit" @change="setUnit(valueOf($event))">
+                        <option v-for="unit in leadUnits" :key="unit" :value="unit">{{ unit }}</option>
+                    </select></label>
+                    <label>Volume (%)<NumberField class="form-control" min="0" max="100" step="1" :value="cue.volume" @commit="update({ volume: Math.max(0, Math.min(100, Math.round(Number($event)))) })" /></label>
+                    <label>Repeats<input class="form-control" placeholder="All" :value="cue.passes.join(', ')" title="Which times the bar is played by the written repeats: 1, 3" @change="setTimes('passes', valueOf($event))" /></label>
+                    <label>Laps<input class="form-control" placeholder="All" :value="cue.laps.join(', ')" title="Which laps of the loop: 1, 3" @change="setTimes('laps', valueOf($event))" /></label>
+
+                    <p class="wide hint" role="status">{{ summary }}</p>
+                    <p class="wide problem" v-if="problem">
+                        {{ problem }}
+                        <button type="button" class="btn btn-sm btn-secondary" v-if="times.get(cue.id)?.choice.reason === 'too long'" @click="startEarlier()">Start earlier</button>
+                    </p>
+                    <div class="wide actions">
+                        <button type="button" class="btn btn-sm btn-secondary" v-if="cue.bar !== cursorBar || cue.status === 'pending'" @click="moveTo(cursorBar)">Move to bar {{ cursorBar + 1 }}</button>
+                        <button type="button" class="btn btn-sm btn-secondary" @click="duplicate(cue)">Duplicate</button>
+                        <button type="button" class="btn btn-sm btn-danger" @click="remove(cue)">Delete</button>
+                    </div>
+                </div>
+            </li>
+        </ul>
+        <p class="hint" role="status" v-if="notice">{{ notice }}</p>
+    </div>
+</template>
+
+<style scoped lang="scss">
+.cue-panel {
+    width: 620px;
+    max-width: calc(100vw - 30px);
+    padding: 0 16px 16px;
+    color: #d6d6d6;
+}
+
+.header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    background-color: #32393e;
+}
+
+.timeline {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    padding: 4px 0 10px;
+}
+
+.bar {
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 4px;
+    border: 1px solid #4a5258;
+    border-radius: 3px;
+    background: #262b2f;
+    color: inherit;
+    font-size: 0.85rem;
+
+    &.filled {
+        background: #3b4a57;
+    }
+
+    &.current {
+        border-color: #7cb9ff;
+    }
+}
+
+.dots {
+    display: flex;
+    justify-content: center;
+    gap: 3px;
+    height: 7px;
+
+    i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #d9a441;
+
+        &.off {
+            opacity: 0.4;
+        }
+    }
+}
+
+.new-cue,
+.voice-needed {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+
+    .btn {
+        white-space: nowrap;
+    }
+}
+
+.voice-needed {
+    padding: 8px 12px;
+    border: 1px solid #d9a441;
+    border-radius: 3px;
+    font-size: 0.9rem;
+}
+
+ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+    border-top: 1px solid #262b2f;
+
+    &.off .name {
+        opacity: 0.55;
+    }
+}
+
+.name {
+    display: flex;
+    flex: 1 1 260px;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+
+    .label {
+        font-weight: bold;
+        overflow-wrap: anywhere;
+    }
+}
+
+.where {
+    min-width: 44px;
+}
+
+small,
+.hint {
+    font-size: 0.85rem;
+    color: #b4babf;
+}
+
+.editor {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    flex-basis: 100%;
+    padding: 12px;
+    border-radius: 3px;
+    background: #262b2f;
+
+    .wide {
+        grid-column: 1 / -1;
+        margin-bottom: 0;
+    }
+}
+
+.checks,
+.actions {
+    display: flex;
+    gap: 18px;
+}
+
+.actions {
+    gap: 8px;
+}
+
+.problem {
+    color: #f0c36d;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 3px solid #7cb9ff;
+    outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+    .editor {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+</style>

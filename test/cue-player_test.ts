@@ -99,7 +99,7 @@ class Rehearsal {
             (shown) => this.shown = shown,
         );
         this.player.setCues(cues);
-        this.player.setScore({ map, timeline: { msAt: writtenClock(map) }, silent, latency: () => 0 });
+        this.player.setScore({ map, timeline: { msAt: writtenClock(map) }, silent, isSteady: true, latency: () => 0 });
         this.player.setRange(range, !!range);
     }
 

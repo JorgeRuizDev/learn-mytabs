@@ -4,30 +4,11 @@ import { cueFromCandidate, cueText, newCandidates, newCue, parseCueText } from "
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
-const { importer, exporter, midi, Settings } = await import("@coderline/alphatab");
+const { importer, midi, Settings } = await import("@coderline/alphatab");
 const { exportCues, readCues, restsFor } = await import("../frontend/src/practice/cue-score.ts");
-const { study } = await import("../frontend/e2e/study.ts");
+const { scoreA, study } = await import("../frontend/e2e/study.ts");
 const settings = new Settings();
 const load = (bytes: Uint8Array) => importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
-
-/** Score A of the acceptance criteria, with a text before the cues. */
-export function scoreA(): Uint8Array {
-    const rest = "r.4 r.4 r.4 r.4";
-    const guitar = "3.3.4 3.3.4 3.3.4 3.3.4";
-    const bass = "3.3.4 3.3.4 3.3.4 3.3.4";
-    const three = "3.3.4 3.3.4 3.3.4";
-    const score = importer.ScoreLoader.loadAlphaTex(
-        [
-            '\\title "Patio de sal"',
-            '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)',
-            `\\ts 4 4 \\tempo 120 \\section "Inicio" ${guitar} | ${guitar} | ${rest} | ${guitar} | \\ts 3 4 \\tempo 90 \\section "Salida" 3.3.4{txt "Con fuerza"} 3.3.4 3.3.4 | ${three}`,
-            '\\track "Bajo" {instrument 33} \\staff{tabs} \\tuning (g2 d2 a1 e1)',
-            `${bass} | ${bass} | ${bass} | ${bass} | ${three} | ${three}`,
-        ].join("\n"),
-        settings,
-    );
-    return new exporter.Gp7Exporter().export(score, settings);
-}
 
 const cues = [
     newCue(4, "Entra el bajo", { track: 1, laps: [2] }),

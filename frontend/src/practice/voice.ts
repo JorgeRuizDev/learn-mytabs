@@ -96,6 +96,9 @@ async function speak(text: string, voice: string): Promise<AudioBuffer> {
     if (saved) {
         return toBuffer(new Float32Array(await saved.arrayBuffer()), Number(saved.headers.get("x-sample-rate")));
     }
+    if (!await isInstalled(voice)) {
+        throw new Error("This voice is not downloaded");
+    }
     const { samples, sampleRate } = await ask<{ samples: Float32Array<ArrayBuffer>; sampleRate: number }>({ cmd: "speak", text, voice });
     // Without room for the copy it still can be heard
     await cache.put(speechKey(text, voice), new Response(new Blob([samples]), { headers: { "x-sample-rate": String(sampleRate) } })).catch(console.error);
