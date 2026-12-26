@@ -82,7 +82,7 @@ Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo
 
 **Decisiones** · En grabaciones y vídeo, la voz y el tono exigen marcas confirmadas, como el metrónomo. Sin ellas el aviso solo se ve. En el primer inicio sin margen, un aviso con antelación también se ve sin sonar. La digitación nunca se inventa.
 
-**Clics antes del cambio** · Cada aviso puede contar los pulsos anteriores a su destino. Uno nuevo cuenta un compás, hasta cuatro pulsos, y dice la frase dos pulsos antes. Usan el volumen de la guía y no se suman a la cuenta de entrada. Los avisos hablados que ya existían reciben cuatro clics.
+**Clics antes del cambio** · Cada aviso puede contar los pulsos anteriores a su destino. Uno nuevo cuenta un compás, hasta cuatro pulsos, y dice la frase dos pulsos antes. El último clic es más agudo y largo. Usan el volumen de la guía y no se suman a la cuenta de entrada. Los avisos hablados que ya existían reciben cuatro clics.
 
 **Panel de cues** · A la vista quedan el texto, el compás, los clics y la voz. Lo demás está en «More options». Los avisos se ven sobre la tablatura desde el principio.
 
@@ -90,7 +90,9 @@ Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo
 
 **Pruebas** · [cues.spec.ts](../frontend/e2e/cues.spec.ts) y [strum.spec.ts](../frontend/e2e/strum.spec.ts) en Chromium, y `cue-player_test.ts`, `cue-score_test.ts`, `gpc_test.ts`, `strum_test.ts` y `voice-text_test.ts` en `test`. CA-N15 sigue en unos 144 KiB.
 
-**Pendiente de aceptación** · CA-R61 en Guitar Pro 8, con la versión exacta. CA-R58 con cues sonando. Firefox y WebKit.
+**Guitar Pro** · El músico confirmó el 26 de diciembre de 2026 que los .gp exportados se ven bien.
+
+**Pendiente de aceptación** · Anotar la versión exacta de Guitar Pro para cerrar CA-R61. CA-R58 con cues sonando. Firefox y WebKit.
 
 ## Resumen
 
@@ -241,7 +243,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R58 | ✅ Hecho | Niveles de pista, guía de cues, metrónomo y cuenta por arreglo, y maestro por dispositivo. Silenciar una pista o aplicar solo no afecta a la guía. Con audio solo actúan el maestro y los auxiliares. YouTube conserva el volumen de su reproductor y solo se silencia. Medido 0,40 con pista al 50 % y maestro al 80 %. | Medir la salida con cues sonando. |
 | R59 | 🟡 Parcial | GPC v1 con partitura, audio, ajustes, mezcla, cues, clips y patrones. | Versiones, borrador y excluir grabaciones, fase 11. |
 | R60 | ✅ Hecho | Todos los atributos y clips viajan en el GPC. Comprobado en otro navegador. | — |
-| R61 | 🟡 Parcial | Exporta los avisos en una pista de guía sin sonido o junto a su parte. Relee la salida y la compara con el original. [cue-score.ts](../frontend/src/practice/cue-score.ts). | Abrirlo en Guitar Pro 8. La comparación usa alphaTab, que no ve lo que él mismo no lee. |
+| R61 | 🟡 Parcial | Exporta los avisos en una pista de guía sin sonido o junto a su parte. Relee la salida y la compara con el original. [cue-score.ts](../frontend/src/practice/cue-score.ts). | Confirmado por el músico en Guitar Pro. Falta anotar la versión exacta. La comparación usa alphaTab, que no ve lo que él mismo no lee. |
 | R62 | ✅ Hecho | Antes de guardar cuenta los avisos exactos, aproximados y excluidos, y las diferencias musicales. [ExportDialog.vue](../frontend/src/components/ExportDialog.vue). | — |
 | R63 | 🟡 Parcial | Piper en el navegador, dos voces en español y clips propios. Si la voz no cabe o falta, suena el tono si está activado, o solo se ve el texto. | Voces en otros idiomas. |
 | R64 | ✅ Hecho | De −100 a +100 en marcha, con rampa, teclado y botón de centrar. Sustituye al panorama escrito en el archivo. CA-R64 aprobado el 26-12-2026: 1/0, 0,707/0,707 y 0/1 medidos en la salida del sintetizador, sin cortar notas ni el bucle. | Escucha con auriculares, altavoces y salida mono (Q38). |

@@ -212,15 +212,15 @@ class WebAudioClock implements ClickClock {
         return this.playGuide(oscillator, at, 0.12, 0.5 * level);
     }
 
-    /** A beat before a cue: drier than the tone, lower than the metronome. */
+    /** A beat before a cue: drier than the tone, lower than the metronome. The last one is an octave higher and longer. */
     beat(at: number, level: number, accent: boolean): () => void {
         if (!this.isRunning) {
             return () => {};
         }
         const oscillator = this.context!.createOscillator();
         oscillator.type = "square";
-        oscillator.frequency.value = accent ? 1000 : 750;
-        return this.playGuide(oscillator, at, 0.04, 0.4 * level);
+        oscillator.frequency.value = accent ? 1500 : 750;
+        return this.playGuide(oscillator, at, accent ? 0.09 : 0.04, 0.4 * level);
     }
 
     voice(buffer: unknown, at: number, level: number): () => void {

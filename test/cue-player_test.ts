@@ -233,7 +233,7 @@ Deno.test("clicks count the beats right before the cue, at any speed", () => {
         music.pos = 4000;
         const target = music.now + 4000 / speed;
         music.advance(5000 / speed);
-        assertEquals(music.heard.map(({ kind }) => kind), ["voice", "accent", "beat", "beat", "beat"]);
+        assertEquals(music.heard.map(({ kind }) => kind), ["voice", "beat", "beat", "beat", "accent"]);
         music.heard.forEach(({ at }, i) => assertAlmostEquals(target - at, [3000, 2000, 1500, 1000, 500][i] / speed, 1));
     }
 });

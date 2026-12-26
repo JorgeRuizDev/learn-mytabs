@@ -43,7 +43,7 @@ export interface PlannedCue {
 export interface CueClick {
     /** On the timeline */
     ms: number;
-    /** First beat of a bar */
+    /** The last one before the cue: the change comes next */
     accent: boolean;
     /** Before the first selected bar: at the end of a lap, or with the count-in */
     isBefore: boolean;
@@ -115,7 +115,7 @@ export function clicksOf(cue: Cue, targetTick: number, { map, timeline, range }:
         const ms = timeline.msAt(tick);
         if (ms !== null) {
             const before = missing ? leadTicksMs(missing * beatLength(first), map.tempoAt(startTick), 1) : 0;
-            clicks.push({ ms: ms - before, accent: !missing && tick === map.at(tick)!.start, isBefore: missing > 0 });
+            clicks.push({ ms: ms - before, accent: i === 1, isBefore: missing > 0 });
         }
     }
     return clicks;
