@@ -16,7 +16,8 @@ import { BDropdown, BDropdownDivider, BDropdownItem } from "bootstrap-vue-next";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { editSong, recordAccess, serverMode } from "../library/store.ts";
-import { checkClip, openLocal, saveCues, saveLocalSync } from "../library/files.ts";
+import { inspectScore } from "../import-tab.ts";
+import { checkClip, openLocal, saveCues, saveFile, saveLocalSync } from "../library/files.ts";
 import { isLoggedIn } from "../auth-client.js";
 import { connectSocketIO } from "../socket.ts";
 import { getKeySignature } from "../util.ts";
@@ -34,7 +35,7 @@ import { YoutubeSource } from "../practice/youtube-source.ts";
 import { drumLegend, instrument, loadLinearMidi, routeProblems, scoreWarnings, techniques } from "../practice/score-view.ts";
 import { delayCursor, getAudioLatency, setAudioLatency } from "../practice/cursor-delay.ts";
 import { setupFollowCursor } from "../practice/follow-cursor.ts";
-import { exportMix, getMasterVolume, importMix, Mixer, setMasterVolume } from "../practice/mixer.ts";
+import { exportMix, getMasterVolume, importMix, matchTracks, Mixer, setMasterVolume } from "../practice/mixer.ts";
 import { isTextField, resolveShortcut } from "../practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
 import { sendMix, useSynthWorker } from "../practice/synth.ts";
@@ -42,6 +43,7 @@ import { Transport } from "../practice/transport.ts";
 import { decodeClip } from "../practice/voice.ts";
 import CueBanner from "../components/CueBanner.vue";
 import CuePanel from "../components/CuePanel.vue";
+import ExportDialog from "../components/ExportDialog.vue";
 import NumberField from "../components/NumberField.vue";
 import PracticePanel from "../components/PracticePanel.vue";
 import SyncEditor from "../components/SyncEditor.vue";
@@ -107,7 +109,7 @@ export default defineComponent({
 
     undoCursorDelay: null,
 
-    components: { CueBanner, CuePanel, NumberField, PracticePanel, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: { CueBanner, CuePanel, ExportDialog, NumberField, PracticePanel, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -159,6 +161,7 @@ export default defineComponent({
             isFollowing: true,
             showPractice: false,
             showCues: false,
+            isExporting: false,
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
             areMarksVisible: false,
@@ -740,6 +743,20 @@ export default defineComponent({
             const key = crypto.randomUUID();
             this.clips.set(key, { filename: file.name, blob: file });
             return key;
+        },
+
+        /** Texts marked as cues in this score, or in another file of it. */
+        async findCues(file) {
+            const own = this.mixer.save().tracks;
+            const { cues, tracks } = await inspectScore(file ?? new File([await (await fetch(this.scoreURL)).blob()], this.tab.originalFilename));
+            const indexes = new Map([...matchTracks(own, tracks)].map(([mine, theirs]) => [theirs.index, mine.index]));
+            return cues.map((cue) => ({ ...cue, track: indexes.get(cue.track), isLost: cue.track !== undefined && !indexes.has(cue.track) }));
+        },
+
+        /** What is saved includes the last change. */
+        async openExport() {
+            await this._cueSave;
+            this.isExporting = true;
         },
 
         cueTiming(cue) {
@@ -1415,11 +1432,7 @@ export default defineComponent({
         },
 
         exportMix() {
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(new Blob([exportMix(this.mixer.save())], { type: "application/json" }));
-            link.download = `${this.tab.title}.mezcla.json`;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+            saveFile(new Blob([exportMix(this.mixer.save())], { type: "application/json" }), `${this.tab.title}.mezcla.json`);
         },
 
         async importMix(input) {
@@ -2477,6 +2490,8 @@ export default defineComponent({
             <div class="notice" role="status">{{ countInNotice }}</div>
         </div>
 
+        <ExportDialog v-if="isExporting" :id="tabID" @close="isExporting = false" />
+
         <CueBanner v-if="!serverMode && ready" :cues="shownCues" :tracks="tracks" :visible="isGuideVisible" />
 
         <div class="click-notice" role="status" v-if="clickNotice && !isCountingIn">{{ clickNotice }}</div>
@@ -2660,6 +2675,8 @@ export default defineComponent({
                 @undo="undoCues()"
                 @seek="goToSection"
                 @installed="prepareVoices()"
+                :find-cues="findCues"
+                @export="openExport()"
                 @close="showCues = false"
             />
 

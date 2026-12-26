@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { generalError, getSetting, successMessage } from "../app.ts";
 import SongRow from "../components/SongRow.vue";
@@ -199,6 +199,10 @@ function purge(entry: Entry) {
 function duplicate(entry: Entry) {
     run(`Could not duplicate “${nameOf(entry)}”.`, () => duplicateSong(entry.id), "Duplicated as an independent arrangement");
 }
+
+// It brings the code of the score, which the library does not need
+const ExportDialog = defineAsyncComponent(() => import("../components/ExportDialog.vue"));
+const exporting = ref("");
 
 function download(entry: Entry, project: boolean) {
     exportSong(entry.id, project).catch(generalError);
@@ -426,6 +430,7 @@ onBeforeUnmount(() => {
                                 <button class="btn btn-sm btn-outline-secondary" @click="download(entry, false)"
                                     title="Export original score">{{ entry.originalFilename.split(".").pop()!.toUpperCase() }}</button>
                                 <button class="btn btn-sm btn-outline-secondary" @click="download(entry, true)" title="Export song with media and settings">GPC</button>
+                                <button class="btn btn-sm btn-outline-secondary" @click="exporting = entry.id">Export…</button>
                                 <router-link class="btn btn-sm btn-secondary" :to="`/tab/${entry.id}/edit/info`" aria-label="Edit">
                                     <font-awesome-icon icon="pen" />
                                 </router-link>
@@ -459,6 +464,7 @@ onBeforeUnmount(() => {
             </form>
             <button class="btn btn-primary" @click="listDialog!.close()">Done</button>
         </dialog>
+        <ExportDialog v-if="exporting" :id="exporting" @close="exporting = ''" />
     </div>
 </template>
 

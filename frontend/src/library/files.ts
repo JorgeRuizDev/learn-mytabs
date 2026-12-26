@@ -52,12 +52,16 @@ export async function openLocal(id: string) {
     };
 }
 
-export async function exportSong(id: string, packageFile: boolean) {
-    const { data, files } = await loadSong(id);
-    const blob = packageFile ? await pack(data, files) : files.get(data.score.key)!;
+export function saveFile(blob: Blob, filename: string) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = packageFile ? data.title + ".gpc" : data.score.filename;
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+export async function exportSong(id: string, packageFile: boolean) {
+    const { data, files } = await loadSong(id);
+    if (packageFile) saveFile(await pack(data, files), data.title + ".gpc");
+    else saveFile(files.get(data.score.key)!, data.score.filename);
 }

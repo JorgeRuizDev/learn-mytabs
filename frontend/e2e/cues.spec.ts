@@ -273,3 +273,69 @@ test("CA-R63 a phrase that does not fit, and two at once", async ({ page }) => {
     await expect(field(page, "Before")).toHaveValue("10");
     await expect(field(page, "Unit")).toHaveValue("beats");
 });
+
+test("CA-R61 CA-R62 cues go to a Guitar Pro score and come back once", async ({ page }) => {
+    await browserLibrary(page);
+    await importFile(page, "a.gp", Buffer.from(scoreA()));
+    await addCue(page, 5, "Entra el bajo");
+    await field(page, "For").selectOption("Bajo");
+    await addCue(page, 5, "Sube el volumen");
+    await addCue(page, 2, "Respira");
+    await field(page, "Beat").selectOption({ label: "Beat 2 & (triplet)" });
+
+    const dialog = page.getByRole("dialog", { name: "Export" });
+    const save = async (name: string) => {
+        const pending = page.waitForEvent("download");
+        await dialog.getByRole("button", { name }).click();
+        const file = await pending;
+        await expect(dialog).toBeHidden();
+        return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
+    };
+    const open = () => panel(page).getByRole("button", { name: "Export…" }).click();
+    await open();
+    await expect(dialog).toContainText("3 cues · 2 for everyone · 1 for a track");
+    await dialog.getByLabel(/^Score with the cues/).check();
+    await expect(dialog).toContainText("3 in their exact place · 0 moved to a close one · 0 left out");
+    await expect(dialog).toContainText("are the same as in the original");
+    await dialog.getByLabel("Write the cues").selectOption("In a silent track of their own");
+    const gp = await save("Save score");
+    expect(gp.name).toBe("Patio de sal.gp");
+
+    await open();
+    await dialog.getByLabel(/^Score with the cues/).check();
+    await dialog.getByLabel("Write the cues").selectOption("Next to the part they are for");
+    // Bar 2 of the guitar has no beat there
+    await expect(dialog).toContainText("2 in their exact place · 1 moved to a close one");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+
+    await open();
+    await dialog.getByLabel(/^Include a copy/).check();
+    await expect(dialog).toContainText("3 in their exact place");
+    const gpc = await save("Save project");
+
+    // The same score again adds nothing
+    await panel(page).getByRole("button", { name: "Import from score…" }).click();
+    await expect(panel(page)).toContainText("no texts that start with [cue]");
+    await panel(page).getByLabel("Score with cues").setInputFiles({ name: "b.gp", mimeType: "application/octet-stream", buffer: gp.bytes });
+    await expect(panel(page)).toContainText("already here");
+    await panel(page).getByRole("button", { name: "Delete" }).click();
+    await panel(page).getByLabel("Score with cues").setInputFiles({ name: "b.gp", mimeType: "application/octet-stream", buffer: gp.bytes });
+    await expect(panel(page).getByRole("form", { name: "Cues found" }).getByRole("checkbox")).toHaveCount(1);
+    await panel(page).getByRole("button", { name: "Add chosen" }).click();
+    await expect(panel(page).locator("li")).toHaveCount(3);
+
+    // The project brings its own cues, not those of the copy. The score offers its texts.
+    for (const [name, bytes] of [["a.gpc", gpc.bytes], ["b.gp", gp.bytes]] as const) {
+        await importFile(page, name, bytes);
+        await openCues(page);
+        await expect(panel(page).locator("li")).toHaveCount(3);
+        await expect(panel(page).locator("li", { hasText: "Entra el bajo" })).toContainText("Bajo");
+        await expect(panel(page).locator("li", { hasText: "Con fuerza" })).toHaveCount(0);
+    }
+    // A file that is not a project
+    await page.goto("/new-tab");
+    await page.locator('input[type="file"]').setInputFiles({ name: "falso.gpc", mimeType: "application/octet-stream", buffer: gp.bytes });
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByText(/Missing GPC manifest/)).toBeVisible();
+});

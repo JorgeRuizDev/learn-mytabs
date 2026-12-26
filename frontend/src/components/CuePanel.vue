@@ -3,7 +3,7 @@ import { defineComponent, type PropType } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import type { BarMap } from "../practice/bar-map.ts";
 import type { CueTiming } from "../practice/cue-guide.ts";
-import { type Cue, type LeadUnit, leadUnits, MAX_CUES, newCue, reduce, sortCues, speechOf } from "../practice/cues.ts";
+import { type Cue, type CueCandidate, cueFromCandidate, type LeadUnit, leadUnits, MAX_CUES, newCandidates, newCue, reduce, sortCues, speechOf } from "../practice/cues.ts";
 import { countOf } from "../practice/strum.ts";
 import { DEFAULT_VOICE, voices } from "../practice/voice-list.ts";
 import { installVoice, isInstalled } from "../practice/voice.ts";
@@ -30,12 +30,16 @@ export default defineComponent({
         /** Keeps the recording of a cue. Answers with its key. */
         addClip: { type: Function as PropType<(file: File) => Promise<string>>, required: true },
         clipName: { type: Function as PropType<(key: string) => string>, required: true },
+        /** Texts marked as cues in the open score, or in a file. `isLost` when their track is not here. */
+        findCues: { type: Function as PropType<(file?: File) => Promise<(CueCandidate & { isLost: boolean })[]>>, required: true },
         /** Changes when the times do, to show them again */
         version: { type: String, required: true },
     },
-    emits: ["change", "undo", "seek", "installed", "import", "export", "close"],
+    emits: ["change", "undo", "seek", "installed", "export", "close"],
     data() {
-        return { leadUnits, voices, selected: "", newLabel: "", installing: null as number | null, missing: [] as string[], notice: "" };
+        return { leadUnits, voices, selected: "", newLabel: "", installing: null as number | null, notice: "",
+            /** Texts found in a score, null when not importing */
+            found: null as (CueCandidate & { isLost: boolean; isChosen: boolean })[] | null };
     },
     computed: {
         sorted(): Cue[] {
@@ -198,6 +202,36 @@ export default defineComponent({
                 notify({ type: "error", text: error instanceof Error ? error.message : String(error) });
             }
         },
+        async find(file?: File) {
+            this.notice = "";
+            try {
+                const all = await this.findCues(file);
+                const fresh = new Set(newCandidates(all, this.cues, this.tracks.map(({ name }) => name)));
+                this.found = all.filter((candidate) => fresh.has(candidate)).map((candidate) => ({ ...candidate, isChosen: true }));
+                this.notice = this.found.length ? "" : all.length ? "The cues of this score are already here." : "This score has no texts that start with [cue].";
+            } catch (error) {
+                notify({ type: "error", text: error instanceof Error ? error.message : String(error) });
+            }
+        },
+        async findIn(input: HTMLInputElement) {
+            const file = input.files?.[0];
+            input.value = "";
+            if (file) {
+                await this.find(file);
+            }
+        },
+        takeFound() {
+            const chosen = this.found!.filter(({ isChosen }) => isChosen).slice(0, MAX_CUES - this.cues.length);
+            const cues = chosen.map((candidate) => {
+                const cue = cueFromCandidate(candidate);
+                // Without its bar or its track, somebody has to look at it
+                return candidate.isLost || candidate.bar >= this.map.barCount ? { ...cue, status: "pending" as const } : cue;
+            });
+            this.found = null;
+            if (cues.length) {
+                this.$emit("change", [...this.cues, ...cues]);
+            }
+        },
         async install(id: string) {
             this.installing = 0;
             try {
@@ -226,10 +260,19 @@ export default defineComponent({
         <div class="header">
             <strong>Cues</strong>
             <button type="button" class="btn btn-sm btn-secondary" :disabled="!canUndo" @click='$emit("undo")'>Undo</button>
-            <button type="button" class="btn btn-sm btn-secondary" @click='$emit("import")'>Import from score…</button>
+            <button type="button" class="btn btn-sm btn-secondary" @click="find()">Import from score…</button>
             <button type="button" class="btn btn-sm btn-secondary" @click='$emit("export")'>Export…</button>
             <button type="button" class="btn-close btn-close-white ms-auto" aria-label="Close" @click='$emit("close")'></button>
         </div>
+
+        <form class="found" v-if="found" aria-label="Cues found" @submit.prevent="takeFound()">
+            <label class="choice" v-for="(item, i) in found" :key="i"><input type="checkbox" class="form-check-input" v-model="item.isChosen" /> {{ item.bar + 1 }} · {{ item.text }}</label>
+            <div class="actions">
+                <button class="btn btn-sm btn-primary" v-if="found.length" :disabled="!found.some(({ isChosen }) => isChosen)">Add chosen</button>
+                <label class="btn btn-sm btn-secondary">From another file…<input type="file" class="visually-hidden" aria-label="Score with cues" accept=".gp,.gpx,.gp3,.gp4,.gp5" @change="findIn($event.target as HTMLInputElement)" /></label>
+                <button type="button" class="btn btn-sm btn-secondary" @click="found = null; notice = ''">Cancel</button>
+            </div>
+        </form>
 
         <div class="timeline" role="group" aria-label="Bars">
             <button
@@ -388,6 +431,18 @@ export default defineComponent({
         &.off {
             opacity: 0.4;
         }
+    }
+}
+
+.found {
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border-radius: 3px;
+    background: #262b2f;
+
+    .choice {
+        display: block;
+        margin-bottom: 6px;
     }
 }
 
