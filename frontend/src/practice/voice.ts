@@ -80,6 +80,35 @@ export async function removeVoice(voice: string): Promise<void> {
     await cache.delete(modelUrl(voice));
 }
 
+async function cacheBytes(name: string, isCounted: (url: string) => boolean = () => true): Promise<number> {
+    // Opening a cache would create it
+    if (!("caches" in window) || !await caches.has(name)) {
+        return 0;
+    }
+    const cache = await caches.open(name);
+    let bytes = 0;
+    for (const request of await cache.keys()) {
+        if (isCounted(request.url)) {
+            bytes += (await (await cache.match(request))?.blob())?.size ?? 0;
+        }
+    }
+    return bytes;
+}
+
+/** Also counts a download that was cut */
+export function voiceBytes(voice: string): Promise<number> {
+    return cacheBytes(MODEL_CACHE, (url) => url.startsWith(modelUrl(voice)));
+}
+
+export function speechBytes(): Promise<number> {
+    return cacheBytes(SPEECH_CACHE);
+}
+
+/** The voice makes these sounds again when a cue needs them, if it is still downloaded. */
+export async function clearSpeech(): Promise<void> {
+    await caches.delete(SPEECH_CACHE);
+}
+
 function speechKey(text: string, voice: string): string {
     return `/voice/${SPEECH_VERSION}/${voice}/${encodeURIComponent(text)}`;
 }

@@ -182,6 +182,8 @@ Dos pistas con el mismo timbre son independientes. Un cambio de instrumento escr
 
 **D03 · Ruta documentada en la referencia.** Salir del editor, desplegar el panel del reproductor y abrir el historial. Elegir una fecha para contrastarla con su predecesora. Abrir la versión completa del lado deseado para escucharla. Para ensayar un borrador guardado se elige el borrador y luego el estado posterior a los cambios. La ayuda también distingue eliminar una tablatura propia en el editor de retirar la última revisión activa propia desde el historial. Para esta última indica confirmación y un plazo de 24 horas desde su envío. No se probó ninguna eliminación ni se propone ese plazo para el producto local.
 
+**P · Histórico automático del archivo.** Petición propia. Cada cambio confirmado del archivo de Guitar Pro añade una entrada, sin que el músico tenga que guardar una versión. 1. Abrir el historial del arreglo. 2. Ver las entradas de la más reciente a la más antigua, con fecha, origen, archivo y estado de sincronización. 3. Escuchar o descargar cualquiera sin cambiar el archivo actual. 4. Restaurar una. Se añade como entrada nueva y las posteriores siguen disponibles. Una versión de R37 es una entrada con nombre o nota. El detalle está en [06 bis](06b-historico-archivos.md).
+
 ### F18 · Practicar con grabación y transcribir
 
 **O05, O15, D05.** La página inicial ofrece enlace o audio. Se documentan ajustes de tempo y métrica iniciales, anacrusa, interpretación rítmica, digitación e instrumentos. El editor presenta herramientas de alineación y asistencia. No se enviaron archivos.

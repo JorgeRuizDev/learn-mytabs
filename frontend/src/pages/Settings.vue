@@ -1,10 +1,12 @@
 <script lang="ts">
 import { serverMode } from "../library/store.ts";
 import { defineComponent } from "vue";
+import StorageSettings from "../components/StorageSettings.vue";
 import { ScrollMode, SettingSchema } from "../zod.ts";
 import { baseURL, checkFetch, generalError, getSetting, successMessage } from "../app.js";
 
 export default defineComponent({
+    components: { StorageSettings },
     computed: {
         ScrollMode() {
             return ScrollMode;
@@ -257,6 +259,8 @@ export default defineComponent({
                 <option :value="true">Yes</option>
             </select>
         </div>
+
+        <StorageSettings v-if="!serverMode" />
 
         <h2 class="mt-5 mb-4">Others</h2>
 

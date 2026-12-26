@@ -84,7 +84,7 @@ Todas las respuestas provisionales son **P**. Las preguntas sobre el comportamie
 
 ## Decisiones que abre el fork
 
-**Decisiones de plataforma:** se mantiene Vue (Q32) y se retira el servidor del fork en la [fase 5 bis](09-plan-fases.md#fase-5-bis) (Q39). Las demás propuestas siguen pendientes de confirmar.
+**Decisiones de plataforma:** se mantiene Vue (Q32) y se retira el servidor del fork en la [fase 5 bis](09-plan-fases.md#fase-5-bis) (Q39). También se conserva todo el histórico de archivos (Q44). Las demás propuestas siguen pendientes de confirmar.
 
 | ID | Pregunta | Propuesta provisional | Qué afecta |
 |---|---|---|---|
@@ -93,6 +93,7 @@ Todas las respuestas provisionales son **P**. Las preguntas sobre el comportamie
 | Q41 | ¿Se conservan los enlaces públicos y el control remoto? | Resolver antes de retirar el backend qué alternativa ofrecer para los enlaces públicos y el control remoto por Socket.IO. | Alcance de 01 |
 | Q42 | ¿Interfaz en español, inglés o ambas? | Ambas, con el vue-i18n que ya incluye el fork. | Todas las pantallas |
 | Q43 | ¿Se seguirán incorporando cambios del proyecto original? | Sí mientras sea barato. Añadir funciones en módulos nuevos y tocar poco `Tab.vue`. | N17 |
+| Q44 | ¿Cuánto histórico del archivo se conserva? | **Decidido:** todo, sin purga automática ([06 bis](06b-historico-archivos.md#7-conservación-y-espacio)). Mostrar el espacio que ocupa y permitir solo una limpieza explícita que nunca retire el original ni el estado actual. Los .gp suelen pesar poco, pero las grabaciones de los cues pueden llegar a 10 MiB cada una. | R71, R37, N14, cuota de Supabase |
 
 ## Próxima verificación útil
 

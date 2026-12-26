@@ -36,7 +36,7 @@ import {
     listTrash,
     moveInList,
     moveList,
-    purgeSong,
+    purgeSongs,
     renameList,
     restoreSong,
     setInList,
@@ -192,7 +192,7 @@ function remove(entry: Entry) {
 
 function purge(entry: Entry) {
     if (confirm(`Delete “${nameOf(entry)}” and its audio permanently? This cannot be undone.`)) {
-        run(`Could not delete “${nameOf(entry)}”.`, () => purgeSong(entry.id));
+        run(`Could not delete “${nameOf(entry)}”.`, () => purgeSongs([entry.id]));
     }
 }
 

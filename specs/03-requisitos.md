@@ -67,6 +67,8 @@ La columna **Fork** compara cada requisito con el código de partida (It's MyTab
 | R36 | Imprescindible | ❌ Falta | Autoguardar el borrador, distinguir pendiente, guardado y fallo, reintentar o guardar copia, detectar base distinta y recuperar al reabrir. | F17 · O12, D03 |
 | R37 | Imprescindible | ❌ Falta | Crear versiones locales, revisar su fecha y descripción, escuchar cada una y recuperar una anterior conservando la posterior. | F17 · D03, necesidad local |
 | R38 | Deseable | ❌ Falta | Comparar dos versiones por pista y compás, localizar las diferencias y alternar escucha en una posición común. | F17 · D03 |
+| R71 | Imprescindible | ❌ Falta | Registrar automáticamente cada cambio confirmado del archivo de Guitar Pro, en el navegador y en la nube, con fecha, origen y estado anterior. Consultar, escuchar y descargar cualquier estado y restaurarlo como uno nuevo. Sincronizar, resolver un conflicto o sustituir el archivo nunca borra un estado anterior. | F17, F19, [06 bis](06b-historico-archivos.md) · petición propia |
+| R72 | Deseable | 🟡 Parcial | Mostrar en Ajustes lo que ocupa MyTabs en el navegador, desglosado, y permitir liberar cada parte prescindible con confirmación. La limpieza no toca los arreglos de la biblioteca. | [06 bis](06b-historico-archivos.md#almacenamiento-en-ajustes) · petición propia |
 
 ## Grabaciones e intercambio
 

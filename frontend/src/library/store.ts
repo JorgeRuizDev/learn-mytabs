@@ -192,15 +192,18 @@ export async function restoreSong(id: string) {
     edited();
 }
 
-/** Delete a song in the trash for good. */
-export async function purgeSong(id: string) {
+/** Delete songs in the trash for good. */
+export async function purgeSongs(ids: string[]) {
     await write(async ({ songs, files, lists }) => {
-        songs.delete([trash(), id]);
-        files.delete([trash(), id]);
-        const current: Song | undefined = await read(songs.get([owner, id]));
-        if (current?.data) return;
+        const gone = new Set<string>();
+        for (const id of ids) {
+            songs.delete([trash(), id]);
+            files.delete([trash(), id]);
+            const current: Song | undefined = await read(songs.get([owner, id]));
+            if (!current?.data) gone.add(id);
+        }
         for (const list of await listsOf(lists)) {
-            if (list.songs.includes(id)) lists.put({ ...list, songs: list.songs.filter((song) => song !== id) });
+            if (list.songs.some((id) => gone.has(id))) lists.put({ ...list, songs: list.songs.filter((id) => !gone.has(id)) });
         }
     });
 }

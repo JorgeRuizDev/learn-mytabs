@@ -24,11 +24,12 @@
 | [5 · Biblioteca](#fase-5) | Encontrar y ordenar el repertorio. | 8 | 0 | 0 |
 | [5 bis · Retirada del backend Deno](#fase-5-bis) | Abrir la biblioteca en una web estática, ensayar sin cuenta y sincronizar canciones elegidas con Supabase. | — | 4 | 3, 4 y 5 |
 | [6 · Cues y proyecto portable](#fase-6) | Avisos hablados y guía de rasgueo por compás que viajan con el proyecto. | 10 | 3 | 1, 2, 4 y 5 bis |
+| [6 bis · Histórico de archivos](#fase-6-bis) | Deshacer cualquier cambio de un archivo de Guitar Pro, en el navegador y en la nube. | 2 | 2 | 6 |
 | [7 · Escucha con micrófono](#fase-7) | Tocar y ver si la nota llegó a tiempo y afinada. | 7 | 3 | 1 y 2 |
 | [8 · Grabación como referencia](#fase-8) | Compararse con la interpretación original y no solo con la partitura. | 4 | 0 | 4, 6 y 7 |
 | [9 · Editor de notas](#fase-9) | Corregir una nota o un ritmo sin salir de la aplicación. | 6 | 1 | 3 |
 | [10 · Editor de pistas y forma](#fase-10) | Preparar un arreglo propio completo. | 4 | 0 | 9 |
-| [11 · Versiones](#fase-11) | Probar cambios sin miedo a perder el original. | 3 | 0 | 5, 6, 9 y 10 |
+| [11 · Versiones](#fase-11) | Probar cambios sin miedo a perder el original. | 3 | 0 | 5, 6, 6 bis, 9 y 10 |
 | [12 · Sin conexión y cierre](#fase-12) | Ensayar sin red y dar por cerrado lo imprescindible. | 7 | 0 | Todas las anteriores |
 | [13 · Mejoras](#fase-13) | Se eligen una a una al terminar. No es un bloque. | 17 | 0 | Según la mejora |
 
@@ -133,6 +134,18 @@ Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 - **Se cierra con:** CA-R51, CA-R52, CA-R58, CA-R60 a CA-R63, CA-R65, CA-R69 y CA-R70.
 - **Riesgo:** Medio. alphaTab puede escribir .gp, pero hay que comprobar en Guitar Pro 8 que no se pierde música.
 - **Queda:** confirmar CA-R61 en Guitar Pro 8. La voz elegida, las mediciones y lo demás están en [08](08-seguimiento.md#fase-6--implementación-y-validación).
+
+<a id="fase-6-bis"></a>
+
+### Fase 6 bis · Histórico de archivos
+
+**Pendiente.** Deshacer cualquier cambio de un archivo de Guitar Pro. Va antes del editor porque hoy sustituir un archivo borra el anterior, también en la nube. Las reglas, los datos, la sincronización y el orden de trabajo están en [06 bis](06b-historico-archivos.md).
+
+- **Completa:** R71 histórico del archivo, R72 almacenamiento en Ajustes, del que solo falta la limpieza del histórico.
+- **Avanza:** R37, consultar, escuchar y recuperar estados anteriores; R41, sustitución con respaldo en el navegador.
+- **Datos:** añadir el [histórico](06b-historico-archivos.md#4-datos) a IndexedDB y a Supabase. El archivo actual de cada arreglo existente pasa a ser su primera entrada. La migración de la fase 5 bis incorpora las copias con marca de tiempo del servidor.
+- **Se cierra con:** CA-R71, con su [desglose](06b-historico-archivos.md#10-pruebas), y CA-R72.
+- **Riesgo:** Medio. Cambia el esquema local y el de la nube. Comprobar que una versión antigua de la aplicación abierta en otro dispositivo no borra archivos del histórico.
 
 <a id="fase-7"></a>
 
@@ -257,7 +270,7 @@ Se eligen una a una al terminar. No es un bloque.
 | R34 | Swing y redistribución | Deseable | Falta | — | 13 |
 | R35 | Deshacer | Imprescindible | Falta | — | 9 |
 | R36 | Autoguardado | Imprescindible | Falta | — | 9 |
-| R37 | Versiones | Imprescindible | Falta | — | 11 |
+| R37 | Versiones | Imprescindible | Falta | 6 bis | 11 |
 | R38 | Comparar versiones | Deseable | Falta | — | 11 |
 | R39 | Audio propio | Imprescindible | Hecho | — | 4 |
 | R40 | Transcripción | Futuro | Falta | — | 13 |
@@ -291,6 +304,8 @@ Se eligen una a una al terminar. No es un bloque.
 | R68 | Vista de ensayo | Imprescindible | Parcial | — | 3 |
 | R69 | Guía de púa por compás | Deseable | Hecho | — | 6 |
 | R70 | Patrones de rasgueo en .gpc | Deseable | Hecho | — | 6 |
+| R71 | Histórico del archivo | Imprescindible | Falta | — | 6 bis |
+| R72 | Almacenamiento en Ajustes | Deseable | Parcial | — | 6 bis |
 | N01 | Sin red | Imprescindible | Parcial | — | 12 |
 | N02 | Guardado íntegro | Imprescindible | Falta | — | 0 |
 | N03 | Precisión de tiempo | Imprescindible | Sin medir | 3 | 12 |
