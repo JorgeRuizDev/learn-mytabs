@@ -1,0 +1,85 @@
+// Strumming guide: what it reads from a score, what it guesses and what the musician assigns.
+import { assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
+import { assign, countOf, divisionsFor, guess, guideFor, newPattern, parseBars, patternFor, removePattern, type StrumBook } from "../frontend/src/practice/strum.ts";
+
+// With this class alphaTab takes Deno for a browser and fails while loading.
+delete (globalThis as { Window?: unknown }).Window;
+const { exporter, importer, Settings } = await import("@coderline/alphatab");
+const { readAttacks, readFingering } = await import("../frontend/src/practice/strum-score.ts");
+
+const four = { numerator: 4, denominator: 4 };
+const ARROWS = { down: "↓", up: "↑", none: "·" };
+const show = (bar: ReturnType<typeof guess>) => bar.steps.map(({ stroke }) => ARROWS[stroke]).join(" ");
+
+/** Through Guitar Pro, as an imported file */
+function track(bars: string) {
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(`\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2) ${bars}`, settings);
+    return importer.ScoreLoader.loadScoreFromBytes(new exporter.Gp7Exporter().export(score, settings), settings).tracks[0];
+}
+
+Deno.test("CA-R69 beats: each bar starts down and the hand keeps moving", () => {
+    const eighths = Array(8).fill("3.3.8").join(" ");
+    const sixteenths = Array(16).fill("3.3.16").join(" ");
+    const guitar = track(`\\ts 4 4 3.3.2 3.3.4 3.3.4 | ${eighths} | ${sixteenths} | (3.3 2.4).4 r.4 -.4 3.3.4`);
+    assertEquals(show(guess(readAttacks(guitar, 0), four)), "↓ · ↓ ↑");
+    assertEquals(show(guess(readAttacks(guitar, 1), four)), "↓ ↑ ↓ ↑ ↓ ↑ ↓ ↑");
+    assertEquals(show(guess(readAttacks(guitar, 2), four)), Array(8).fill("↓ ↑").join(" "));
+    assertEquals(readAttacks(guitar, 3).map(({ tick }) => tick), [0, 2880]);
+});
+
+Deno.test("CA-R69 Guitar Pro: what is written goes first and does not change the rest", () => {
+    const guitar = track("\\ts 4 4 3.3.4{su} 3.3.4 3.3.4 3.3.4 | 3.3.4 3.3.4 3.3.4 3.3.4 | (3.3 2.4).4{bd} (3.3 2.4).4{bd} (3.3 2.4).4{bu} (3.3 2.4).4{bd}");
+    const first = guess(readAttacks(guitar, 0), four);
+    assertEquals(show(first), "↑ ↑ ↓ ↑");
+    assertEquals(first.steps.map(({ from }) => from), ["score", "guess", "guess", "guess"]);
+    assertEquals(show(guess(readAttacks(guitar, 1), four)), "↓ ↑ ↓ ↑");
+    assertEquals(show(guess(readAttacks(guitar, 2), four)), "↓ ↓ ↑ ↓");
+});
+
+Deno.test("CA-R69 the count follows the meter and the division", () => {
+    const count = (division: number, steps: number, meter = four) => Array.from({ length: steps }, (_, i) => countOf(i, division, meter)).join(" ");
+    assertEquals(count(8, 8), "1 & 2 & 3 & 4 &");
+    assertEquals(count(16, 8), "1 e & a 2 e & a");
+    assertEquals(count(12, 6), "1 & a 2 & a");
+    assertEquals(count(8, 6, { numerator: 6, denominator: 8 }), "1 2 3 4 5 6");
+    assertEquals(divisionsFor({ numerator: 3, denominator: 4 }), [4, 8, 12, 16, 24, 32, 48, 64]);
+    const guitar = track("\\ts 4 4 3.3.8{tu 3} 3.3.8{tu 3} 3.3.8{tu 3} 3.3.4 3.3.2");
+    assertEquals(guess(readAttacks(guitar, 0), four).division, 12);
+});
+
+Deno.test("CA-R69 the fingering is the written one, or the one of the tab, and is never made up", () => {
+    const guitar = track('\\chord ("Am" 0 1 2 2 0 x) \\ts 4 4 (0.1 1.2 2.3).2{ch "Am"} (0.1 1.2 0.3 2.4 3.5).2 | 5.3.1 | r.2{ch "Bm7"} r.2');
+    assertEquals(readFingering(guitar, 0, 0), { name: "Am", origin: "diagram", frets: [0, 1, 2, 2, 0, null], fingers: Array(6).fill(null) });
+    // The second half is another chord without a name
+    assertEquals(readFingering(guitar, 0, 1920), { name: "", origin: "tab", frets: [0, 1, 0, 2, 3, null], fingers: Array(6).fill(null) });
+    assertEquals(readFingering(guitar, 1, 0).name, "Am");
+    const plain = track('\\ts 4 4 (0.1 1.2 0.3 2.4 3.5).1 | r.2{ch "Bm7"} r.2');
+    assertEquals(readFingering(plain, 0, 100).frets, [0, 1, 0, 2, 3, null]);
+    assertEquals([readFingering(plain, 0, 100).origin, readFingering(plain, 1, 0).origin, readFingering(plain, 1, 0).name], ["tab", "none", "Bm7"]);
+});
+
+Deno.test("CA-R70 patterns: assigned to bars, shared, and taken away", () => {
+    const simple = newPattern("Simple", four, 8, false);
+    const alternating = newPattern("Alterno", four, 4, true);
+    let book: StrumBook = { patterns: [simple, alternating], assignments: [] };
+    book = assign(book, 0, [1, 2], simple.id);
+    book = assign(book, 0, [2], alternating.id);
+    assertEquals(patternFor(book, 0, 1, four)?.name, "Simple");
+    assertEquals(patternFor(book, 0, 2, four)?.name, "Alterno");
+    assertEquals(patternFor(book, 1, 1, four), undefined);
+    assertEquals(patternFor(book, 0, 1, { numerator: 3, denominator: 4 }), undefined);
+    // Its gaps are kept, and what the score says is not mixed in
+    assertEquals(show(guideFor(book, 0, 1, four, [{ tick: 0, written: "up" }])), "· · · · · · · ·");
+    book = assign(book, 0, [1]);
+    assertEquals(show(guideFor(book, 0, 1, four, [{ tick: 0, written: "up" }])), "↑ · · ·");
+    assertEquals(book.patterns.length, 2);
+    assertEquals(removePattern(book, alternating.id).assignments, []);
+});
+
+Deno.test("CA-R70 bars are typed as numbers and ranges", () => {
+    assertEquals(parseBars("5, 7-9 ,5", 10), [4, 6, 7, 8]);
+    for (const text of ["", "0", "3-11", "a", "4-2"]) {
+        assertThrows(() => parseBars(text, 10));
+    }
+});

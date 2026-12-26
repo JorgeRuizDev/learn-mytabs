@@ -9,6 +9,7 @@ import { TICKS_PER_WHOLE } from "./cues.ts";
 export const strokes = ["down", "up", "none"] as const;
 export type Stroke = (typeof strokes)[number];
 export const MAX_STEPS = 192;
+export const MAX_PATTERNS = 256;
 /** Steps per whole note that a pattern can have. Those with 3 are triplets. */
 export const DIVISIONS = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64];
 
@@ -160,4 +161,43 @@ export function assign(book: StrumBook, track: number, bars: number[], pattern?:
 
 export function removePattern(book: StrumBook, id: string): StrumBook {
     return { patterns: book.patterns.filter((pattern) => pattern.id !== id), assignments: book.assignments.filter(({ pattern }) => pattern !== id) };
+}
+
+/**
+ * "5, 7-9" as zero-based bars.
+ * @throws If something in it is not a bar of the score
+ */
+export function parseBars(text: string, barCount: number): number[] {
+    const bars = new Set<number>();
+    for (const part of text.split(",")) {
+        const match = /^\s*(\d+)\s*(?:[-–]\s*(\d+)\s*)?$/.exec(part);
+        const from = Number(match?.[1]);
+        const to = Number(match?.[2] ?? from);
+        if (!match || from < 1 || to < from || to > barCount) {
+            throw new Error(`Write bars from 1 to ${barCount}, such as 5, 7-9`);
+        }
+        for (let bar = from; bar <= to; bar++) {
+            bars.add(bar - 1);
+        }
+    }
+    return [...bars].sort((a, b) => a - b);
+}
+
+export const divisionNames: Record<number, string> = {
+    2: "Halves",
+    4: "Quarters",
+    6: "Quarter triplets",
+    8: "Eighths",
+    12: "Eighth triplets",
+    16: "Sixteenths",
+    24: "Sixteenth triplets",
+    32: "32nds",
+    48: "32nd triplets",
+    64: "64ths",
+};
+
+/** The same strokes on other steps. Those that have no step there are lost. */
+export function withDivision(pattern: StrumPattern, division: number): StrumPattern {
+    const steps = Array.from({ length: stepCount({ ...pattern, division }) }, (_, i) => pattern.strokes[(i * pattern.division) / division] ?? "none");
+    return { ...pattern, division, strokes: steps };
 }

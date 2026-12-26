@@ -43,6 +43,9 @@ import { Transport } from "../practice/transport.ts";
 import { decodeClip } from "../practice/voice.ts";
 import CueBanner from "../components/CueBanner.vue";
 import CuePanel from "../components/CuePanel.vue";
+import StrumEditor from "../components/StrumEditor.vue";
+import StrumGuide from "../components/StrumGuide.vue";
+import { readAttacks, readFingering } from "../practice/strum-score.ts";
 import ExportDialog from "../components/ExportDialog.vue";
 import NumberField from "../components/NumberField.vue";
 import PracticePanel from "../components/PracticePanel.vue";
@@ -109,7 +112,7 @@ export default defineComponent({
 
     undoCursorDelay: null,
 
-    components: { CueBanner, CuePanel, ExportDialog, NumberField, PracticePanel, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: { CueBanner, CuePanel, ExportDialog, NumberField, PracticePanel, StrumEditor, StrumGuide, SyncEditor, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -161,6 +164,8 @@ export default defineComponent({
             isFollowing: true,
             showPractice: false,
             showCues: false,
+            isStrumVisible: false,
+            showStrumEditor: false,
             isExporting: false,
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
@@ -209,6 +214,10 @@ export default defineComponent({
         };
     },
     computed: {
+        strumBook() {
+            return this.tab.practice?.strum ?? { patterns: [], assignments: [] };
+        },
+
         animatedCursor() {
             return this.setting.cursor === "animated" || this.setting.scrollMode === ScrollMode.Smooth;
         },
@@ -759,6 +768,29 @@ export default defineComponent({
             this.isExporting = true;
         },
 
+        // --- Strumming ---
+
+        attacksOf(track, bar) {
+            return readAttacks(this.api.score.tracks[track], bar);
+        },
+
+        fingeringAt(track, bar, tick) {
+            return readFingering(this.api.score.tracks[track], bar, tick);
+        },
+
+        currentTick() {
+            return this.api?.tickPosition ?? 0;
+        },
+
+        /** Ticks per millisecond, 0 when stopped. */
+        currentRate() {
+            return this.transport?.state === "playing" ? (this.getBarMap().tempoAt(this.api.tickPosition) * 960 * this.api.playbackSpeed) / 60000 : 0;
+        },
+
+        currentRange() {
+            return this.api?.playbackRange ?? null;
+        },
+
         cueTiming(cue) {
             return this.guide.timing(cue, clampSpeed(this.speed) / 100);
         },
@@ -885,6 +917,9 @@ export default defineComponent({
                 slower: () => this.stepTempo(-1),
                 follow: () => this.resumeFollow(),
                 escape: () => {
+                    if (this.$refs.strumGuide?.closeFingering()) {
+                        return;
+                    }
                     if (this.isCountingIn) {
                         this.pause();
                     } else {
@@ -2335,6 +2370,7 @@ export default defineComponent({
                 return;
             }
             this.showCues = false;
+            this.showStrumEditor = false;
             if (type === "track") {
                 this.showTrackList = !this.showTrackList;
                 this.showAudioList = false;
@@ -2355,6 +2391,12 @@ export default defineComponent({
             this.showAudioList = false;
             this.showPractice = false;
             this.showCues = false;
+            this.showStrumEditor = false;
+        },
+
+        editStrums() {
+            this.closeAllList();
+            this.showStrumEditor = true;
         },
 
         edit() {
@@ -2463,7 +2505,7 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="main" :class='{ "light": this.setting.scoreColor === "light", "with-video": isVideo }'>
+    <div class="main" :class='{ "light": this.setting.scoreColor === "light", "with-video": isVideo, "with-strum": isStrumVisible }'>
         <h1>{{ tab.title }}</h1>
         <h2>
             <router-link v-if="!serverMode && tab.artist" :to="{ name: 'artist', params: { artist: tab.artist } }">{{ tab.artist }}</router-link>
@@ -2493,6 +2535,23 @@ export default defineComponent({
         <ExportDialog v-if="isExporting" :id="tabID" @close="isExporting = false" />
 
         <CueBanner v-if="!serverMode && ready" :cues="shownCues" :tracks="tracks" :visible="isGuideVisible" />
+
+        <StrumGuide
+            v-if="isStrumVisible && ready"
+            ref="strumGuide"
+            :book="strumBook"
+            :track="selectedTrack"
+            :track-name="tracks[selectedTrack].name"
+            :get-map="getBarMap"
+            :get-tick="currentTick"
+            :get-rate="currentRate"
+            :get-range="currentRange"
+            :latency="audioLatency"
+            :attacks-of="attacksOf"
+            :fingering-at="fingeringAt"
+            @edit="editStrums()"
+            @close="isStrumVisible = false"
+        />
 
         <div class="click-notice" role="status" v-if="clickNotice && !isCountingIn">{{ clickNotice }}</div>
 
@@ -2639,6 +2698,7 @@ export default defineComponent({
 
                 <button type="button" class="btn btn-secondary practice-button" :aria-expanded="showPractice" @click='showList("practice")'>Options</button>
                 <button type="button" class="btn btn-secondary" v-if="!serverMode && ready" :aria-expanded="showCues" @click='showList("cues")'>Cues</button>
+                <button type="button" class="btn btn-secondary" v-if="!serverMode && ready" :aria-pressed="isStrumVisible" :class="{ active: isStrumVisible }" @click="isStrumVisible = !isStrumVisible">Strumming</button>
 
                 <div class="btn-edit" v-if="isLoggedIn">
                     <button class="btn btn-secondary" @click="edit()">
@@ -2678,6 +2738,19 @@ export default defineComponent({
                 :find-cues="findCues"
                 @export="openExport()"
                 @close="showCues = false"
+            />
+
+            <StrumEditor
+                v-if="showStrumEditor"
+                class="list"
+                :book="strumBook"
+                :track="selectedTrack"
+                :track-name="tracks[selectedTrack].name"
+                :map="getBarMap()"
+                :cursor-bar="cursor.bar"
+                :attacks-of="attacksOf"
+                @change='setConfig("strum", $event)'
+                @close="showStrumEditor = false"
             />
 
             <SyncEditor
@@ -2878,6 +2951,33 @@ $youtube-height: 200px;
     }
 }
 
+// Room for the strumming guide
+$strum-height: 160px;
+$strum-height-small: 200px;
+
+.with-strum {
+    margin-bottom: $toolbar-height + $strum-height;
+
+    .count-in-display,
+    .follow-button,
+    .click-notice,
+    .media-problem {
+        bottom: $toolbar-height + $strum-height + 20px;
+    }
+
+    // The buttons of the guide take two lines
+    @media (max-width: 900px) {
+        margin-bottom: $toolbar-height + $strum-height-small;
+
+        .count-in-display,
+        .follow-button,
+        .click-notice,
+        .media-problem {
+            bottom: $toolbar-height + $strum-height-small + 20px;
+        }
+    }
+}
+
 // Nothing may cover the video (N13)
 .with-video {
     .count-in-display {
@@ -2888,7 +2988,25 @@ $youtube-height: 200px;
         right: $youtube-width + 20px;
     }
 
+    .strum-guide {
+        right: $youtube-width;
+    }
+
     @media (max-width: 900px) {
+        .strum-guide {
+            right: 0;
+            bottom: $toolbar-height + $youtube-height;
+        }
+
+        &.with-strum {
+            .count-in-display,
+            .follow-button,
+            .click-notice,
+            .media-problem {
+                bottom: $toolbar-height + $youtube-height + $strum-height-small + 20px;
+            }
+        }
+
         .count-in-display,
         .follow-button,
         .click-notice,

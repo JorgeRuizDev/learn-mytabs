@@ -64,3 +64,28 @@ export function scoreA(): Uint8Array<ArrayBuffer> {
     );
     return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
 }
+
+/** For the strumming guide: an up stroke written in bar 1, and the pattern of F28 with two chords in bar 3. */
+export function strumScore(): Uint8Array<ArrayBuffer> {
+    const settings = new Settings();
+    const am = "(0.1 1.2 2.3 2.4 0.5)";
+    const g = "(3.1 0.2 0.3 0.4 2.5 3.6)";
+    const score = importer.ScoreLoader.loadAlphaTex(
+        [
+            '\\title "Rasgueos"',
+            '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2) \\chord ("Am" 0 1 2 2 0 x)',
+            [
+                "\\ts 4 4 \\tempo 120 3.3.4{su} 3.3.4 3.3.4 3.3.4",
+                "3.3.4 3.3.4 3.3.4 3.3.4",
+                `${am}.4{ch "Am"} ${am}.8 ${am}.4 ${g}.8 ${g}.8 ${g}.8`,
+                "3.3.2 3.3.4 3.3.4",
+                Array(8).fill("3.3.8").join(" "),
+                Array(16).fill("3.3.16").join(" "),
+            ].join(" | "),
+            '\\track "Bajo" {instrument 33} \\staff{tabs} \\tuning (g2 d2 a1 e1)',
+            Array(6).fill("3.3.2 3.3.2").join(" | "),
+        ].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}

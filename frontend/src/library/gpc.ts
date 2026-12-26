@@ -4,7 +4,7 @@ import { checkConfirmedSync, type StoredSync } from "../../../backend/sync-map.t
 import { maxTabBytes, supportedAudioFormatList, supportedFormatList } from "../../../backend/common.ts";
 import { leadUnits, MAX_CUES } from "../practice/cues.ts";
 import { FULL_VOLUME } from "../practice/mixer.ts";
-import { MAX_STEPS, stepCount, strokes } from "../practice/strum.ts";
+import { MAX_PATTERNS, MAX_STEPS, stepCount, strokes } from "../practice/strum.ts";
 import { levels } from "./catalog.ts";
 
 export const maxPackageBytes = 500 * 1024 * 1024;
@@ -86,7 +86,7 @@ const strum = z.object({
             division: z.int().min(1).max(192),
             strokes: z.array(z.enum(strokes)).min(1).max(MAX_STEPS),
         }).refine((pattern) => pattern.strokes.length === stepCount(pattern), "The pattern does not fill its bar"),
-    ).max(256),
+    ).max(MAX_PATTERNS),
     assignments: z.array(z.object({
         track: z.int().min(0).max(1000),
         bar,
