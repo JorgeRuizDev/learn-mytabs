@@ -131,7 +131,8 @@ Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 - **Completa:** R51 crear cues, R52 programar cues, R58 niveles separados, R60 cues en .gpc, R61 cues en .gp, R62 pérdidas y duplicados, R63 voz, R65 panorama guardado, R69 guía de púa y acceso a la digitación disponible, R70 patrones de rasgueo en .gpc.
 - **Avanza:** R53, recuperar los avisos con prefijo `[cue]`; R56, cues en la entrada y en las vueltas; R59, .gpc sin versiones ni borrador.
 - **Se cierra con:** CA-R51, CA-R52, CA-R58, CA-R60 a CA-R63, CA-R65, CA-R69 y CA-R70.
-- **Riesgo:** Medio. alphaTab puede escribir .gp, pero hay que comprobar en Guitar Pro 8 que no se pierde música. Fijar la voz local que se usará.
+- **Riesgo:** Medio. alphaTab puede escribir .gp, pero hay que comprobar en Guitar Pro 8 que no se pierde música.
+- **Queda:** confirmar CA-R61 en Guitar Pro 8. La voz elegida, las mediciones y lo demás están en [08](08-seguimiento.md#fase-6--implementación-y-validación).
 
 <a id="fase-7"></a>
 
@@ -270,26 +271,26 @@ Se eligen una a una al terminar. No es un bloque.
 | R48 | Ritmo y afinación | Imprescindible | Falta | — | 7 |
 | R49 | Casos musicales | Imprescindible | Falta | — | 7 |
 | R50 | Resumen por vuelta | Deseable | Falta | 7 | 8 |
-| R51 | Crear cues | Imprescindible | Falta | — | 6 |
-| R52 | Programar cues | Imprescindible | Falta | — | 6 |
-| R53 | Cues desde Guitar Pro | Deseable | Falta | 6 | 13 |
+| R51 | Crear cues | Imprescindible | Hecho | — | 6 |
+| R52 | Programar cues | Imprescindible | Hecho | — | 6 |
+| R53 | Cues desde Guitar Pro | Deseable | Parcial | 6 | 13 |
 | R54 | Mapa de YouTube | Imprescindible | Parcial | — | 4 |
 | R55 | Clic con vídeo | Imprescindible | Parcial | — | 4 |
 | R56 | Ensayo coordinado | Imprescindible | Parcial | 4, 6, 7 | 8 |
 | R57 | Volumen por pista | Imprescindible | Parcial | 0 | 2 |
-| R58 | Niveles separados | Imprescindible | Falta | 2 | 6 |
-| R59 | Proyecto .gpc | Imprescindible | Falta | 6 | 11 |
-| R60 | Cues en .gpc | Imprescindible | Falta | — | 6 |
-| R61 | Cues en .gp | Imprescindible | Falta | — | 6 |
-| R62 | Pérdidas y duplicados | Imprescindible | Falta | — | 6 |
-| R63 | Voz | Imprescindible | Falta | — | 6 |
+| R58 | Niveles separados | Imprescindible | Hecho | 2 | 6 |
+| R59 | Proyecto .gpc | Imprescindible | Parcial | 6 | 11 |
+| R60 | Cues en .gpc | Imprescindible | Hecho | — | 6 |
+| R61 | Cues en .gp | Imprescindible | Parcial | — | 6 |
+| R62 | Pérdidas y duplicados | Imprescindible | Hecho | — | 6 |
+| R63 | Voz | Imprescindible | Parcial | — | 6 |
 | R64 | Panorama | Imprescindible | Falta | — | 2 |
-| R65 | Panorama guardado | Imprescindible | Falta | 2 | 6 |
+| R65 | Panorama guardado | Imprescindible | Hecho | 2 | 6 |
 | R66 | SoundFont | Imprescindible | Parcial | 3 | 12 |
 | R67 | Catálogo de instrumentos | Imprescindible | Parcial | 3 | 10 |
 | R68 | Vista de ensayo | Imprescindible | Parcial | — | 3 |
-| R69 | Guía de púa por compás | Deseable | Falta | — | 6 |
-| R70 | Patrones de rasgueo en .gpc | Deseable | Falta | — | 6 |
+| R69 | Guía de púa por compás | Deseable | Hecho | — | 6 |
+| R70 | Patrones de rasgueo en .gpc | Deseable | Hecho | — | 6 |
 | N01 | Sin red | Imprescindible | Parcial | — | 12 |
 | N02 | Guardado íntegro | Imprescindible | Falta | — | 0 |
 | N03 | Precisión de tiempo | Imprescindible | Sin medir | 3 | 12 |

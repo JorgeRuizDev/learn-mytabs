@@ -176,6 +176,21 @@ Los siguientes datos corresponden a funciones nuevas. No son campos deducidos de
 
 La captura entrega bloques fechados a una cola acotada sin esperar a la interfaz. El analizador entrega resultados parciales de ataque y después altura y duración, identificados por aparición y generación. La vista actualiza el indicador existente. Si se satura la cola se descarta material atrasado, se marca el intervalo perdido y se retoma con una marca fiable. El planificador sonoro recibe clics y avisos anticipadamente y cancela los pendientes de un recorrido invalidado. El vídeo se consulta fuera del hilo de audio. No se envían muestras al reproductor ni a un servicio remoto.
 
+### Cues, voces y rasgueo en el navegador
+
+Implementado en la fase 6. Todo va en el mismo registro de la canción y en el manifiesto GPC v1, con campos opcionales. Un proyecto anterior se abre igual, y sus cues pasan a ser avisos solo visuales, sin antelación.
+
+| Dato | Dónde | Contenido |
+|---|---|---|
+| Cue | `cues` | Compás, posición como fracción de redonda, pista opcional, rótulo, texto hablado, voz, clip, modos, antelación con unidad, volumen, activación, pasadas, vueltas, estado y procedencia. |
+| Clip propio | `clips` y `files/` | Audio de hasta 10 MiB. Se guardan solo los que usa algún cue. |
+| Patrones | `practice.strum` | Patrones con métrica, subdivisión y golpes, y asignaciones por pista y compás. |
+| Nivel de guía | `practice.mix.cues` | De 0 a 100, 100 por defecto. |
+| Copia para Guitar Pro | `exchange/score.gp` | Opcional. No se lee al abrir el proyecto. |
+| Modelo de voz | Caché del navegador | 63 MB por voz. Se descarga al pedirla y no viaja en el GPC. |
+
+El volumen maestro se guarda solo en el dispositivo.
+
 ## 5. Mezclador y documento portable · P
 
 **Cadena de audio.** Una pista independiente agrupa todas sus voces. Tras la dinámica escrita, aplicar nivel de pista, compuerta de solo o silencio y panorama antes de sumar al maestro local. Una pista a cero permanece en cero al activar solo. El metrónomo, la cuenta de entrada y los avisos usan canales auxiliares. El clic de preparación comparte el nivel de metrónomo. La captura para análisis tiene su propia ruta. Mantener el audio del vídeo en el reproductor oficial.

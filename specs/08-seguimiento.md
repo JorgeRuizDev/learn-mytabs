@@ -6,7 +6,7 @@
 
 **Método** · Lectura del código para lo que no lleva fecha. Lo atribuido a alphaTab está por validar con la obra M.
 
-**Actualizado el 26 de diciembre de 2026** · Fases 0 a 3 implementadas en la rama `fase-1-ensayo-preciso` y fase 4 en `fase-4-grabaciones-y-video`. Fase 5 implementada sobre `develop`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
+**Actualizado el 26 de diciembre de 2026** · Fases 0 a 3 implementadas en la rama `fase-1-ensayo-preciso` y fase 4 en `fase-4-grabaciones-y-video`. Fase 5 implementada sobre `develop` y fase 6 en `fase-6-cues-y-proyecto-portable`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
 
 ## Fase 3 · Implementación y validación
 
@@ -62,16 +62,42 @@ La fase se aplica a la biblioteca del navegador. La del servidor, que se retira 
 
 **Pendiente** · Firefox y WebKit. Supabase real. El alta abre el reproductor hasta que exista el editor.
 
+## Fase 6 · Implementación y validación
+
+Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo en la biblioteca del navegador.
+
+| Archivo | Función |
+|---|---|
+| [cues.ts](../frontend/src/practice/cues.ts) y [cue-plan.ts](../frontend/src/practice/cue-plan.ts) | Modelo del aviso y cálculo de cuándo suena. |
+| [cue-player.ts](../frontend/src/practice/cue-player.ts) y [cue-guide.ts](../frontend/src/practice/cue-guide.ts) | Programación con el reloj de audio, también con grabaciones y vídeo. |
+| [voice.ts](../frontend/src/practice/voice.ts) y [voice-worker.ts](../frontend/src/practice/voice-worker.ts) | Voz Piper en un proceso aparte. |
+| [cue-score.ts](../frontend/src/practice/cue-score.ts) | Escritura, lectura y comparación del .gp. |
+| [strum.ts](../frontend/src/practice/strum.ts) y [strum-score.ts](../frontend/src/practice/strum-score.ts) | Golpes, patrones y digitación. |
+
+**Voz elegida** · Piper con `onnxruntime-web` y `@piper-plus/g2p`, ambos con licencia MIT. Voces `es_ES-davefx-medium` (datos CC0) y `es_MX-ald-medium` (Unlicense), de 63 MB cada una. No se usa eSpeak NG, que es GPL.
+
+**Con la voz real en Chromium** · 7,5 s hasta tener las dos primeras frases, con la descarga incluida. Una frase nueva tardó 0,35 s. Sin red, ambas sonaron 1 s antes de su destino. Los navegadores de las pruebas automáticas usan una voz simulada.
+
+**Medido con reloj real** · Un clip de 0,7 s dos negras antes del compás 5 empieza 1000 ms antes al 100 % y 1333 ms antes al 75 %.
+
+**Decisiones** · En grabaciones y vídeo, la voz y el tono exigen marcas confirmadas, como el metrónomo. Sin ellas el aviso solo se ve. En el primer inicio sin margen, un aviso con antelación también se ve sin sonar. La digitación nunca se inventa.
+
+**Defecto corregido** · El volumen maestro viajaba dentro del GPC. Ahora se queda en el dispositivo.
+
+**Pruebas** · [cues.spec.ts](../frontend/e2e/cues.spec.ts) y [strum.spec.ts](../frontend/e2e/strum.spec.ts) en Chromium, y `cue-player_test.ts`, `cue-score_test.ts`, `gpc_test.ts`, `strum_test.ts` y `voice-text_test.ts` en `test`. CA-N15 sigue en unos 144 KiB.
+
+**Pendiente de aceptación** · CA-R61 en Guitar Pro 8, con la versión exacta. CA-R58 con cues sonando. Firefox y WebKit.
+
 ## Resumen
 
 | Prioridad | ✅ Hecho | 🟡 Parcial | ❌ Falta | ⚪ Sin medir |
 |---|---|---|---|---|
-| Imprescindible | 19 | 18 | 24 | 2 |
-| Deseable | 2 | 7 | 11 | 0 |
+| Imprescindible | 25 | 19 | 17 | 2 |
+| Deseable | 4 | 8 | 8 | 0 |
 | Futuro | 0 | 0 | 5 | 0 |
-| **Total** | 21 | 25 | 40 | 2 |
+| **Total** | 29 | 27 | 30 | 2 |
 
-El fork es un **reproductor** de tablaturas: importa, dibuja, suena y sincroniza con audio o YouTube. Faltan por completo el **editor** y las versiones, la **práctica con micrófono**, los **cues** y el proyecto portable **.gpc**.
+El fork es un **reproductor** de tablaturas: importa, dibuja, suena, sincroniza con audio o YouTube y avisa durante el ensayo. Faltan por completo el **editor**, las versiones y la **práctica con micrófono**.
 
 ## Defectos corregidos de la base
 
@@ -194,26 +220,26 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R48 | ❌ Falta | — | Todo. |
 | R49 | ❌ Falta | — | Todo. |
 | R50 | ❌ Falta | — | Todo. |
-| R51 | ❌ Falta | — | Todo. |
-| R52 | ❌ Falta | — | Todo. |
-| R53 | ❌ Falta | — | Todo. |
+| R51 | ✅ Hecho | Panel de cues con línea de tiempo, edición, duplicado, escucha previa y deshacer. Banda y marcas opcionales. [CuePanel.vue](../frontend/src/components/CuePanel.vue). | — |
+| R52 | ✅ Hecho | Antelación en pulsos, compases o segundos, pasadas y vueltas. Pausar, saltar o cambiar de velocidad cancela lo pendiente. Si los compases cambian al sustituir el archivo, el aviso queda pendiente. [cue-player.ts](../frontend/src/practice/cue-player.ts). | — |
+| R53 | 🟡 Parcial | Lee los textos con `[cue]` de la partitura abierta o de otro archivo, a elegir y sin duplicar. | Convertir secciones y textos ordinarios, fase 13. |
 | R54 | 🟡 Parcial | Varios vídeos por tablatura, reproductor oficial, marcas sobre la marcha, tramos de tempo variable y rechazo de tiempos no crecientes. Las marcas valen solo para el recorrido con el que se confirmaron. CA-R54 pasa con un reproductor simulado. | CA-R54 con el vídeo V real. Guardar por versión, cuando existan. |
 | R55 | 🟡 Parcial | Clic propio alineado con la posición y la velocidad reales. Se detiene en pausas, esperas y saltos y vuelve al alinearse. Muestra la velocidad que tiene el vídeo y explica bloqueo de inicio, vídeo no insertable y falta de conexión. CA-R55 pasa con un reproductor simulado. | CA-R55 con el vídeo V real. |
-| R56 | 🟡 Parcial | Entrada, vueltas y A–B con audio o vídeo. Antes de contar comprueba que la grabación está en su sitio, y avisa si arranca tarde. Ocho clics de entrada y cuatro por vuelta, comprobado con un reproductor simulado. | Avisos (fase 6) y micrófono (fase 7). |
+| R56 | 🟡 Parcial | Entrada, vueltas y A–B con audio o vídeo. Antes de contar comprueba que la grabación está en su sitio, y avisa si arranca tarde. Un aviso previo a A suena durante la cuenta o al final de la vuelta anterior. | Micrófono, fase 7. |
 
 ### Mezcla y portabilidad
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
 | R57 | ✅ Hecho | De 0 a 100 % con deslizador, teclado o número. Rampas de 10 ms. Se guarda por arreglo y se restablece por fila o entero. CA-R57 aprobado el 26-12-2026: nivel, orden y reapertura en el navegador, y chasquidos medidos en la salida del sintetizador. | Escucha con auriculares (Q31). |
-| R58 | 🟡 Parcial | Nivel de metrónomo y cuenta por arreglo, y maestro por dispositivo. Con audio solo actúan el maestro y el clic. YouTube conserva el volumen de su reproductor y solo se silencia. Medido 0,40 con pista al 50 % y maestro al 80 %. | Avisos, fase 6. |
-| R59 | ❌ Falta | — | Todo. |
-| R60 | ❌ Falta | — | Todo. |
-| R61 | ❌ Falta | — | Todo. |
-| R62 | ❌ Falta | — | Todo. |
-| R63 | ❌ Falta | — | Todo. |
+| R58 | ✅ Hecho | Niveles de pista, guía de cues, metrónomo y cuenta por arreglo, y maestro por dispositivo. Silenciar una pista o aplicar solo no afecta a la guía. Con audio solo actúan el maestro y los auxiliares. YouTube conserva el volumen de su reproductor y solo se silencia. Medido 0,40 con pista al 50 % y maestro al 80 %. | Medir la salida con cues sonando. |
+| R59 | 🟡 Parcial | GPC v1 con partitura, audio, ajustes, mezcla, cues, clips y patrones. | Versiones, borrador y excluir grabaciones, fase 11. |
+| R60 | ✅ Hecho | Todos los atributos y clips viajan en el GPC. Comprobado en otro navegador. | — |
+| R61 | 🟡 Parcial | Exporta los avisos en una pista de guía sin sonido o junto a su parte. Relee la salida y la compara con el original. [cue-score.ts](../frontend/src/practice/cue-score.ts). | Abrirlo en Guitar Pro 8. La comparación usa alphaTab, que no ve lo que él mismo no lee. |
+| R62 | ✅ Hecho | Antes de guardar cuenta los avisos exactos, aproximados y excluidos, y las diferencias musicales. [ExportDialog.vue](../frontend/src/components/ExportDialog.vue). | — |
+| R63 | 🟡 Parcial | Piper en el navegador, dos voces en español y clips propios. Si la voz no cabe o falta, suena el tono si está activado, o solo se ve el texto. | Voces en otros idiomas. |
 | R64 | ✅ Hecho | De −100 a +100 en marcha, con rampa, teclado y botón de centrar. Sustituye al panorama escrito en el archivo. CA-R64 aprobado el 26-12-2026: 1/0, 0,707/0,707 y 0/1 medidos en la salida del sintetizador, sin cortar notas ni el bucle. | Escucha con auriculares, altavoces y salida mono (Q38). |
-| R65 | 🟡 Parcial | Se guarda por arreglo y pista en este navegador, y se restaura aunque el archivo se sustituya con otro orden de pistas. | Trasladar la mezcla y perfiles v1 y v2, fase 6. |
+| R65 | ✅ Hecho | Se guarda por arreglo y pista, y se restaura aunque el archivo se sustituya con otro orden de pistas. Se exporta e importa como `.mezcla.json` y viaja en el GPC. La versión 1 abre centrada. | — |
 
 ### Calidad de lectura e instrumentos
 
@@ -222,8 +248,8 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R66 | 🟡 Parcial | Síntesis de alphaTab con el banco SONiVOX incluido (`sonivox.sf2`). | Preparación sin red, aviso de ausencia y panorama. Valorar la calidad del banco. |
 | R67 | 🟡 Parcial | Usa los programas del archivo y muestra el instrumento si la pista no tiene nombre. | Catálogo, preescucha, asignación y sustituciones. |
 | R68 | 🟡 Parcial | Partitura a lo ancho, adaptada a la ventana, con barra fija de transporte y pistas. Salto por secciones. | Aplicar la [distribución y los gestos de F04](02-flujos.md#barra-de-ensayo) y comprobar CA-R68 con M. |
-| R69 | ❌ Falta | alphaTab expone direcciones de púa y rasgueo por golpe. | Resolver el patrón por compás y mostrar la guía sincronizada con acceso a la digitación. |
-| R70 | ❌ Falta | El GPC v1 admite ajustes de ensayo. | Crear y asignar patrones y guardar sus definiciones y referencias en el GPC. |
+| R69 | ✅ Hecho | Fila de golpes por pista y compás con cursor, procedencia y digitación escrita o de la tablatura. [StrumGuide.vue](../frontend/src/components/StrumGuide.vue). | No propone posiciones cuando solo se conoce el nombre del acorde. |
+| R70 | ✅ Hecho | Patrones vacíos, desde los pulsos o desde Guitar Pro, asignables a varios compases. Viajan en el GPC. [StrumEditor.vue](../frontend/src/components/StrumEditor.vue). | — |
 
 ### No funcionales
 
