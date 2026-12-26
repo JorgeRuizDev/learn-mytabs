@@ -50,6 +50,15 @@ for (const layout of ["guide", "notes"] as const) {
     });
 }
 
+Deno.test("Guitar Pro export writes a reusable cue once at each assigned bar", () => {
+    const shared = newCue(1, "Verse", { placements: [{ bar: 1, status: "ok" }, { bar: 4, status: "ok" }] });
+    const unused = newCue(0, "Unused", { placements: [] });
+    const { bytes } = exportCues(scoreA(), [shared, unused], "guide", settings);
+    const found = readCues(load(bytes));
+    assertEquals(found.map(({ bar }) => bar), [1, 4]);
+    assertEquals(newCandidates(found, [shared], ["Guitarra", "Bajo"]), []);
+});
+
 Deno.test("CA-R62 cues without a place are left out and named, and exporting again does not repeat them", () => {
     const { bytes } = exportCues(scoreA(), cues, "guide", settings);
     const again = exportCues(bytes, [...cues, newCue(40, "Lejos"), newCue(2, "Perdido", { status: "pending" })], "notes", settings);

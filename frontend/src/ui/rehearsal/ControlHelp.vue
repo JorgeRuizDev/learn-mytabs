@@ -1,10 +1,30 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { freeSpace } from "./free-space.ts";
+
 /** What a control does and its keys. The same is in its description for screen readers. */
 defineProps<{ action: string; detail?: string; label: string; shortcut?: string; settingsKey?: string; configurable: boolean }>();
+
+const help = ref<HTMLElement>();
+
+/** Over its control, moved to the side only as much as the window and the corner ask for */
+function place() {
+    const box = help.value;
+    if (!box?.offsetWidth) return;
+    const control = box.parentElement!.getBoundingClientRect();
+    const { min, max, lift } = freeSpace(box.offsetWidth);
+    const left = Math.max(min, Math.min(control.left + control.width / 2 - box.offsetWidth / 2, max - box.offsetWidth));
+    box.style.left = `${left - control.left}px`;
+    box.style.setProperty("--lift", `${lift}px`);
+}
+// Being shown is also a change of size
+const size = new ResizeObserver(place);
+onMounted(() => size.observe(help.value!));
+onBeforeUnmount(() => size.disconnect());
 </script>
 
 <template>
-    <div class="help" aria-hidden="true">
+    <div ref="help" class="help" aria-hidden="true">
         <div>{{ action }} <kbd>{{ shortcut || "No shortcut" }}</kbd></div>
         <div v-if="detail"><span>{{ detail }}</span></div>
         <div v-if="configurable">Configure {{ label }} <kbd>{{ settingsKey || "Right-click" }}</kbd></div>
@@ -15,9 +35,8 @@ defineProps<{ action: string; detail?: string; label: string; shortcut?: string;
 .help {
     display: none;
     position: absolute;
-    bottom: calc(100% + var(--help-gap, 8px));
-    left: 50%;
-    transform: translateX(-50%);
+    bottom: calc(100% + var(--help-gap, 8px) + var(--lift, 0px));
+    left: 0;
     width: max-content;
     max-width: min(280px, 85vw);
     padding: 10px 12px;

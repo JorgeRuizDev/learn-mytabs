@@ -43,7 +43,7 @@ export default defineComponent({
 
 <template>
     <div>
-        <TopBar v-if="$route.name !== 'tab'" :can-add="!ready || isLoggedIn">
+        <TopBar v-if="$route.name !== 'tab' && $route.name !== 'editor'" :can-add="!ready || isLoggedIn">
             <div v-if="cloud.enabled" class="account">
                 <div v-if="!cloud.connected" class="dropdown">
                     <button class="link dropdown-toggle" @click="showProviders = !showProviders" :aria-expanded="showProviders">Sign in</button>
@@ -63,7 +63,7 @@ export default defineComponent({
             </div>
         </TopBar>
 
-        <div v-if="cloud.error && $route.name !== 'tab'" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
+        <div v-if="cloud.error && $route.name !== 'tab' && $route.name !== 'editor'" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
         <router-view v-slot="{ Component }">
             <component :is="Component" />
         </router-view>

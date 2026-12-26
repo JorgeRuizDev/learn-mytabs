@@ -22,6 +22,10 @@ export default defineComponent({
         selected: { type: Number, required: true },
         /** Those of the tab when it has several, null when it has one */
         shownTracks: { type: Array as PropType<number[] | null>, default: null },
+        /** Those that stand out while the others are lowered, null when all sound alike */
+        leadTracks: { type: Array as PropType<number[] | null>, default: null },
+        /** Those with a note right now */
+        sounding: { type: Array as PropType<number[]>, default: () => [] },
         /** The one that the song always opens on */
         defaultTrack: { type: Number as PropType<number | null>, default: null },
         mixer: { type: Object as PropType<Mixer>, required: true },
@@ -33,7 +37,7 @@ export default defineComponent({
         hasGuide: { type: Boolean, default: false },
         guideVisible: { type: Boolean, default: false },
     },
-    emits: ["select", "toggleMultitrack", "toggleDefault", "change", "update:guideVisible", "editCues", "exportMix", "importMix", "update:master", "toggleMasterMute", "close"],
+    emits: ["select", "toggleMultitrack", "toggleLowerOthers", "toggleDefault", "change", "update:guideVisible", "editCues", "exportMix", "importMix", "update:master", "toggleMasterMute", "close"],
     data() {
         return { FULL_VOLUME, MAX_PAN, shown: readShown() };
     },
@@ -42,6 +46,10 @@ export default defineComponent({
         shownVolume,
         isShown(track: number): boolean {
             return this.shownTracks ? this.shownTracks.includes(track) : this.selected === track;
+        },
+        /** A recording has every track in it, whatever the mixer says */
+        isSounding(track: number): boolean {
+            return this.sounding.includes(track) && !this.masterMuted && (!!this.blocked || !this.mixer.silentReason(track));
         },
         /** The whole row, except its other buttons and its sliders */
         selectRow(track: number, event: MouseEvent) {
@@ -57,7 +65,12 @@ export default defineComponent({
         describe({ id, instrument }: { id: number; instrument?: string }): string {
             const volume = this.mixer.volumeOf(id);
             const pan = this.mixer.panOf(id);
-            return [instrument, !this.shown.volume && volume !== FULL_VOLUME && `${shownVolume(volume)} %`, !this.shown.pan && pan !== 0 && panLabel(pan)].filter(Boolean).join(" · ");
+            return [
+                instrument,
+                !this.blocked && this.mixer.isLowered(id, this.leadTracks) && "Lowered",
+                !this.shown.volume && volume !== FULL_VOLUME && `${shownVolume(volume)} %`,
+                !this.shown.pan && pan !== 0 && panLabel(pan),
+            ].filter(Boolean).join(" · ");
         },
         setVolume(track: number, value: string | number) {
             this.mixer.setVolume(track, fromShownVolume(value));
@@ -118,6 +131,8 @@ export default defineComponent({
         <div class="sliders" role="group" aria-label="Sliders of the tracks">
             <button v-if="tracks.length > 1" type="button" role="switch" class="switch" :aria-checked="!!shownTracks" title="Press the tracks to add them to the tab or take them away"
                 @click='$emit("toggleMultitrack")'><i aria-hidden="true"></i>Multitrack</button>
+            <button v-if="tracks.length > 1" type="button" role="switch" class="switch" :aria-checked="!!leadTracks" :disabled="!!blocked"
+                title="The selected track stands out. The volumes stay as they are." @click='$emit("toggleLowerOthers")'><i aria-hidden="true"></i>Lower the others</button>
             <button v-for="(label, name) in { volume: 'Track volumes', pan: 'Track pan' }" :key="name" type="button" role="switch" class="switch" :aria-checked="shown[name]"
                 @click="toggleSliders(name)"><i aria-hidden="true"></i>{{ label }}</button>
         </div>
@@ -138,6 +153,7 @@ export default defineComponent({
 
         <div class="track" v-for="track in tracks" :key="track.id" :class="{ active: isShown(track.id) }" role="group" :aria-label="track.name" @click="selectRow(track.id, $event)">
             <div class="line">
+                <span class="sounding" :class="{ on: isSounding(track.id) }" :title='isSounding(track.id) ? "Sounding now" : undefined' aria-hidden="true"><i></i><i></i><i></i></span>
                 <div class="who" :title='shownTracks ? "Add to the tab or take away" : "Show this track"'>
                     <button type="button" class="name" :aria-pressed="isShown(track.id)">{{ track.name }}</button>
                     <small class="silent" v-if="!blocked && mixer.silentReason(track.id)">{{ mixer.silentReason(track.id) }}</small>
@@ -279,6 +295,9 @@ header {
     background: none;
     color: var(--ink);
 
+    &:disabled {
+        opacity: .5;
+    }
     i {
         width: 40px;
         height: 22px;
@@ -305,6 +324,53 @@ header {
             translate: 18px;
             background: var(--on-accent);
         }
+    }
+}
+
+// Its place is always kept, so that the names do not move
+.sounding {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    gap: 2px;
+    width: 16px;
+    height: 16px;
+
+    i {
+        flex: 1;
+        height: 100%;
+        background: var(--accent);
+        transform: scaleY(.15);
+        transform-origin: bottom;
+        opacity: .35;
+        transition: transform .15s, opacity .15s;
+    }
+    &.on i {
+        transform: scaleY(.6);
+        opacity: 1;
+        animation: sounding .7s ease-in-out infinite alternate;
+
+        &:nth-child(2) {
+            animation-delay: -.45s;
+        }
+        &:nth-child(3) {
+            animation-delay: -.9s;
+        }
+    }
+}
+
+@keyframes sounding {
+    from {
+        transform: scaleY(.3);
+    }
+    to {
+        transform: scaleY(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sounding.on i {
+        animation: none;
     }
 }
 

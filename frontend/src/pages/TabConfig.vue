@@ -752,6 +752,8 @@ export default defineComponent({
 
         <!-- Audio Page -->
         <div v-else-if='this.page === "audio"'>
+            <router-link v-if="!serverMode" class="btn btn-primary mt-4" :to="`/tab/${tab.id}/edit?section=youtube`">Add or edit YouTube videos</router-link>
+            <template v-else>
             <h3 class="mt-4 mb-2">Youtube</h3>
 
             <!-- Show alert if using a local ip -->
@@ -806,6 +808,7 @@ export default defineComponent({
                 </div>
             </div>
 
+            </template>
             <div class="mb-5">
                 <h3 class="mb-5">Audio files</h3>
 

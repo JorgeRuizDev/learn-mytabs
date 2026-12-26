@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 /** What was being practiced in each song, for the library to offer it again. It stays in this browser. */
+import type { Place } from "../practice/bar-map.ts";
 import type { Preview } from "../practice/preview.ts";
 
 export interface LastPractice {
@@ -9,6 +10,8 @@ export interface LastPractice {
     to?: number;
     bpm: number;
     preview?: Preview;
+    /** Where the cursor was. Missing in older ones. */
+    place?: Place;
 }
 
 const KEY = "library:last";

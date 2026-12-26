@@ -2,7 +2,7 @@
 /** Short marks of the cues over the tab, at the bar and beat they are for (R51). */
 import type { AlphaTabApi } from "@coderline/alphatab";
 import type { Cue } from "./cues.ts";
-import { positionTicks, TICKS_PER_WHOLE } from "./cues.ts";
+import { expandCues, positionTicks, TICKS_PER_WHOLE } from "./cues.ts";
 
 export interface CueMarks {
     show(cues: Cue[]): void;
@@ -45,7 +45,7 @@ export function setupCueMarks(container: HTMLElement, api: AlphaTabApi): CueMark
     api.postRenderFinished.on(draw);
     return {
         show(cues) {
-            current = cues.filter((cue) => cue.enabled && cue.status === "ok");
+            current = expandCues(cues).filter((cue) => cue.enabled && cue.status === "ok");
             draw();
         },
     };

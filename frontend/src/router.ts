@@ -54,9 +54,15 @@ const routes: RouteRecordRaw[] = [
                         path: "/new-tab",
                         component: TabNew,
                     },
+                    ...(!serverMode ? [{
+                        name: "editor",
+                        path: "/tab/:id/edit",
+                        component: Tab,
+                        meta: { hideFooter: true },
+                    }] : []),
                     {
                         name: "tab",
-                        path: "/tab/:id",
+                        path: "/tab/:id/:slug?",
                         component: Tab,
                         meta: { hideFooter: true },
                     },
@@ -89,7 +95,10 @@ export const router = createRouter({
     scrollBehavior: (to) => to.meta.library ? false : { top: 0 },
 });
 
-router.afterEach((to) => applyTheme(to.name === "tab"));
+router.afterEach((to) => {
+    applyTheme(to.name === "tab" || to.name === "editor");
+    if (to.name !== "tab" && to.name !== "editor") document.title = "Learn MyTabs";
+});
 
 // The login pages lead nowhere when the login is disabled
 router.beforeEach(async (to) => {

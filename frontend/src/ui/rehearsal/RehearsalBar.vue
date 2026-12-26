@@ -6,6 +6,7 @@ import { actionKeys, settingsKeys } from "../../practice/shortcuts.ts";
 import { MAX_SPEED, MIN_SPEED } from "../../practice/speed.ts";
 import ControlButton from "./ControlButton.vue";
 import { type ButtonControl, type Command, type Control, MAX_TRANSPOSE, type Panel, panelNames, type ToolbarState } from "./controls.ts";
+import { freeSpace } from "./free-space.ts";
 import PositionStrip from "./PositionStrip.vue";
 import ValueControl from "./ValueControl.vue";
 
@@ -37,6 +38,24 @@ const bar = ref<HTMLElement>();
 const popup = ref<HTMLElement>();
 const tip = ref<HTMLElement>();
 const narrow = ref(false);
+
+/** The song from left to right, in written bars */
+const parts = computed(() => {
+    const starts = props.sections.filter(({ index }, i, all) => index < props.barCount && all.findIndex((other) => other.index === index) === i);
+    const names = (index: number) => props.sections.filter((section) => section.index === index).map(({ name }) => name).join(" · ");
+    const list = starts[0]?.index === 0 ? starts : [{ name: "", index: 0 }, ...starts];
+    return list.map(({ index }, i) => ({ index, name: names(index), bars: (list[i + 1]?.index ?? props.barCount) - index }));
+});
+const current = computed(() => parts.value.findLast(({ index }) => index <= props.cursorBar)?.index);
+
+/** Without room for the names, or without a pointer that shows them whole */
+const small = window.matchMedia("(max-width: 780px), (hover: none)");
+const listed = ref(small.matches);
+
+function chooseSection(index: number) {
+    closeWithFocus();
+    emit("section", index);
+}
 
 const transport = computed<ButtonControl[]>(() => [
     { kind: "button", key: "track", label: "Tracks and mix", value: props.state.track, caption: props.state.instrument, panel: "track", icon: "sliders" },
@@ -160,20 +179,7 @@ function place() {
     if (!box || !button || !bar.value) return;
     const rect = button.getBoundingClientRect();
     const middle = rect.left + rect.width / 2;
-    const dock = document.querySelector(".corner-dock")?.getBoundingClientRect();
-    let min = 8;
-    let max = document.documentElement.clientWidth - 8;
-    let lift = 0;
-    if (dock?.width && dock.height) {
-        const isRight = dock.left > max / 2;
-        const free = isRight ? dock.left - 8 - min : max - dock.right - 8;
-        if (free >= box.offsetWidth) {
-            if (isRight) max = dock.left - 8;
-            else min = dock.right + 8;
-        } else {
-            lift = dock.height + 8;
-        }
-    }
+    const { min, max, lift } = freeSpace(box.offsetWidth);
     const left = Math.max(min, Math.min(middle - box.offsetWidth / 2, max - box.offsetWidth));
     const base = bar.value.offsetHeight - (rect.top - bar.value.getBoundingClientRect().top);
     // Without a dock under it, it rests on its button, over the strip
@@ -187,6 +193,8 @@ function place() {
 }
 
 function resize() {
+    listed.value = small.matches;
+    if (!listed.value && props.panel === "sections") emit("update:panel", null);
     narrow.value = window.innerWidth < (props.state.hasCues ? WIDE : WIDE_WITHOUT_CUES);
     nextTick(place);
 }
@@ -194,14 +202,14 @@ function resize() {
 function closeOutside(event: PointerEvent) {
     const { target } = event;
     if (!props.panel || props.panel === "settings" || STAYING.includes(props.panel) || !(target instanceof Element)) return;
-    if (popup.value?.contains(target) || bar.value?.contains(target) && target.closest(".control, .in-more")) return;
+    if (popup.value?.contains(target) || bar.value?.contains(target) && target.closest(".control, .in-more, [data-control]")) return;
     emit("update:panel", null);
 }
 
 function closeWithFocus() {
     if (!props.panel) return;
     const control = anchor(props.panel);
-    const trigger = control?.querySelector<HTMLElement>(".button, input");
+    const trigger = control?.matches("button") ? control : control?.querySelector<HTMLElement>(".button, input");
     emit("update:panel", null);
     nextTick(() => trigger?.focus({ preventScroll: true }));
 }
@@ -213,6 +221,7 @@ watch(() => props.panel, async (panel) => {
     place();
     if (panel === "more") bar.value?.querySelector<HTMLElement>(".in-more button")?.focus({ preventScroll: true });
     else popup.value?.focus({ preventScroll: true });
+    if (panel === "sections") popup.value?.querySelector<HTMLElement>("[aria-current]")?.focus();
 });
 watch(() => props.state.hasCues, resize);
 watch([narrow, () => props.state.compact, () => props.state.video, () => props.state.strumming], () => {
@@ -244,9 +253,9 @@ defineExpose({ closeWithFocus, place });
 </script>
 
 <template>
-    <div ref="bar" class="toolbar rehearsal-dark" :class="{ compact: state.compact, narrow, video: state.video || state.strumming }" aria-label="Rehearsal controls" role="group">
-        <PositionStrip :sections="sections" :bar="cursorBar" :bar-count="barCount" :loop="loop" :compact="state.compact" :get-map="getMap" :get-tick="getTick"
-            @section="emit('section', $event)" @resize="emit('command', 'resize')" />
+    <div ref="bar" class="toolbar rehearsal-dark" :class="{ compact: state.compact, narrow }" aria-label="Rehearsal controls" role="group">
+        <PositionStrip :parts="parts" :current="current" :listed="listed" :expanded="panel === 'sections'" :bar-count="barCount" :loop="loop" :compact="state.compact" :get-map="getMap" :get-tick="getTick"
+            @section="emit('section', $event)" @list="open('sections')" @resize="emit('command', 'resize')" />
         <div class="controls">
             <div class="transport">
                 <ControlButton
@@ -279,7 +288,16 @@ defineExpose({ closeWithFocus, place });
         </div>
 
         <div v-if="panel && panel !== 'more' && panel !== 'settings'" ref="popup" class="popup" :class="panel" tabindex="-1" role="dialog" :aria-label="panelNames[panel]">
-            <div class="popup-body"><slot /></div>
+            <div class="popup-body">
+                <div v-if="panel === 'sections'" class="section-list">
+                    <template v-for="part in parts" :key="part.index">
+                        <button v-if="part.name" type="button" :aria-current="part.index === current || undefined" @click="chooseSection(part.index)">
+                            <span>{{ part.name }}</span> <small>Bar {{ part.index + 1 }}</small>
+                        </button>
+                    </template>
+                </div>
+                <slot v-else />
+            </div>
             <i ref="tip" class="tip"></i>
         </div>
     </div>
@@ -309,10 +327,6 @@ defineExpose({ closeWithFocus, place });
         :deep(.control:not([data-control="track"]) .caption) {
             display: none;
         }
-    }
-    // The help may not cover the video (N13) nor the strumming guide
-    &.video {
-        --help-gap: calc(var(--strip-height) + var(--dock-height, 0px) + 6px);
     }
 }
 
@@ -369,10 +383,6 @@ defineExpose({ closeWithFocus, place });
     :deep(.caption) {
         color: var(--muted);
     }
-    :deep(.help) {
-        left: 0;
-        transform: none;
-    }
 }
 
 [data-control="start"] :deep(.caption),
@@ -388,13 +398,6 @@ defineExpose({ closeWithFocus, place });
     :deep(.caption) {
         max-width: 90px;
     }
-}
-
-[data-control="audio"] :deep(.help),
-.more-button :deep(.help) {
-    left: auto;
-    right: 0;
-    transform: none;
 }
 
 @media (min-width: 1440px) {
@@ -430,6 +433,41 @@ defineExpose({ closeWithFocus, place });
     max-height: calc(var(--room, 80vh) - 2px);
     overflow: auto;
     overscroll-behavior: contain;
+}
+
+.section-list button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    color: var(--ink);
+    text-align: left;
+
+    span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    small {
+        flex: none;
+        color: var(--muted);
+    }
+    &:hover {
+        background: var(--raised);
+    }
+    &[aria-current] {
+        box-shadow: inset 4px 0 var(--accent);
+        font-weight: 700;
+    }
+    &:focus-visible {
+        outline: 3px solid #8cc9ff;
+        outline-offset: -3px;
+    }
 }
 
 .tip {

@@ -5,7 +5,7 @@
  * Real time is that divided by the speed.
  */
 import type { BarMap, PlayedBar, TickRange } from "./bar-map.ts";
-import { beatLength, type Cue, positionTicks } from "./cues.ts";
+import { beatLength, type Cue, expandCues, positionTicks } from "./cues.ts";
 import { TICKS_PER_QUARTER } from "./bar-map.ts";
 
 export interface Timeline {
@@ -132,7 +132,7 @@ export function planCues(cues: Cue[], context: PlanContext): Plan {
     const endTick = range ? range.endTick + 1 : map.bars.at(-1)?.end ?? 0;
     const startMs = timeline.msAt(startTick);
     const endMs = timeline.msAt(endTick);
-    const active = cues.filter((cue) => cue.enabled && cue.status === "ok" && applies(cue.laps, lap));
+    const active = expandCues(cues).filter((cue) => cue.enabled && cue.status === "ok" && applies(cue.laps, lap));
     const byBar = Map.groupBy(active, (cue) => cue.bar);
     const passes = new Map<number, number>();
     const planned: PlannedCue[] = [];
@@ -149,8 +149,8 @@ export function planCues(cues: Cue[], context: PlanContext): Plan {
             planned.push({ key: `${cue.id}|${order}|${lap}`, cue, lap, pass, targetTick, targetMs, leadMs, fireMs: targetMs - leadMs * speed, clicks: clicksOf(cue, targetTick, context) });
         }
     });
-    const place = new Map(cues.map((cue, i) => [cue, i]));
-    planned.sort((a, b) => a.fireMs - b.fireMs || place.get(a.cue)! - place.get(b.cue)!);
+    const place = new Map(cues.map((cue, i) => [cue.id, i]));
+    planned.sort((a, b) => a.fireMs - b.fireMs || place.get(a.cue.id)! - place.get(b.cue.id)!);
     return { startMs: startMs ?? 0, endMs: endMs ?? Infinity, cues: planned };
 }
 

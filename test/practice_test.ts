@@ -3,7 +3,7 @@ import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.1
 import { BarMap, loopLabel, moveLoopEdgeToNote, type PlayedBar } from "../frontend/src/practice/bar-map.ts";
 import { aim } from "../frontend/src/practice/beat-cursor.ts";
 import { clampLatency, delayCursor } from "../frontend/src/practice/cursor-delay.ts";
-import { clampVolume, fromShownVolume, Mixer, type MixerTrack, panLabel, shownVolume } from "../frontend/src/practice/mixer.ts";
+import { clampVolume, fromShownVolume, LOWERED, Mixer, type MixerTrack, panLabel, shownVolume } from "../frontend/src/practice/mixer.ts";
 import { type KeyLike, resolveShortcut } from "../frontend/src/practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, stepBpm } from "../frontend/src/practice/speed.ts";
 import { Transport } from "../frontend/src/practice/transport.ts";
@@ -155,6 +155,18 @@ Deno.test("B4 CA-N04 a focused field or control gets the keys first", () => {
 
 const track = (index: number, name: string, program = 25, tuning = [64, 59, 55, 50, 45, 40]): MixerTrack => ({ index, name, program, isPercussion: false, tuning });
 const BAND = [track(0, "Guitar 1"), track(1, "Guitar 2"), track(2, "Bass", 33, [43, 38, 33, 28])];
+
+Deno.test("CA-R18 the tracks that are not selected are lowered without touching their volumes", () => {
+    const mixer = new Mixer(BAND);
+    mixer.setVolume(1, 50);
+    const levels = (selected: number[] | null) => mixer.output(selected).map(({ level }) => level);
+    assertEquals(levels([0]), [1, 0.5 * LOWERED, LOWERED]);
+    assertEquals(levels([1, 2]), [LOWERED, 0.5, 1]);
+    assertEquals(levels(null), [1, 0.5, 1]);
+    assertEquals(mixer.volumeOf(1), 50);
+    mixer.toggleSolo(2);
+    assertEquals(levels([0]), [0, 0, 1]);
+});
 
 Deno.test("B3 CA-R57 a level is kept through mute and solo, and solo does not lift a zero", () => {
     const mixer = new Mixer(BAND);
@@ -368,4 +380,15 @@ Deno.test("R14 returning to the start repeats the count only while playing with 
     plain.transport.start();
     plain.transport.returnToStart();
     assertEquals(plain.log, ["play 100", "pause", "home"]);
+});
+
+Deno.test("R11 the last position is found again in its pass, and forgotten if the score lost it", () => {
+    const bar = (index: number, position: number): PlayedBar => ({ index, start: position * 3840, end: (position + 1) * 3840, numerator: 4, denominator: 4, tempos: [] });
+    const map = new BarMap([0, 1, 0, 1, 2].map(bar));
+    const place = map.placeOf(3 * 3840 + 960)!;
+    assertEquals(place, { bar: 1, pass: 1, offset: 960 });
+    assertEquals(map.tickOf(place), 3 * 3840 + 960);
+    assertEquals(new BarMap([0, 1, 2].map(bar)).tickOf(place), 3840 + 960);
+    assertEquals(new BarMap([bar(0, 0)]).tickOf(place), null);
+    assertEquals(new BarMap([]).placeOf(0), null);
 });

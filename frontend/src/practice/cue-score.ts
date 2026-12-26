@@ -2,7 +2,7 @@
  * Cues inside a Guitar Pro score (R53, R61, R62). It needs alphaTab, so it runs in the inspection worker.
  */
 import { exporter, importer, model, type Settings } from "@coderline/alphatab";
-import { type Cue, CUE_PREFIX, type CueCandidate, cueText, GUIDE_TRACK, parseCueText, positionTicks, reduce, sortCues, TICKS_PER_WHOLE } from "./cues.ts";
+import { type Cue, CUE_PREFIX, type CueCandidate, cueText, expandCues, GUIDE_TRACK, parseCueText, positionTicks, reduce, sortCues, TICKS_PER_WHOLE } from "./cues.ts";
 
 /** "guide" adds a silent track with the cues, "notes" writes them next to the part they are for. */
 export type CueLayout = "guide" | "notes";
@@ -96,7 +96,7 @@ function placeAt(starts: number[], tick: number): { index: number; isExact: bool
 export function writeCues(score: model.Score, cues: Cue[], layout: CueLayout, settings: Settings): Omit<CueReport, "differences"> {
     const report = { exact: 0, approximate: [] as string[], excluded: [] as string[] };
     const byBar = new Map<number, Cue[]>();
-    for (const cue of sortCues(cues)) {
+    for (const cue of sortCues(expandCues(cues))) {
         const bar = score.masterBars[cue.bar];
         const reason = cue.status === "pending"
             ? "it has no place in the score"

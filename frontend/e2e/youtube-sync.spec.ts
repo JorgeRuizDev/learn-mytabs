@@ -145,6 +145,8 @@ test("CA-R54 marks V in the editor, rejects inverted ones, and keeps what is con
     await openTab(page, `youtube-${VIDEO}`, id);
     await videoReady(page);
     await expect(metronome(page)).not.toHaveAttribute("aria-disabled", "true");
+    // It opens where the preview was left
+    await page.keyboard.press("Backspace");
     await metronome(page).click();
     await play(page);
     await clickCount(page, 7);
@@ -320,11 +322,11 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
     await page.waitForURL(/\/tab\/[\w-]+$/);
     await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
     const song = page.url();
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByRole("link", { name: "Media" }).click();
-    await page.locator("#basic-url").fill("https://youtu.be/M7lc1UVf-VE");
+    await page.goto(`${song.match(/.*\/tab\/[\w-]+/)![0]}/edit?section=youtube`);
+    await page.getByLabel("YouTube URL").fill("https://youtu.be/M7lc1UVf-VE");
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.locator(".youtube-item")).toHaveCount(1);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     await page.goto(song);
     await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
     await page.getByRole("button", { name: "Audio", exact: true }).click();
@@ -345,10 +347,16 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
             await page.keyboard.press("Escape");
             const frame = (await page.locator(".player iframe").boundingBox())!;
             const strums = (await guide.boundingBox())!;
-            expect(strums.y + strums.height).toBeLessThanOrEqual(frame.y + 1);
+            // Side by side if they fit, otherwise the video is under the guide
+            if (width > 1020) {
+                expect(side === "right" ? frame.x - strums.x - strums.width : strums.x - frame.x - frame.width).toBeGreaterThanOrEqual(-1);
+                expect(Math.abs(strums.y + strums.height - frame.y - frame.height)).toBeLessThanOrEqual(2);
+            } else {
+                expect(strums.y + strums.height).toBeLessThanOrEqual(frame.y + 1);
+            }
             expect(frame.y + frame.height).toBeLessThanOrEqual((await page.locator(".toolbar").boundingBox())!.y + 1);
             expect(Math.round(side === "right" ? frame.x + frame.width : frame.x)).toBe(side === "right" ? width : 0);
-            for (const name of ["Audio", "Configure Cues", "Configure Strumming", "Configure Speed", "Configure Volume", "Settings"]) {
+            for (const name of ["Audio", "Configure Speed", "Configure Volume", "Settings"]) {
                 await press(name);
                 await expect(page.getByRole("dialog").last()).toBeVisible();
                 expect(await coveredPoints(page), `${name} at ${width}, ${side}`).toEqual([]);
@@ -363,6 +371,21 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
             expect(bottom).toBeLessThanOrEqual((await page.locator(".corner-dock").boundingBox())!.y);
             await page.getByRole("button", { name: side === "right" ? "Move to the left corner" : "Move to the right corner" }).click();
         }
+    }
+});
+
+test("CA-N13 the help of a control stays next to the bar, beside the video", async ({ page, request }) => {
+    await openVideo(page, request);
+    for (const side of ["right", "left"]) {
+        for (const name of ["speed", "volume", "audio", "track"]) {
+            const control = page.locator(`[data-control="${name}"]`);
+            await control.hover();
+            const help = (await control.locator(".help").boundingBox())!;
+            const dock = (await page.locator(".corner-dock").boundingBox())!;
+            expect(help.x + help.width <= dock.x || help.x >= dock.x + dock.width, `${name}, ${side}`).toBe(true);
+            expect((await page.locator(".toolbar").boundingBox())!.y - help.y - help.height, `${name}, ${side}`).toBeLessThan(12);
+        }
+        await page.getByRole("button", { name: side === "right" ? "Move to the left corner" : "Move to the right corner" }).click();
     }
 });
 

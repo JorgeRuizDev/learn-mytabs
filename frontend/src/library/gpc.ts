@@ -58,6 +58,7 @@ const times = z.array(z.int().min(1).max(1000)).max(64).default([]);
 const cue = z.object({
     id: id.optional(),
     bar,
+    placements: z.array(z.object({ bar, status: z.enum(["ok", "pending"]) })).max(MAX_CUES).optional(),
     position: z.object({ num: z.int().min(0).max(100000), den: z.int().min(1).max(100000) }).default({ num: 0, den: 1 }),
     track: z.int().min(0).max(1000).optional(),
     label: name,
@@ -95,7 +96,9 @@ const strum = z.object({
             denominator: z.int().min(1).max(64),
             division: z.int().min(1).max(192),
             strokes: z.array(z.enum(strokes)).min(1).max(MAX_STEPS),
-        }).refine((pattern) => pattern.strokes.length === stepCount(pattern), "The pattern does not fill its bar"),
+            accents: z.array(z.int().min(0).max(MAX_STEPS - 1)).max(MAX_STEPS).optional(),
+        }).refine((pattern) => pattern.strokes.length === stepCount(pattern) &&
+            (pattern.accents?.every((i) => i < pattern.strokes.length && pattern.strokes[i] !== "none") ?? true), "The pattern does not fill its bar"),
     ).max(MAX_PATTERNS),
     assignments: z.array(z.object({
         track: z.int().min(0).max(1000),
@@ -181,6 +184,7 @@ export const manifest = z.object({
         new Set(files.map((f) => f.key)).size === files.length &&
         new Set(data.media.map((f) => f.filename)).size === data.media.length &&
         new Set(data.cues.map((cue) => cue.id)).size === data.cues.length &&
+        data.cues.every((cue) => !cue.placements || new Set(cue.placements.map(({ bar }) => bar)).size === cue.placements.length) &&
         data.cues.every((cue) => !cue.clip || clips.has(cue.clip)) &&
         new Set(data.youtube.map((y) => y.videoID)).size === data.youtube.length &&
         files.reduce((total, f) => total + f.size, 0) <= maxPackageBytes;

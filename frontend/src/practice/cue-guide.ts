@@ -4,11 +4,11 @@
  */
 import { clickClock } from "../count-in.ts";
 import type { BarMap, TickRange } from "./bar-map.ts";
-import { chooseSound, clicksOf, leadOf, type SoundChoice } from "./cue-plan.ts";
+import { chooseSound, clicksOf, leadOf, type SoundChoice, type Timeline } from "./cue-plan.ts";
 import { CuePlayer, type ShownCue } from "./cue-player.ts";
 import { beatLength, type Cue, placeProblem, positionTicks } from "./cues.ts";
 import { MediaClick } from "./media-click.ts";
-import { type MediaMap, writtenClock } from "./media-map.ts";
+import { writtenClock } from "./media-map.ts";
 import { CueVoices, type VoiceStatus } from "./voice.ts";
 
 export interface GuideScore {
@@ -16,8 +16,8 @@ export interface GuideScore {
     range: TickRange | null;
     /** The player goes from the last bar to the first without a stop */
     isLooping: boolean;
-    /** Recording in use, null with the synthesizer. Its map is null without confirmed marks. */
-    media: { click: MediaClick; map: MediaMap | null; reason: string } | null;
+    /** Recording in use, null with the synthesizer. The cue timeline can extend beyond recorded marks. */
+    media: { click: MediaClick; map: Timeline | null; reason: string } | null;
 }
 
 export interface GuideDriver {

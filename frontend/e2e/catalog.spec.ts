@@ -40,7 +40,7 @@ async function add(page: Page, name: "A" | "B" | "C", arrangement: string, level
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
-    await page.goto(page.url() + "/edit/info");
+    await page.goto(`/tab/${new URL(page.url()).pathname.split("/")[2]}/edit/info`);
     await page.getByLabel("Arrangement name").fill(arrangement);
     for (const [i, level] of levels.entries()) await page.getByRole("group", { name: "Level of each track" }).getByRole("combobox").nth(i).selectOption(level);
     await page.getByRole("button", { name: "Save" }).click();
@@ -446,4 +446,24 @@ test.describe("static hosting", () => {
         await page.getByRole("link", { name: "Repaso 0" }).click();
         await expect(page.getByRole("heading", { name: "Repaso" })).toBeVisible();
     });
+});
+
+test("song URLs and browser titles use Learn MyTabs branding", async ({ page }) => {
+    await browserLibrary(page);
+    await page.goto("/");
+    await expect(page).toHaveTitle("Learn MyTabs");
+    await page.goto("/new-tab");
+    await page.locator('input[type="file"]').setInputFiles(file("A"));
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Add to library", exact: true }).click();
+    await expect(page).toHaveURL(/\/tab\/[\w-]+\/duo-indigo-patio-de-sal$/);
+    await expect(page).toHaveTitle("Patio de sal – Learn MyTabs");
+    const id = new URL(page.url()).pathname.split("/")[2];
+    await page.goto(`/tab/${id}/anything?track=0`);
+    await expect(page).toHaveURL(new RegExp(`/tab/${id}/duo-indigo-patio-de-sal\\?track=0$`));
+    await expect(page).toHaveTitle("Patio de sal – Learn MyTabs");
+    await page.reload();
+    await expect(page).toHaveTitle("Patio de sal – Learn MyTabs");
+    await page.goto("/");
+    await expect(page).toHaveTitle("Learn MyTabs");
 });

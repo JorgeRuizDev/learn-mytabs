@@ -1,6 +1,6 @@
 /** Times of a recording or video for the positions of the score between the first and last mark (R39, R54). */
-import type { SyncMark, SyncPoint } from "../../../backend/sync-map.ts";
-import { type BarMap, type PlayedBar, TICKS_PER_QUARTER } from "./bar-map.ts";
+import { resolveMarks, type SyncMark, type SyncPoint } from "../../../backend/sync-map.ts";
+import { type BarMap, type PlayedBar, routeOf, TICKS_PER_QUARTER } from "./bar-map.ts";
 
 export interface MediaBeat {
     tick: number;
@@ -68,6 +68,22 @@ export class MediaMap {
         const start = this.clock(from.tick);
         return from.ms + ((to.ms - from.ms) * (this.clock(tick) - start)) / (this.clock(to.tick) - start);
     }
+
+    /** Cues can use the written tempo beyond the last known video position. */
+    cueTimeAt(tick: number): number {
+        const time = this.msAt(tick);
+        if (time !== null) return time;
+        const edge = tick < this.startTick ? this.points[0] : this.points.at(-1)!;
+        return edge.ms + this.clock(tick) - this.clock(edge.tick);
+    }
+}
+
+/** A simple video offset or a single mark is enough to place cues on the video clock. */
+export function videoCueTimeline(map: BarMap, sync: MediaMap | null, anchor: SyncPoint) {
+    if (sync) return { msAt: (tick: number) => sync.cueTimeAt(tick) };
+    const clock = writtenClock(map);
+    const offset = anchor.ms - clock(anchor.tick);
+    return { msAt: (tick: number) => offset + clock(tick) };
 }
 
 export function beatTicks(bar: PlayedBar): number {
@@ -77,4 +93,36 @@ export function beatTicks(bar: PlayedBar): number {
 /** The played bar of a mark, undefined if the score does not have it. */
 export function barOfMark(map: BarMap, { bar, pass }: Pick<SyncMark, "bar" | "pass">): PlayedBar | undefined {
     return map.bars.filter(({ index }) => index === bar)[pass];
+}
+
+/** Audition a mark with one played bar of context, even before a second mark exists. */
+export function markWindow(map: BarMap, marks: SyncMark[], mark: SyncMark) {
+    const bar = barOfMark(map, mark);
+    if (!bar) return;
+    const index = map.bars.indexOf(bar);
+    const previous = map.bars[Math.max(0, index - 1)];
+    const start = previous.start;
+    const end = bar.end;
+    const tick = bar.start + mark.position * (end - bar.start);
+    const resolved = resolveMarks(marks, routeOf(map));
+    const clock = writtenClock(map);
+    // Older editors inserted a zero mark at the beginning. Avoid replaying a long
+    // introduction as if it were the preceding bar, without changing saved marks.
+    const lead = clock(tick) - clock(start);
+    const zeroIntro = resolved.points[0]?.tick === 0 && resolved.points[0].ms === 0 && mark.ms > 2 * lead &&
+        resolved.points[1]?.tick === tick;
+    const valid = !zeroIntro && !resolved.problems.length && resolved.points.length >= 2;
+    const media = valid ? new MediaMap(resolved.points, map) : null;
+    const timeAt = (at: number) => media?.msAt(at) ?? mark.ms + clock(at) - clock(tick);
+    const ms = Math.max(0, timeAt(start));
+    const endMs = Math.max(mark.ms + 500, timeAt(end));
+    const points = valid ? [...resolved.points] : [{ tick, ms: mark.ms }];
+    const anchors = valid ? [...resolved.marks] : [mark];
+    if (start < points[0].tick) {
+        points.unshift({ tick: start, ms: timeAt(start) });
+        const pass = map.bars.filter((item) => item.index === previous.index && item.start < start).length;
+        anchors.unshift({ bar: previous.index, pass, position: 0, ms: timeAt(start) });
+    }
+    if (end > points.at(-1)!.tick) points.push({ tick: end, ms: timeAt(end) });
+    return { start, ms, endMs, points, marks: anchors };
 }

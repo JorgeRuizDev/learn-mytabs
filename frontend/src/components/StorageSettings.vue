@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** What MyTabs keeps in this browser, and how to free it. */
+/** What Learn MyTabs keeps in this browser, and how to free it. */
 import { onMounted, ref } from "vue";
 import { generalError, successMessage } from "../app.ts";
 import { cloud } from "../library/cloud.ts";
@@ -113,7 +113,7 @@ onMounted(() => run());
 <template>
     <section aria-labelledby="storage-heading" :aria-busy="isBusy">
         <h2 id="storage-heading" class="mt-5 mb-4">Local Storage</h2>
-        <p class="text-secondary">What MyTabs keeps in this browser. Cleaning up never touches the tabs in your library.</p>
+        <p class="text-secondary">What Learn MyTabs keeps in this browser. Cleaning up never touches the tabs in your library.</p>
 
         <ul class="list-group mb-3">
             <li v-for="row in rows" :key="row.name + row.detail" class="list-group-item d-flex flex-wrap align-items-center gap-2">

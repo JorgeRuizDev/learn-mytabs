@@ -27,7 +27,7 @@ onMounted(async () => {
 
 <template>
     <header class="top-bar" :class="{ site: !isSong }">
-        <router-link class="brand" to="/">MyTabs</router-link>
+        <router-link class="brand" to="/">Learn MyTabs</router-link>
         <nav aria-label="Main">
             <router-link class="library-link" :to="libraryPath">Library</router-link>
             <template v-if="!serverMode">

@@ -1,3 +1,4 @@
+import type { StrumBook } from "../practice/strum.ts";
 import type { Cue } from "../practice/cues.ts";
 import { clipFormats, maxClipBytes, pack, type Manifest } from "./gpc.ts";
 import { editSong, loadSong } from "./store.ts";
@@ -24,12 +25,30 @@ export function checkClip(file: File): void {
     if (!file.size || file.size > maxClipBytes) throw new Error("The recording is empty or over 10 MiB");
 }
 
-/** Save the cues and, of the recordings, only those in use. */
-export async function saveCues(id: string, cues: Cue[], clips: Map<string, Clip>) {
-    const used = [...new Set(cues.flatMap((cue) => cue.clip ?? []))];
+export interface GpcChanges {
+    cues: Cue[];
+    strum: StrumBook;
+    youtube: Manifest["youtube"];
+}
+
+export function editableFields(data: Manifest): GpcChanges {
+    return { cues: data.cues, strum: data.practice.strum ?? { patterns: [], assignments: [] }, youtube: data.youtube };
+}
+
+/** One library transaction, including recordings. Keep other practice settings and media. */
+export async function saveGpc(id: string, before: GpcChanges, changes: GpcChanges, clips: Map<string, Clip>) {
     await editSong(id, (data, files) => {
+        if (JSON.stringify(editableFields(data)) !== JSON.stringify(before)) {
+            throw new Error("This song changed elsewhere. Reopen it before saving.");
+        }
+        const used = [...new Set(changes.cues.flatMap((cue) => cue.clip ?? []))];
         for (const { key } of data.clips) files.delete(key);
-        data.cues = cues;
+        data.cues = changes.cues;
+        data.practice.strum = changes.strum;
+        data.youtube = changes.youtube;
+        if (data.practice.audio?.startsWith("youtube-") && !data.youtube.some((video) => "youtube-" + video.videoID === data.practice.audio)) {
+            data.practice.audio = "synth";
+        }
         data.clips = used.map((key) => ({ key, filename: clips.get(key)!.filename, size: clips.get(key)!.blob.size }));
         for (const key of used) files.set(key, clips.get(key)!.blob);
     }, true);

@@ -82,6 +82,8 @@ export class MediaClick {
     private suspendedAt = 0;
     private hasBeenStable = false;
     private clicks: ScheduledClick[] = [];
+    private previewMark: number | null = null;
+    private bell: { at: number; cancel: () => void } | null = null;
     private timer: ReturnType<typeof setTimeout> | undefined;
 
     /**
@@ -109,9 +111,11 @@ export class MediaClick {
         return this.origin === null ? null : (this.clock.now() - this.origin) * this.rate;
     }
 
-    setMap(map: MediaMap | null): void {
+    setMap(map: MediaMap | null, previewMark: number | null = null): void {
         this.map = map;
         this.cancelPending();
+        this.previewMark = previewMark;
+        this.bell = null;
         this.poll();
     }
 
@@ -183,6 +187,10 @@ export class MediaClick {
         }
 
         if (this.origin === null) {
+            // A mark on the first beat can arrive before the clock has enough samples.
+            if (this.enabled && this.previewMark !== null && !this.bell && Math.abs(reading.ms - this.previewMark) <= LATE_MS) {
+                this.scheduleBell(now);
+            }
             this.set(!this.hasBeenStable ? "preparing" : now - this.suspendedAt > LOST_MS ? "lost" : "realigning");
         } else if (!this.map) {
             this.set("none");
@@ -223,6 +231,10 @@ export class MediaClick {
         return this.isExact ? origins[origins.length >> 1] : origins[0];
     }
 
+    private scheduleBell(at: number): void {
+        this.bell = { at, cancel: this.clock.mark?.(at) ?? this.clock.click(at, true) };
+    }
+
     private schedule(now: number): void {
         this.clicks = this.clicks.filter(({ at }) => at > now - 1000);
         if (!this.enabled) {
@@ -231,9 +243,13 @@ export class MediaClick {
         const position = this.position!;
         const latency = this.clock.latency();
         const last = position + (LOOKAHEAD_MS + latency) * this.rate;
+        if (this.previewMark !== null && !this.bell && this.previewMark <= last && this.previewMark >= position - LATE_MS * this.rate) {
+            this.scheduleBell(Math.max(now, this.origin! + this.previewMark / this.rate - latency));
+        }
         const beats = this.map!.beats;
         for (let i = firstBeatFrom(beats, position - LATE_MS * this.rate); i < beats.length && beats[i].ms <= last; i++) {
             const beat = beats[i];
+            if (this.previewMark !== null && Math.abs(beat.ms - this.previewMark) <= LATE_MS * this.rate) continue;
             if (this.range && (beat.tick < this.range.startTick || beat.tick >= this.range.endTick)) {
                 continue;
             }
@@ -247,6 +263,10 @@ export class MediaClick {
 
     private cancelPending(): void {
         const now = this.clock.now();
+        if (this.bell && this.bell.at > now) {
+            this.bell.cancel();
+            this.bell = null;
+        }
         this.clicks.filter(({ at }) => at > now).forEach(({ cancel }) => cancel());
         this.clicks = this.clicks.filter(({ at }) => at <= now);
     }

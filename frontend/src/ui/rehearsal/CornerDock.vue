@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 
-/** A corner over the bar for the strumming guide and, under it, the video. Nothing goes over the video (N13). */
-defineProps<{ side: "right" | "left"; empty: boolean }>();
+/**
+ * A corner over the bar for the strumming guide and the video: side by side, with the video at the edge,
+ * or the video under the guide where both do not fit. Nothing goes over the video (N13).
+ */
+defineProps<{ side: "right" | "left"; empty: boolean; hasBoth: boolean }>();
 const emit = defineEmits<{ height: [pixels: number]; move: [] }>();
 
 const dock = ref<HTMLElement>();
@@ -12,7 +15,7 @@ onBeforeUnmount(() => size.disconnect());
 </script>
 
 <template>
-    <div ref="dock" class="corner-dock rehearsal-dark" :class="[side, { empty }]">
+    <div ref="dock" class="corner-dock rehearsal-dark" :class="[side, { empty, both: hasBoth }]">
         <button v-if="!empty" type="button" class="move" :aria-label="side === 'right' ? 'Move to the left corner' : 'Move to the right corner'"
             :title="side === 'right' ? 'Move to the left corner' : 'Move to the right corner'" @click="$emit('move')"><font-awesome-icon icon="arrow-right-arrow-left" /></button>
         <slot />
@@ -35,6 +38,33 @@ onBeforeUnmount(() => size.disconnect());
     &.left {
         left: 0;
         align-items: flex-start;
+    }
+}
+
+// The guide is up to 640 pixels wide and the video 356. Tab.vue raises the notices from the same width.
+@media (min-width: 1020px) {
+    .corner-dock.both {
+        flex-direction: row;
+        align-items: flex-end;
+
+        &.left {
+            flex-direction: row-reverse;
+        }
+
+        :deep(.player-container) {
+            flex: none;
+        }
+
+        .move {
+            position: absolute;
+            bottom: 100%;
+        }
+        &.right .move {
+            right: 0;
+        }
+        &.left .move {
+            left: 0;
+        }
     }
 }
 

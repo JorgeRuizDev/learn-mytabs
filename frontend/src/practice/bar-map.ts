@@ -49,6 +49,16 @@ export interface NoteSpan {
     barLength: number;
 }
 
+/** A moment of the music that is still the same one when the ticks change, as with other repeats. */
+export interface Place {
+    /** Written bar, zero-based */
+    bar: number;
+    /** Which time that bar is played, zero-based */
+    pass: number;
+    /** Ticks from its start */
+    offset: number;
+}
+
 const DEFAULT_BPM = 120;
 
 export class BarMap {
@@ -74,6 +84,19 @@ export class BarMap {
     /** First time a written bar is played. */
     first(index: number): PlayedBar | undefined {
         return this.bars.find((bar) => bar.index === index);
+    }
+
+    placeOf(tick: number): Place | null {
+        const position = this.positionAt(tick);
+        const bar = this.bars[position];
+        return bar ? { bar: bar.index, pass: this.bars.slice(0, position).filter(({ index }) => index === bar.index).length, offset: Math.max(0, tick - bar.start) } : null;
+    }
+
+    /** Null when the score no longer has that place. Without that pass it is the first one. */
+    tickOf({ bar, pass, offset }: Place): number | null {
+        const passes = this.bars.filter(({ index }) => index === bar);
+        const found = passes[pass] ?? passes[0];
+        return found && offset >= 0 && found.start + offset < found.end ? found.start + offset : null;
     }
 
     /** Written tempo in force at the tick, also when it was set many bars before. */

@@ -8,15 +8,18 @@ const route = useRoute();
 // @ts-ignore
 const version = ref(appVersion);
 const hideFooter = computed(() => route.meta?.hideFooter);
+// Updating the descriptive song slug must not reload the player.
+const viewKey = computed(() => route.name === "editor" ? route.path : route.name === "tab"
+    ? route.fullPath.replace(route.path, `/tab/${route.params.id}`) : route.fullPath);
 </script>
 
 <template>
     <div>
         <!-- Add :key to disable vue router re-use the same component -->
-        <router-view :key="route.fullPath" />
+        <router-view :key="viewKey" />
 
         <footer v-if="!hideFooter" class="my-5">
-            It's MyTabs
+            Learn MyTabs · fork of It's MyTabs
             <span class="version me-3">{{ version }}</span>
             <a href="https://github.com/louislam/its-mytabs" target="_blank">GitHub</a>
         </footer>

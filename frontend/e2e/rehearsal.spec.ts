@@ -218,6 +218,41 @@ test("the lyrics of the voice are over the guitar, apart, and the sections are w
     }
 });
 
+test("CA-R68 the sections can be read whole: under the pointer, and in a list on small screens", async ({ page }) => {
+    await browserLibrary(page);
+    await importFile(page, "a.gp", sungScore());
+    const strip = page.locator(".strip .song");
+    const whole = page.locator(".strip .whole-name strong");
+    for (const name of ["Parte 2", "Parte 14"]) {
+        await button(page, name).hover();
+        await expect(whole).toHaveText(name);
+        const [box, limits] = [(await whole.boundingBox())!, (await strip.boundingBox())!];
+        expect(box.x).toBeGreaterThanOrEqual(limits.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(limits.x + limits.width + 1);
+    }
+    await page.mouse.move(5, 300);
+    await expect(whole).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const list = page.getByRole("dialog", { name: "Sections" });
+    await button(page, "Sections: Parte 1").click();
+    await expect(list.getByRole("button")).toHaveCount(14);
+    await expect(list.getByRole("button", { name: "Parte 1 Bar 1", exact: true })).toBeFocused();
+    // The same button closes it, and Escape too
+    await button(page, "Sections: Parte 1").click();
+    await expect(list).toHaveCount(0);
+    await button(page, "Sections: Parte 1").click();
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(button(page, "Sections: Parte 1")).toBeFocused();
+
+    await button(page, "Sections: Parte 1").click();
+    await list.getByRole("button", { name: "Parte 9 Bar 25", exact: true }).click();
+    await expect(list).toHaveCount(0);
+    await expect(button(page, "Sections: Parte 9")).toBeVisible();
+    expect(Math.abs(await tickPosition(page) - 24 * 3840)).toBeLessThan(5);
+});
+
 test("CA-R68 the top bar leads to the library, and to the next song of the last view", async ({ page }) => {
     await browserLibrary(page);
     await importFile(page, "a.gp", scoreA());

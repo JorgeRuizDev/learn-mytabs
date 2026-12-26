@@ -1,6 +1,6 @@
 // Strumming guide: what it reads from a score, what it guesses and what the musician assigns.
 import { assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
-import { assign, countOf, divisionsFor, guess, guideFor, newPattern, parseBars, patternFor, removePattern, type StrumBook } from "../frontend/src/practice/strum.ts";
+import { assign, countOf, divisionsFor, guess, guideFor, newPattern, parseBars, parsePattern, patternFor, patternText, removePattern, type StrumBook } from "../frontend/src/practice/strum.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
@@ -9,7 +9,7 @@ const { readTextChords } = await import("../frontend/src/practice/chord-marks.ts
 const { readAttacks, readFingering } = await import("../frontend/src/practice/strum-score.ts");
 
 const four = { numerator: 4, denominator: 4 };
-const ARROWS = { down: "↓", up: "↑", none: "·" };
+const ARROWS = { down: "↓", up: "↑", none: "·", muted: "×" };
 const show = (bar: ReturnType<typeof guess>) => bar.steps.map(({ stroke }) => ARROWS[stroke]).join(" ");
 
 /** Through Guitar Pro, as an imported file */
@@ -108,4 +108,21 @@ Deno.test("CA-R70 bars are typed as numbers and ranges", () => {
     for (const text of ["", "0", "3-11", "a", "4-2"]) {
         assertThrows(() => parseBars(text, 10));
     }
+});
+
+Deno.test("Guitar Pro text strokes survive a GP export and are read by the guide", () => {
+    const guitar = track('\\ts 4 4 3.3.4{txt "↑"} 3.3.4{txt "↓"} 3.3.4{txt "V"} 3.3.4{txt "⊓"}');
+    assertEquals(show(guess(readAttacks(guitar, 0), four)), "↑ ↓ ↑ ↓");
+});
+
+Deno.test("A shared pattern keeps accents and muted strokes when trimmed or repeated", () => {
+    const pattern = parsePattern("U>DxD-UD-", newPattern("Verse", four, 8, false));
+    const book = assign({ patterns: [pattern], assignments: [] }, 0, [0, 1], pattern.id);
+    assertEquals(patternText(pattern), "U>DxD-UD-");
+    const short = guideFor(book, 0, 0, { numerator: 3, denominator: 4 }, []);
+    const long = guideFor(book, 0, 1, { numerator: 5, denominator: 4 }, []);
+    assertEquals(show(short), "↑ ↓ × ↓ · ↑");
+    assertEquals(show(long), "↑ ↓ × ↓ · ↑ ↓ · ↑ ↓");
+    assertEquals(long.steps.flatMap((step, i) => step.accent ? [i] : []), [1, 9]);
+    assertThrows(() => parsePattern("U>-D", pattern));
 });

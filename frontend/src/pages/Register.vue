@@ -58,7 +58,7 @@ export default defineComponent({
     <div class="form-container" data-cy="setup-form">
         <div class="form">
             <form @submit.prevent="submit">
-                <h1 class="mb-4">MyTabs</h1>
+                <h1 class="mb-4">Learn MyTabs</h1>
 
                 <p class="mt-3">
                     {{ $t("Create your admin account") }}

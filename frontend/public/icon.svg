@@ -1,32 +1,5 @@
-<svg width="512" height="512" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-        <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" style="stop-color: #6b71f2; stop-opacity: 1" />
-            <stop offset="100%" style="stop-color: #3b3bb1; stop-opacity: 1" />
-        </linearGradient>
-    </defs>
-
-    <rect width="512" height="512" fill="url(#bgGradient)" />
-
-    <text
-        x="50%"
-        y="225"
-        text-anchor="middle"
-        fill="white"
-        font-family="Segoe UI"
-        font-weight="700"
-        font-size="100"
-        style="letter-spacing: -2px"
-    >It's</text>
-
-    <text
-        x="50%"
-        y="340"
-        text-anchor="middle"
-        fill="white"
-        font-family="Segoe UI"
-        font-weight="700"
-        font-size="100"
-        style="letter-spacing: -3px"
-    >MyTabs</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#292bb0"/>
+  <path d="M24 37h80M24 52h80M24 67h80M24 82h80M24 97h80" fill="none" stroke="#a9b5ff" stroke-width="3" stroke-linecap="round"/>
+  <path d="M46 30v48a11 11 0 1 1-7-10V39l43-10v39a11 11 0 1 1-7-10V22z" fill="#fff"/>
 </svg>

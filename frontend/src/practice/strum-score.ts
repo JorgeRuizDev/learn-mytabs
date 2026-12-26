@@ -7,19 +7,28 @@ import type { Attack } from "./strum.ts";
 const PICK = { 1: "up", 2: "down" } as const;
 const BRUSH = { 1: "up", 2: "down", 3: "up", 4: "down" } as const;
 
+function textStroke(text: string | null | undefined): Attack["written"] {
+    const symbol = text?.trim().replace(/\uFE0F/g, "");
+    if (!symbol) return;
+    if (/^(?:↑|⇧|⬆|[vV∨∧])$/.test(symbol)) return "up";
+    if (/^(?:↓|⇩|⬇|⊓|Π|П|┌─┐|∏)$/.test(symbol)) return "down";
+}
+
 /** Struck beats of a bar. Notes struck at once are one attack, and tied ones none. */
 export function readAttacks(track: model.Track, bar: number): Attack[] {
     const attacks = new Map<number, Attack>();
     for (const voice of track.staves[0].bars[bar]?.voices ?? []) {
         for (const beat of voice.beats) {
-            if (beat.graceType || !beat.notes.some((note) => !note.isTieDestination)) {
+            const notes = beat.notes.filter((note) => !note.isTieDestination);
+            if (beat.graceType || !notes.length) {
                 continue;
             }
             const tick = Math.round(beat.displayStart);
-            const written = PICK[beat.pickStroke as 1 | 2] ?? BRUSH[beat.brushType as 1 | 2 | 3 | 4];
-            if (!attacks.get(tick)?.written) {
-                attacks.set(tick, written ? { tick, written } : { tick });
-            }
+            const direction = PICK[beat.pickStroke as 1 | 2] ?? BRUSH[beat.brushType as 1 | 2 | 3 | 4] ?? textStroke(beat.text);
+            const written = notes.every((note) => note.isDead) ? "muted" : direction;
+            const previous = attacks.get(tick);
+            const accent = previous?.accent || notes.some((note) => note.accentuated === 1 || note.accentuated === 2);
+            attacks.set(tick, { tick, written: previous?.written ?? written, accent });
         }
     }
     return [...attacks.values()].sort((a, b) => a.tick - b.tick);

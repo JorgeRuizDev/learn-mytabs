@@ -3,7 +3,10 @@ import { defineComponent, type PropType } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import type { BarMap } from "../practice/bar-map.ts";
 import type { CueTiming } from "../practice/cue-guide.ts";
-import { type Cue, type CueCandidate, cueFromCandidate, type LeadUnit, leadUnits, MAX_CUES, newCandidates, newCue, reduce, sortCues, usualClicks, withClicks } from "../practice/cues.ts";
+import {
+    type Cue, type CueCandidate, cueFromCandidate, cuePlacements, type LeadUnit, leadUnits, MAX_CUES, newCandidates, newCue, reduce, sortCues, usualClicks,
+    withClicks, withCuePlacements,
+} from "../practice/cues.ts";
 import { countOf } from "../practice/strum.ts";
 import { DEFAULT_VOICE, voices } from "../practice/voice-list.ts";
 import { installVoice, isInstalled } from "../practice/voice.ts";
@@ -25,7 +28,7 @@ export default defineComponent({
         map: { type: Object as PropType<BarMap>, required: true },
         /** Where a new cue goes */
         cursorBar: { type: Number, required: true },
-        canUndo: { type: Boolean, required: true },
+        selectedBars: { type: Array as PropType<number[]>, required: true },
         timing: { type: Function as PropType<(cue: Cue) => CueTiming>, required: true },
         preview: { type: Function as PropType<(cue: Cue) => Promise<string>>, required: true },
         /** Keeps the recording of a cue. Answers with its key. */
@@ -36,7 +39,7 @@ export default defineComponent({
         /** Changes when the times do, to show them again */
         version: { type: String, required: true },
     },
-    emits: ["change", "undo", "installed", "export", "close"],
+    emits: ["change", "installed", "close"],
     data() {
         return { leadUnits, voices, selected: "", newLabel: "", installing: null as number | null, notice: "",
             /** Texts found in a score, null when not importing */
@@ -49,6 +52,12 @@ export default defineComponent({
         cue(): Cue | undefined {
             return this.cues.find(({ id }) => id === this.selected);
         },
+        assigned() {
+            return this.cue ? cuePlacements(this.cue) : [];
+        },
+        availableBars() {
+            return this.selectedBars.filter((bar) => !this.assigned.some((place) => place.bar === bar && place.status === "ok"));
+        },
         times(): Map<string, CueTiming> {
             void this.version;
             return new Map(this.cues.map((cue) => [cue.id, this.timing(cue)]));
@@ -58,7 +67,7 @@ export default defineComponent({
         },
         /** Places inside the bar of the cue: sixteenths and triplets, and its own when it is another one */
         places(): { value: string; label: string }[] {
-            const bar = this.cue && this.map.first(this.cue.bar);
+            const bar = this.cue && this.map.first(this.assigned.length ? this.cue.bar : this.cursorBar);
             if (!bar) {
                 return [];
             }
@@ -123,20 +132,21 @@ export default defineComponent({
             return `${num}/${den}`;
         },
         where(cue: Cue): string {
-            const bar = this.map.first(cue.bar);
-            const beat = bar ? 1 + (cue.position.num * bar.denominator) / cue.position.den : 1;
-            return `${cue.bar + 1}.${Number(beat.toFixed(2))}`;
+            const places = cuePlacements(cue);
+            return places.length ? places.map(({ bar }) => bar + 1).join(", ") : "Unassigned";
         },
         trackName(track: number | undefined): string {
             return track === undefined ? "Everyone" : this.tracks.find(({ id }) => id === track)?.name ?? `Track ${track + 1}`;
         },
         add() {
-            if (this.cues.length >= MAX_CUES) {
+            if (this.cues.length >= MAX_CUES || this.selectedBars.length > MAX_CUES) {
                 notify({ type: "error", text: `A song has room for ${MAX_CUES} cues.` });
                 return;
             }
             const before = this.map.first(this.cursorBar - 1) ?? this.map.first(this.cursorBar);
-            const cue = newCue(this.cursorBar, this.newLabel, withClicks(usualClicks(before)));
+            const initial = newCue(this.cursorBar, this.newLabel, withClicks(usualClicks(before)));
+            const bars = [...this.selectedBars].sort((a, b) => a - b);
+            const cue = withCuePlacements(initial, bars.map((bar) => ({ bar, status: "ok" })));
             this.newLabel = "";
             this.selected = cue.id;
             this.$emit("change", [...this.cues, cue]);
@@ -144,15 +154,27 @@ export default defineComponent({
         update(change: Partial<Cue>, id = this.selected) {
             this.$emit("change", this.cues.map((cue) => cue.id === id ? { ...cue, ...change } : cue));
         },
-        /** Choosing a place also settles a cue that lost its own. */
-        moveTo(bar: number, position = this.cue!.position) {
-            const target = this.map.first(Math.max(0, Math.min(bar, this.map.barCount - 1)))!;
-            const isInside = position.num / position.den < target.numerator / target.denominator;
-            this.update({ bar: target.index, position: isInside ? position : { num: 0, den: 1 }, status: "ok" });
+        assignBars() {
+            const places = new Map(this.assigned.map((place) => [place.bar, place]));
+            for (const bar of this.availableBars) places.set(bar, { bar, status: "ok" });
+            if (places.size > MAX_CUES) {
+                notify({ type: "error", text: `A cue can be assigned to at most ${MAX_CUES} bars.` });
+                return;
+            }
+            this.update(withCuePlacements(this.cue!, [...places.values()].sort((a, b) => a.bar - b.bar)));
+        },
+        unassign(bar: number) {
+            this.update(withCuePlacements(this.cue!, this.assigned.filter((place) => place.bar !== bar)));
+        },
+        openOptions() {
+            (this.$refs.options as HTMLDialogElement[])[0].showModal();
+        },
+        closeOptions() {
+            (this.$refs.options as HTMLDialogElement[])[0].close();
         },
         setPlace(value: string) {
             const [num, den] = value.split("/").map(Number);
-            this.moveTo(this.cue!.bar, { num, den });
+            this.update({ position: { num, den } });
         },
         setLead(value: string, unit = this.cue!.lead.unit) {
             const number = Number(value);
@@ -172,6 +194,7 @@ export default defineComponent({
             this.update({ [key]: numbers });
         },
         duplicate(cue: Cue) {
+            this.closeOptions();
             const copy = { ...JSON.parse(JSON.stringify(cue)), id: crypto.randomUUID(), source: undefined };
             this.selected = copy.id;
             this.$emit("change", this.cues.toSpliced(this.cues.indexOf(cue) + 1, 0, copy));
@@ -259,10 +282,9 @@ export default defineComponent({
 </script>
 
 <template>
-    <div class="cue-panel" @keydown.stop="$event.key === 'Escape' && $emit('close')">
+    <div class="cue-panel" @keydown.esc="$emit('close')">
         <div class="header">
             <strong>Cues</strong>
-            <button type="button" class="btn btn-sm btn-secondary" v-if="canUndo" @click='$emit("undo")'>Undo</button>
             <button type="button" class="btn-close ms-auto" aria-label="Close" @click='$emit("close")'></button>
         </div>
 
@@ -277,7 +299,7 @@ export default defineComponent({
 
         <form class="new-cue" @submit.prevent="add()">
             <input class="form-control" aria-label="New cue" placeholder="What comes, such as Chorus" maxlength="512" required v-model.trim="newLabel" />
-            <button class="btn btn-primary" :disabled="!newLabel">Add at bar {{ cursorBar + 1 }}</button>
+            <button class="btn btn-primary" :disabled="!newLabel">{{ selectedBars.length === 1 ? `Add at bar ${cursorBar + 1}` : selectedBars.length ? `Add to ${selectedBars.length} bars` : "Create cue" }}</button>
         </form>
 
         <div class="voice-needed" v-for="voice in needed" :key="voice.id">
@@ -291,22 +313,33 @@ export default defineComponent({
         <ul>
             <li v-for="item in sorted" :key="item.id" :class="{ active: item.id === selected, off: !item.enabled }">
                 <button type="button" class="name" :aria-expanded="item.id === selected" @click="selected = item.id === selected ? '' : item.id">
-                    <span class="where">{{ where(item) }}</span>
                     <span class="label">{{ item.label }}</span>
-                    <small>{{ item.track === undefined ? "" : trackName(item.track) }}{{ item.status === "pending" ? " · needs a new place" : "" }}{{ item.enabled ? "" : " · off" }}</small>
+                    <small>{{ where(item) }} {{ item.track === undefined ? "" : " · " + trackName(item.track) }}{{ item.status === "pending" ? " · needs a new place" : "" }}{{ item.enabled ? "" : " · off" }}</small>
                 </button>
                 <button type="button" class="btn btn-sm btn-secondary" :aria-label="`Listen to ${item.label}`" @click="hear(item)">Listen</button>
 
                 <div class="editor" v-if="item.id === selected && cue" role="group" :aria-label="`Edit ${cue.label}`">
                     <label class="wide">Text<TextField class="form-control" maxlength="512" :value="cue.label" @commit="$event && update({ label: $event })" /></label>
-                    <label>Bar<NumberField class="form-control" min="1" :max="map.barCount" step="1" :value="cue.bar + 1" @commit="moveTo(Number($event) - 1)" /></label>
+                    <div class="wide placements">
+                        <button type="button" class="btn btn-sm btn-primary" :disabled="!availableBars.length" @click="assignBars()">
+                            {{ selectedBars.length === 1 ? `Use at bar ${cursorBar + 1}` : "Use in selected bars" }}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-secondary" v-for="place in assigned" :key="place.bar"
+                            :aria-label="`Remove from bar ${place.bar + 1}`" @click="unassign(place.bar)">
+                            {{ place.bar + 1 }}{{ place.status === "pending" ? " · pending" : "" }} ×
+                        </button>
+                    </div>
                     <label>Clicks before<select class="form-select" aria-label="Clicks before" :value="cue.clicks" @change="setClicks(Number(valueOf($event)))">
                         <option v-for="count in clickChoices" :key="count" :value="count">{{ count || "None" }}</option>
                     </select></label>
                     <label class="wide choice"><input type="checkbox" class="form-check-input" :checked="cue.voice" @change="update({ voice: isChecked($event) })" /> Say it aloud</label>
 
-                    <details class="wide">
-                        <summary>More options</summary>
+                    <button type="button" class="btn btn-secondary" @click="openOptions()">Advanced options</button>
+                    <dialog ref="options" :aria-label="`Advanced options for ${cue.label}`" @keydown.stop>
+                        <div class="header">
+                            <strong>{{ cue.label }}</strong>
+                            <button type="button" class="btn-close ms-auto" aria-label="Close advanced options" @click="closeOptions()"></button>
+                        </div>
                         <div class="fields">
                             <label>Beat<select class="form-select" aria-label="Beat" :value="placeOf(cue)" @change="setPlace(valueOf($event))">
                                 <option v-for="place in places" :key="place.value" :value="place.value">{{ place.label }}</option>
@@ -344,7 +377,8 @@ export default defineComponent({
                             </div>
                             <button type="button" class="btn btn-sm btn-secondary" @click="duplicate(cue)">Duplicate</button>
                         </div>
-                    </details>
+                        <button type="button" class="btn btn-primary mt-3" @click="closeOptions()">Done</button>
+                    </dialog>
 
                     <p class="wide hint" role="status">{{ summary }}</p>
                     <p class="wide problem" v-if="problem">
@@ -352,7 +386,6 @@ export default defineComponent({
                         <button type="button" class="btn btn-sm btn-secondary" v-if="times.get(cue.id)?.choice.reason === 'too long'" @click="startEarlier()">Start earlier</button>
                     </p>
                     <div class="wide actions">
-                        <button type="button" class="btn btn-sm btn-secondary" v-if="cue.status === 'pending'" @click="moveTo(cursorBar)">Move to bar {{ cursorBar + 1 }}</button>
                         <button type="button" class="btn btn-sm btn-danger" @click="remove(cue)">Delete</button>
                     </div>
                 </div>
@@ -361,7 +394,6 @@ export default defineComponent({
         <p class="hint" role="status" v-if="notice">{{ notice }}</p>
         <div class="footer">
             <button type="button" class="btn btn-sm btn-link" @click="find()">Import from score…</button>
-            <button type="button" class="btn btn-sm btn-link" @click='$emit("export")'>Export…</button>
         </div>
     </div>
 </template>
@@ -450,8 +482,10 @@ li {
     }
 }
 
-.where {
-    min-width: 44px;
+.placements {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
 }
 
 small,
@@ -466,10 +500,18 @@ small,
     border-radius: 3px;
     background: var(--raised);
 
-    summary {
-        padding: 4px 0;
-        color: #9ecbff;
-    }
+}
+
+dialog {
+    width: 520px;
+    max-width: calc(100vw - 24px);
+    max-height: 90dvh;
+    padding: 0 16px 16px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    &::backdrop { background: rgb(0 0 0 / 65%); }
 }
 
 .editor,

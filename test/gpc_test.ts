@@ -32,6 +32,15 @@ const cues = [
     newCue(9, "Sin sitio", { status: "pending", tone: true, passes: [1, 2] }),
 ];
 
+Deno.test("GPC keeps the assignments of a reusable cue and allows an unassigned cue", async () => {
+    const data = manifest.parse(song({ cues: [
+        newCue(0, "Verse", { placements: [{ bar: 0, status: "ok" }, { bar: 4, status: "ok" }] }),
+        newCue(0, "Break", { placements: [] }),
+    ] }));
+    const opened = await unpack(await pack(data, new Map([[score, files.get(score)!]])));
+    assertEquals(opened.data.cues, data.cues);
+});
+
 function book(): StrumBook {
     const patterns = [newPattern("Suelto", { numerator: 4, denominator: 4 }, 8, false), newPattern("Alterno", { numerator: 3, denominator: 4 }, 12, true)];
     return assign({ patterns, assignments: [] }, 0, [4, 5], patterns[1].id);

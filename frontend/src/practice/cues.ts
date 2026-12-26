@@ -17,8 +17,10 @@ export interface Fraction {
 
 export interface Cue {
     id: string;
-    /** Written bar, zero-based */
+    /** Primary bar for editing. Older songs have only this bar. */
     bar: number;
+    /** A reusable cue has one set of options and a list of places in the score. */
+    placements?: CuePlacement[];
     /** From the start of the bar */
     position: Fraction;
     /** Track it is meant for, by index. Without one it is for everybody. */
@@ -47,6 +49,29 @@ export interface Cue {
     status: "ok" | "pending";
     /** Text of a score that it comes from */
     source?: string;
+}
+
+export interface CuePlacement {
+    bar: number;
+    status: Cue["status"];
+}
+
+export function cuePlacements(cue: Cue): CuePlacement[] {
+    return cue.placements ?? [{ bar: cue.bar, status: cue.status }];
+}
+
+export function withCuePlacements(cue: Cue, placements: CuePlacement[]): Cue {
+    const first = placements.find(({ status }) => status === "ok") ?? placements[0];
+    return { ...cue, placements, ...first };
+}
+
+/** Playback, score labels and Guitar Pro export operate on individual occurrences. */
+export function expandCues(cues: Cue[]): Cue[] {
+    return cues.flatMap((cue) => {
+        if (!cue.placements) return [cue];
+        const { placements, ...settings } = cue;
+        return placements.map((place) => ({ ...settings, ...place }));
+    });
 }
 
 export const MAX_CUES = 1000;
@@ -113,6 +138,7 @@ export function sortCues(cues: Cue[]): Cue[] {
 
 /** Why a cue has no place in the score, empty when it has one. */
 export function placeProblem(cue: Cue, map: BarMap): string {
+    if (cue.placements?.length === 0) return "Choose a bar for this cue.";
     if (cue.status === "pending") {
         return "The score changed. Choose where this cue goes.";
     }
@@ -213,7 +239,7 @@ export function cueFromCandidate({ text, bar, position, track }: CueCandidate): 
 /** The candidates that the cues do not have yet. Importing the same file twice adds nothing. */
 export function newCandidates(candidates: CueCandidate[], cues: Cue[], trackNames: string[]): CueCandidate[] {
     const key = (text: string, bar: number, position: Fraction, track?: number) => JSON.stringify([text, bar, positionTicks(position), track ?? -1]);
-    const known = new Set(cues.flatMap((cue) => {
+    const known = new Set(expandCues(cues).flatMap((cue) => {
         const texts = [cueText(cue, cue.track === undefined ? "" : trackNames[cue.track]), ...(cue.source ? [cue.source] : [])];
         return texts.map((text) => key(text, cue.bar, cue.position, cue.track));
     }));

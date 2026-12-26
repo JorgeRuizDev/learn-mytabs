@@ -6,7 +6,7 @@
  */
 import { TICKS_PER_WHOLE } from "./cues.ts";
 
-export const strokes = ["down", "up", "none"] as const;
+export const strokes = ["down", "up", "none", "muted"] as const;
 export type Stroke = (typeof strokes)[number];
 export const MAX_STEPS = 192;
 export const MAX_PATTERNS = 256;
@@ -24,6 +24,7 @@ export interface StrumPattern extends Meter {
     /** Steps per whole note */
     division: number;
     strokes: Stroke[];
+    accents?: number[];
 }
 
 export interface StrumAssignment {
@@ -54,12 +55,14 @@ export function divisionsFor(meter: Meter): number[] {
 export interface Attack {
     /** From the start of the bar */
     tick: number;
-    written?: "down" | "up";
+    written?: "down" | "up" | "muted";
+    accent?: boolean;
 }
 
 export interface GuideStep {
     tick: number;
     stroke: Stroke;
+    accent?: boolean;
     /** Where it comes from */
     from: "pattern" | "score" | "guess";
     count: string;
@@ -116,28 +119,35 @@ export function guess(attacks: Attack[], meter: Meter, division = divisionOf(att
         const attack = byStep.get(i);
         // A written stroke does not change the phase of the others
         const stroke: Stroke = !attack ? "none" : attack.written ?? (i % 2 ? "up" : "down");
-        return { ...step, stroke, from: attack?.written ? "score" as const : "guess" as const };
+        return { ...step, stroke, accent: attack?.accent, from: attack?.written ? "score" as const : "guess" as const };
     });
     return { steps, division, offGrid };
 }
 
 export function fits(pattern: Meter, meter: Meter): boolean {
-    return pattern.numerator === meter.numerator && pattern.denominator === meter.denominator;
+    return pattern.numerator === meter.numerator;
 }
 
-export function patternFor(book: StrumBook, track: number, bar: number, meter: Meter): StrumPattern | undefined {
+export function patternFor(book: StrumBook, track: number, bar: number, meter?: Meter): StrumPattern | undefined {
     const assigned = book.assignments.find((assignment) => assignment.track === track && assignment.bar === bar && assignment.status === "ok");
     const pattern = assigned && book.patterns.find(({ id }) => id === assigned.pattern);
-    return pattern && fits(pattern, meter) ? pattern : undefined;
+    return pattern && (!meter || fits(pattern, meter)) ? pattern : undefined;
 }
 
 export function guideFor(book: StrumBook, track: number, bar: number, meter: Meter, attacks: Attack[], division?: number): GuideBar {
-    const pattern = patternFor(book, track, bar, meter);
+    const pattern = patternFor(book, track, bar);
     if (!pattern) {
         return guess(attacks, meter, division);
     }
-    const steps = grid(meter, pattern.division).map((step, i) => ({ ...step, stroke: pattern.strokes[i], from: "pattern" as const }));
-    return { steps, division: pattern.division, pattern, offGrid: 0 };
+    // Keep the subdivision of each pulse, even when the time signature changes.
+    const perPulse = pattern.strokes.length / pattern.numerator;
+    const subdivision = perPulse * meter.denominator;
+    const accents = new Set(pattern.accents);
+    const steps = grid(meter, subdivision).map((step, i) => {
+        const index = i % pattern.strokes.length;
+        return { ...step, stroke: pattern.strokes[index], accent: accents.has(index), from: "pattern" as const };
+    });
+    return { steps, division: subdivision, pattern, offGrid: 0 };
 }
 
 /** Empty, or alternating from down. */
@@ -199,5 +209,29 @@ export const divisionNames: Record<number, string> = {
 /** The same strokes on other steps. Those that have no step there are lost. */
 export function withDivision(pattern: StrumPattern, division: number): StrumPattern {
     const steps = Array.from({ length: stepCount({ ...pattern, division }) }, (_, i) => pattern.strokes[(i * pattern.division) / division] ?? "none");
-    return { ...pattern, division, strokes: steps };
+    const accents = pattern.accents?.map((i) => i * division / pattern.division).filter(Number.isInteger);
+    return { ...pattern, division, strokes: steps, accents };
+}
+
+const symbols: Record<Stroke, string> = { up: "U", down: "D", muted: "x", none: "-" };
+
+export function patternText(pattern: StrumPattern): string {
+    return pattern.strokes.map((stroke, i) => (pattern.accents?.includes(i) ? ">" : "") + symbols[stroke]).join("");
+}
+
+export function parsePattern(text: string, pattern: StrumPattern): StrumPattern {
+    const sequence = text.replace(/\s/g, "").toUpperCase();
+    if (!/^(?:>?[UDX]|-)+$/.test(sequence)) throw new Error("Use U, D, x, - and > before an accented stroke.");
+    const steps: Stroke[] = [];
+    const accents: number[] = [];
+    for (const token of sequence.match(/>?[UDX-]/g)!) {
+        if (token.startsWith(">")) accents.push(steps.length);
+        const symbol = token.at(-1);
+        steps.push(symbol === "U" ? "up" : symbol === "D" ? "down" : symbol === "X" ? "muted" : "none");
+    }
+    const division = steps.length * pattern.denominator / pattern.numerator;
+    if (steps.length > MAX_STEPS || division > MAX_STEPS || !Number.isInteger(division)) {
+        throw new Error("Choose a sequence that fills the bar or change the number of pulses.");
+    }
+    return { ...pattern, strokes: steps, accents, division };
 }

@@ -177,14 +177,14 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R11 | ✅ Hecho | Clic sitúa, doble clic inicia. Salto por compás y sección, reanudar, volver al comienzo y parada al final. CA-R11 aprobado el 26-12-2026. | — |
+| R11 | ✅ Hecho | Clic sitúa, doble clic inicia. Salto por compás y sección, reanudar, volver al comienzo y parada al final. Al abrir una canción, el cursor y la página van a la última posición, que se guarda en este navegador. CA-R11 aprobado el 26-12-2026. | — |
 | R12 | ✅ Hecho | El desplazamiento manual detiene el seguimiento sin cortar el sonido y un botón vuelve al pulso actual. CA-R12 aprobado el 26-12-2026. | — |
 | R13 | ✅ Hecho | Selección entre dos notas con arrastre, tiradores, Mayús + flechas y Mayús + clic. El botón muestra ambos extremos y recupera el último bucle si el cursor está dentro. Se guarda con la canción. Salir del bucle no salta de posición. CA-R13 aprobado el 26-12-2026 con las reglas nuevas. | Las repeticiones escritas dentro del bucle suenan como están escritas (R33). |
 | R14 | ✅ Hecho | 0–8 compases, contar o no en cada vuelta, contador visible y cancelación, con todas las fuentes. Usa el sonido y el volumen del metrónomo. Retroceso mientras suena vuelve a contar. Las opciones anteriores de clics por compás se ignoran al abrir. CA-R14 y el caso de 75 % con cuenta por vuelta aprobados el 26-12-2026 con las reglas nuevas. También con audio y con un reproductor de vídeo simulado. | Confirmar la cuenta de 6/8, 9/8 y 12/8, en negras con puntillo (Q07). El metrónomo de la síntesis da corcheas en esos compases. |
 | R15 | ✅ Hecho | Metrónomo con síntesis, audio y vídeo, con acento en el primer pulso. Con grabación necesita al menos dos marcas confirmadas y, si no, dice qué falta. CA-R15 aprobado el 26-12-2026 con audio: cuatro clics a 500 ms en 4 y tres a 667 ms en 5. | Medir los clics con el sintetizador. |
 | R16 | ✅ Hecho | BPM y porcentaje escritos en la barra, pasos de un BPM, saltos de 50 a 100 % y restablecer, guardado por tablatura. Un valor fuera de rango no se aplica. CA-R16 aprobado el 26-12-2026 con las reglas nuevas. | La altura la conserva el sintetizador de alphaTab. No se ha medido el sonido. |
 | R17 | 🟡 Parcial | Transpone la escucha hasta 12 semitonos, sin cambiar la escritura ni la batería. Solo con síntesis. | Transponer la presentación y comprobar digitaciones. |
-| R18 | ✅ Hecho | Cambio de pista en marcha sin recargar, también con batería. Volumen, varios solos y silencio por pista, volumen y silencio generales y restablecer mezcla. Cada fila dice por qué no se oye. CA-R18 aprobado el 26-12-2026. | — |
+| R18 | ✅ Hecho | Cambio de pista en marcha sin recargar, también con batería. Volumen, varios solos y silencio por pista, volumen y silencio generales y restablecer mezcla. Cada fila dice por qué no se oye y si tiene notas en ese momento. Las pistas no seleccionadas suenan al 40 % de su nivel, sin cambiar el volumen guardado; se quita con «Lower the others». CA-R18 aprobado el 26-12-2026. | — |
 | R19 | 🟡 Parcial | Interruptor «Multipista» en el panel de pistas. Varias pistas alineadas con un solo cursor, con la mezcla aparte. | Ejecutar CA-R19 completo con la obra M. |
 | R20 | ❌ Falta | — | Todo. |
 | R21 | ❌ Falta | — | Todo. |

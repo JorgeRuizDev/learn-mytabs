@@ -21,6 +21,7 @@ export interface MediaProblem {
 }
 
 export interface MediaEvents {
+    onCued?(): void;
     onTime(ms: number): void;
     onPlaying(): void;
     onPaused(): void;

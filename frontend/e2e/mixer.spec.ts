@@ -281,3 +281,53 @@ test("CA-R58 a recording has a master volume but no track levels", async ({ page
     await openTab(page, `audio-${AUDIO_FILENAME2}`);
     await expect.poll(volume).toBe(0.5);
 });
+
+test("CA-R18 the selected track stands out and the rows say which tracks sound", async ({ page, request }) => {
+    await openBand(page, request, ["Guitar 1", "Bass"]);
+    await page.getByLabel("Pan of Guitar 1").press("Home");
+    await page.getByLabel("Pan of Bass").press("End");
+    await record(page);
+    await page.evaluate(() => {
+        window.api.playbackRange = { startTick: 0, endTick: 3839 };
+    });
+    if (await page.getByRole("button", { name: "Loop", exact: true }).getAttribute("aria-pressed") === "false") {
+        await page.keyboard.press("l");
+    }
+    const sounding = (track: string) => row(page, track).locator(".sounding.on");
+    await expect(page.locator(".sounding.on")).toHaveCount(0);
+    await page.keyboard.press("Space");
+    await expect(sounding("Guitar 1")).toHaveCount(1);
+    await expect(sounding("Bass")).toHaveCount(1);
+    // Exactly a lap, because the notes fade away
+    const lap = async () => {
+        await page.waitForTimeout(300);
+        await page.evaluate(() => {
+            window.heardLimit = window.api.player.output.sampleRate * 4;
+            window.heard.fill(0);
+        });
+        await page.waitForFunction(() => window.heard[2] === window.heardLimit);
+        return await page.evaluate(() => [Math.sqrt(window.heard[0]), Math.sqrt(window.heard[1])]);
+    };
+    const lower = page.getByRole("switch", { name: "Lower the others" });
+    await expect(lower).toHaveAttribute("aria-checked", "true");
+    await expect(row(page, "Bass")).toContainText("Lowered");
+    const guitarLeads = await lap();
+    await lower.click();
+    const alike = await lap();
+    await lower.click();
+    await row(page, "Bass").getByRole("button", { name: "Bass", exact: true }).click();
+    await openMixer(page);
+    await expect(row(page, "Guitar 1")).toContainText("Lowered");
+    const bassLeads = await lap();
+    expect(guitarLeads[0] / alike[0]).toBeCloseTo(1, 1);
+    expect(guitarLeads[1] / alike[1]).toBeCloseTo(0.4, 1);
+    expect(bassLeads[0] / alike[0]).toBeCloseTo(0.4, 1);
+    expect(bassLeads[1] / alike[1]).toBeCloseTo(1, 1);
+    await expect(page.getByLabel("Volume of Guitar 1")).toHaveValue("50");
+
+    await row(page, "Guitar 1").getByRole("button", { name: "Mute" }).click();
+    await expect(sounding("Guitar 1")).toHaveCount(0);
+    await expect(sounding("Bass")).toHaveCount(1);
+    await page.keyboard.press("Space");
+    await expect(page.locator(".sounding.on")).toHaveCount(0);
+});

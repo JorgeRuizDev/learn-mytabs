@@ -3,7 +3,7 @@
  * Those that may have lost their place wait for the musician. They are never moved to another bar with the same number.
  */
 import type { model } from "@coderline/alphatab";
-import type { Cue } from "./cues.ts";
+import { type Cue, withCuePlacements } from "./cues.ts";
 import { matchTracks, type MixerTrack } from "./mixer.ts";
 import type { StrumBook } from "./strum.ts";
 
@@ -60,7 +60,15 @@ export function followScore(data: Anchored, tracks: { before: MixerTrack[]; afte
         }
         return { ...item, track };
     };
-    data.cues = data.cues.map(place);
+    data.cues = data.cues.map((cue) => {
+        if (!cue.placements) return place(cue);
+        const placements = cue.placements.map((item) => {
+            const { bar, status } = place({ ...item, track: cue.track });
+            return { bar, status };
+        });
+        const track = cue.track === undefined ? undefined : newIndex.get(cue.track) ?? cue.track;
+        return withCuePlacements({ ...cue, track }, placements);
+    });
     if (data.practice.strum) {
         data.practice.strum = { ...data.practice.strum, assignments: data.practice.strum.assignments.map(place) };
     }

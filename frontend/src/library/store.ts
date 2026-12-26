@@ -50,7 +50,7 @@ function open() {
             request.result.onversionchange = () => request.result.close();
             resolve(request.result);
         };
-        request.onblocked = () => reject(new Error("Close the other MyTabs windows and reload to update the library"));
+        request.onblocked = () => reject(new Error("Close the other Learn MyTabs windows and reload to update the library"));
         request.onerror = () => reject(request.error);
     });
 }

@@ -3,7 +3,7 @@ import { defineComponent, type PropType } from "vue";
 import type { GuideStep } from "../practice/strum.ts";
 
 const ORIGINS = { pattern: "from the pattern", score: "written in the score", guess: "by alternation" };
-const NAMES = { down: "down", up: "up", none: "no stroke" };
+const NAMES = { down: "down", up: "up", none: "no stroke", muted: "muted" };
 
 /** The strokes of a bar and where the music is (F28). */
 export default defineComponent({
@@ -46,8 +46,8 @@ export default defineComponent({
                 (this.$refs.steps as HTMLElement[])[active]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
             }
         },
-        describe({ count, stroke, from }: GuideStep, i: number): string {
-            return `${count || `Step ${i + 1}`}: ${NAMES[stroke]}${stroke === "none" ? "" : `, ${ORIGINS[from]}`}`;
+        describe({ count, stroke, from, accent }: GuideStep, i: number): string {
+            return `${count || `Step ${i + 1}`}: ${NAMES[stroke]}${accent ? ", accent" : ""}${stroke === "none" ? "" : `, ${ORIGINS[from]}`}`;
         },
     },
 });
@@ -74,7 +74,9 @@ export default defineComponent({
             >
                 <span class="count">{{ step.count }}</span>
                 <span class="box">
-                    <svg viewBox="0 0 24 24" v-if='step.stroke !== "none"'><path :d='step.stroke === "down" ? "M12 4v16M5 13l7 7 7-7" : "M12 20V4M5 11l7-7 7 7"' /></svg>
+                    <b class="accent" v-if="step.accent">&gt;</b>
+                    <b v-if="step.stroke === 'muted'">×</b>
+                    <svg viewBox="0 0 24 24" v-else-if='step.stroke !== "none"'><path :d='step.stroke === "down" ? "M12 4v16M5 13l7 7 7-7" : "M12 20V4M5 11l7-7 7 7"' /></svg>
                     <i v-else></i>
                     <small v-if='isMixed && step.from === "score" && step.stroke !== "none"'>GP</small>
                 </span>
@@ -134,6 +136,15 @@ export default defineComponent({
     height: 40px;
     border: 1px dashed var(--edge);
     border-radius: 3px;
+
+    .accent {
+        position: absolute;
+        top: -10px;
+        padding: 0 4px;
+        color: var(--ink);
+        background: var(--surface);
+        line-height: 1;
+    }
 
     svg {
         width: min(24px, 92%);

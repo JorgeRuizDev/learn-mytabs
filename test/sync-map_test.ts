@@ -2,7 +2,7 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
 import { checkConfirmedSync, firstChangedBar, formatMarks, formatRoute, parseMarks, parseRoute, resolveMarks, type RouteBar } from "../backend/sync-map.ts";
 import { BarMap, routeOf } from "../frontend/src/practice/bar-map.ts";
-import { MediaMap } from "../frontend/src/practice/media-map.ts";
+import { markWindow, MediaMap, videoCueTimeline } from "../frontend/src/practice/media-map.ts";
 
 function bars(meters: number[], order = meters.map((_, i) => i)): RouteBar[] {
     return order.map((index) => ({ index, ticks: meters[index] * 960, numerator: meters[index], denominator: 4 }));
@@ -19,6 +19,51 @@ function barMap(route: RouteBar[], tempos: Record<number, number> = { 0: 120 }):
 
 /** Video V of the specs: three bars at 10, 12 and 15 s. */
 const V = "\\sync 0 0 10000\n\\sync 1 0 12000\n\\sync 2 0 15000";
+
+Deno.test("Video cues follow an offset, a single mark and the written tempo beyond a sync map", () => {
+    const map = barMap(bars([4, 4, 4, 4]), { 0: 120, 2: 60 });
+    const anchor = { tick: 3840, ms: 12000 };
+    const single = videoCueTimeline(map, null, anchor);
+    assertEquals([single.msAt(0), single.msAt(3840), single.msAt(11520)], [10000, 12000, 18000]);
+    const sync = new MediaMap([anchor, { tick: 7680, ms: 15000 }], map);
+    const timeline = videoCueTimeline(map, sync, anchor);
+    assertEquals([timeline.msAt(0), timeline.msAt(5760), timeline.msAt(11520)], [10000, 13500, 19000]);
+    assertEquals(sync.msAt(11520), null);
+});
+
+Deno.test("Listening to a mark starts at the preceding played bar, including repeats", () => {
+    const map = barMap(bars([4, 3], [0, 1, 0, 1]));
+    const mark = { bar: 0, pass: 1, position: 0.5, ms: 10000 };
+    const preview = markWindow(map, [mark], mark)!;
+    assertEquals(preview.start, 3840);
+    assertEquals(preview.ms, 7500);
+    assertEquals(preview.endMs, 11000);
+    assertEquals(new MediaMap(preview.points, map).msAt(8640), 10000);
+});
+
+Deno.test("A mark preview follows the mapped tempo and starts at zero if the lead-in is too short", () => {
+    const map = barMap(bars([4, 4, 4]));
+    const marks = parseMarks(V).marks;
+    assertEquals(markWindow(map, marks, marks[2])!.ms, 12000);
+    const mark = { bar: 1, pass: 0, position: 0, ms: 500 };
+    assertEquals(markWindow(map, [mark], mark)!.ms, 0);
+    assertEquals(markWindow(map, marks, marks[0])!.start, 0);
+});
+
+Deno.test("A late first mark plays the preceding bar, even with an old automatic zero mark", () => {
+    const map = barMap(bars([4, 4, 4]));
+    const mark = { bar: 1, pass: 0, position: 0, ms: 16000 };
+    const oldZero = { bar: 0, pass: 0, position: 0, ms: 0 };
+    for (const marks of [[mark], [oldZero, mark]]) {
+        const preview = markWindow(map, marks, mark)!;
+        assertEquals(preview.ms, 14000);
+        assertEquals(preview.marks[0], { ...oldZero, ms: 14000 });
+        assertEquals(preview.endMs, 18000);
+    }
+    assertEquals(oldZero.ms, 0);
+    const onTime = { ...mark, ms: 2000 };
+    assertEquals(markWindow(map, [oldZero, onTime], onTime)!.ms, 0);
+});
 
 Deno.test("CA-R54 V has beats every 500 ms and then every 750 ms, only between the marks", () => {
     const map = barMap(bars([4, 4, 4, 4]));

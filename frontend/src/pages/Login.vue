@@ -57,7 +57,7 @@ export default defineComponent({
     <div class="form-container" data-cy="setup-form">
         <div class="form">
             <form @submit.prevent="submit">
-                <h1 class="mb-4">MyTabs</h1>
+                <h1 class="mb-4">Learn MyTabs</h1>
 
                 <div class="form-floating mt-3">
                     <input id="floatingInput" v-model="email" type="email" class="form-control" :placeholder='$t("Username")' required>

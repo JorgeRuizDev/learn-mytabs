@@ -1,4 +1,12 @@
-export type Panel = "track" | "audio" | "speed" | "countIn" | "metronome" | "volume" | "transpose" | "sync" | "cues" | "strum" | "settings" | "more";
+export type Panel = "track" | "audio" | "speed" | "countIn" | "metronome" | "volume" | "transpose" | "sync" | "cues" | "strum" | "settings" | "more" | "sections";
+
+/** A section of the song, in written bars. Without a name, what comes before the first one. */
+export interface Part {
+    name: string;
+    index: number;
+    bars: number;
+}
+
 export type Command =
     | "start"
     | "play"
@@ -101,6 +109,7 @@ export interface ValueControl extends BaseControl {
 export type Control = ButtonControl | ValueControl;
 
 export const panelNames: Record<Panel, string> = {
+    sections: "Sections",
     track: "Tracks and mix",
     audio: "Sound",
     speed: "Speed",

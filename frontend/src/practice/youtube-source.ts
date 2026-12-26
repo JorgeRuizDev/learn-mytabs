@@ -32,6 +32,7 @@ interface Player {
     getPlayerState(): number;
     getVideoUrl(): string;
     getPlaybackRate(): number;
+    getAvailablePlaybackRates?(): number[];
     setPlaybackRate(rate: number): void;
     getVolume(): number;
     mute(): void;
@@ -123,6 +124,7 @@ export class YoutubeSource implements MediaSource {
     private isActive = false;
     /** Seconds. While the video has not started, a seek would start it. */
     private pendingSeek: number | null = null;
+    private followingVideo = false;
     target = 0;
     private wantedRate = 1;
     private isSilenced = false;
@@ -188,7 +190,9 @@ export class YoutubeSource implements MediaSource {
                 }
             },
             seekTo: (ms) => this.seek(ms),
-            play: () => this.play(),
+            play: () => {
+                if (!this.followingVideo) this.play();
+            },
             pause: () => {
                 clearTimeout(this.startTimer);
                 clearTimeout(this.cueTimer);
@@ -209,7 +213,33 @@ export class YoutubeSource implements MediaSource {
         this.videoID = videoID;
         this.isCued = false;
         this.player.cueVideoById(videoID);
-        this.player.setPlaybackRate(rate);
+        this.player.setPlaybackRate(this.wantedRate);
+    }
+
+    availableRates(): number[] {
+        return this.player.getAvailablePlaybackRates?.() ?? [];
+    }
+
+    /** Updating the score from the video must not send playback commands back to it. */
+    followVideo(update: () => void): void {
+        this.followingVideo = true;
+        try {
+            update();
+        } finally {
+            this.followingVideo = false;
+        }
+    }
+
+    /** Manual navigation also works before the first play, unlike transport seeks. */
+    moveBy(ms: number): void {
+        const duration = this.player.getDuration() * 1000;
+        const position = this.player.getCurrentTime() * 1000 + ms;
+        this.target = Math.max(0, Math.min(position, duration || Infinity));
+        this.pendingSeek = null;
+        const state = this.player.getPlayerState();
+        this.player.seekTo(this.target / 1000, true);
+        if (state !== PLAYING && state !== BUFFERING) this.player.pauseVideo();
+        this.events.onTime(this.target);
     }
 
     read(): MediaReading {
@@ -245,6 +275,7 @@ export class YoutubeSource implements MediaSource {
     }
 
     private seek(ms: number): void {
+        if (this.followingVideo) return;
         this.target = Math.max(0, ms);
         if (this.isLoaded && [PLAYING, PAUSED, BUFFERING].includes(this.player.getPlayerState())) {
             this.player.seekTo(this.target / 1000, true);
@@ -303,6 +334,7 @@ export class YoutubeSource implements MediaSource {
         if (state === CUED || state === PLAYING) {
             this.isCued = true;
         }
+        if (state === CUED) this.events.onCued?.();
         if (state === PLAYING && performance.now() - this.cancelledAt < LATE_START_MS) {
             this.cancelledAt = -Infinity;
             this.player.pauseVideo();

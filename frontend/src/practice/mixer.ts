@@ -11,6 +11,8 @@ export const FULL_VOLUME = 100;
  */
 export const MAX_INSTRUMENT = 200;
 export const MAX_PAN = 100;
+/** What is left of the tracks that are not selected, some 8 dB less */
+export const LOWERED = 0.4;
 
 /** What tells a track from the others. The file has no identifiers that survive replacing it. */
 export interface MixerTrack {
@@ -163,11 +165,19 @@ export class Mixer {
         return this.volumeOf(track) === 0 ? "Volume is 0" : "";
     }
 
-    /** By track index */
-    output(): TrackMix[] {
+    /** Whether a track steps back for the selected ones. One that is solo was asked for, so it does not. */
+    isLowered(track: number, selected: number[] | null): boolean {
+        return !!selected && !selected.includes(track) && !this.isSolo(track);
+    }
+
+    /**
+     * By track index.
+     * @param selected Tracks that stand out from the others, null when all are alike. The saved volumes do not change.
+     */
+    output(selected: number[] | null = null): TrackMix[] {
         const all = this.instruments / FULL_VOLUME;
         return this.tracks.map(({ index }) => ({
-            level: this.silentReason(index) ? 0 : (this.volumeOf(index) / FULL_VOLUME) * all,
+            level: this.silentReason(index) ? 0 : (this.volumeOf(index) / FULL_VOLUME) * all * (this.isLowered(index, selected) ? LOWERED : 1),
             pan: this.panOf(index) / MAX_PAN,
         }));
     }
@@ -287,6 +297,17 @@ export function importMix(text: string, current: SavedMix): SavedMix {
         cues: data.cues === undefined ? current.cues : check(data.cues, "cues"),
         tracks: current.tracks.map((track, i) => keys[i] in pan ? { ...track, volume: data.levels[keys[i]] as number, pan: pan[keys[i]] as number } : track),
     };
+}
+
+const LOWER_KEY = "mixer:lowerOthers";
+
+/** Whether the tracks that are not selected are lowered, on this device. */
+export function getLowerOthers(): boolean {
+    return localStorage.getItem(LOWER_KEY) !== "false";
+}
+
+export function setLowerOthers(value: boolean): void {
+    localStorage.setItem(LOWER_KEY, String(value));
 }
 
 const MASTER_KEY = "masterVolume";

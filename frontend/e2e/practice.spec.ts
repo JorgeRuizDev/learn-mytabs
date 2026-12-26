@@ -1,6 +1,6 @@
 // Practice cases of specs/05 with score A ("Patio de sal"). Bars are one-based in the names.
 import { expect, type Page, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, extendLoopTo, findTabId, logClicks, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, extendLoopTo, findTabId, logClicks, openTab, playerState, tickPosition, waitForAudioReady, waitForDemoTab } from "./helpers.ts";
 
 /** Measures time, so `deno task verify` runs it with less load. */
 const TIMING = { tag: "@timing" };
@@ -500,3 +500,32 @@ test("R14 a lap counts with a recording too", async ({ page, request }) => {
     await expect.poll(() => page.evaluate(() => !document.querySelector("audio").paused), { timeout: 15000 }).toBe(true);
     expect(await currentBarIndex(page)).toBe(1);
 });
+
+for (const audio of ["synth", `audio-${AUDIO_FILENAME}`]) {
+    test(`R11 a song opens where it was left, in sight: ${audio.split("-")[0]}`, async ({ page, request }) => {
+        await waitForDemoTab(request);
+        await openTab(page, audio);
+        if (audio !== "synth") await waitForAudioReady(page);
+        // The keys answer a moment after the score is there
+        await expect.poll(async () => {
+            await page.keyboard.press("ArrowRight");
+            return await tickPosition(page);
+        }, { intervals: [50] }).toBeGreaterThan(20 * 1920);
+        await page.waitForTimeout(300);
+        const left = await tickPosition(page);
+        // By leaving to another page, and by reloading
+        for (const back of [() => page.goto("/").then(() => openTab(page, audio)), () => page.reload()]) {
+            await back();
+            await expect.poll(async () => Math.abs(await tickPosition(page) - left)).toBeLessThan(20);
+            await expect(page.locator(".at-cursor-bar")).toBeInViewport();
+            await page.waitForTimeout(500);
+            expect(Math.abs(await tickPosition(page) - left)).toBeLessThan(20);
+        }
+        // Playing goes on from there, and the start is still one key away
+        await page.keyboard.press("Space");
+        await expect.poll(() => tickPosition(page)).toBeGreaterThan(left + 200);
+        await page.keyboard.press("Space");
+        await page.keyboard.press("Backspace");
+        await expect.poll(() => tickPosition(page)).toBeLessThan(10);
+    });
+}

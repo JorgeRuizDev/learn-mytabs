@@ -95,6 +95,8 @@ export interface ClickClock {
     now(): number;
     /** Schedule a click. Returns a function that cancels it. */
     click(at: number, accent: boolean): () => void;
+    /** The selected sync mark during a preview. */
+    mark?(at: number): () => void;
     /** Time from the clock to the ears, in milliseconds */
     latency(): number;
 }
@@ -261,7 +263,22 @@ class WebAudioClock implements ClickClock {
         return this.playGuide(source, at, source.buffer.duration, level);
     }
 
-    private playGuide(source: AudioScheduledSourceNode, at: number, duration: number, level: number): () => void {
+    /**
+     * A low, buzzing horn that holds a fifth. The metronome is a dry knock at 2000
+     * and 3200 Hz, so register, timbre and length all tell this one apart.
+     */
+    mark(at: number): () => void {
+        if (!this.isRunning) return () => {};
+        const stops = [440, 660].map((frequency) => {
+            const horn = this.context!.createOscillator();
+            horn.type = "square";
+            horn.frequency.value = frequency;
+            return this.playGuide(horn, at, 0.45, 0.25, this.output!);
+        });
+        return () => stops.forEach((stop) => stop());
+    }
+
+    private playGuide(source: AudioScheduledSourceNode, at: number, duration: number, level: number, output = this.guide!): () => void {
         const context = this.context!;
         const gain = context.createGain();
         const start = Math.max(at / 1000, context.currentTime);
@@ -270,7 +287,7 @@ class WebAudioClock implements ClickClock {
         gain.gain.linearRampToValueAtTime(level, start + 0.004);
         gain.gain.setValueAtTime(level, Math.max(start + 0.004, start + duration - 0.01));
         gain.gain.linearRampToValueAtTime(0, start + duration);
-        source.connect(gain).connect(this.guide!);
+        source.connect(gain).connect(output);
         source.start(start);
         source.stop(start + duration + 0.01);
         source.onended = () => gain.disconnect();

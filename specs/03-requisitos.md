@@ -34,14 +34,14 @@ La columna **Fork** compara cada requisito con el código de partida (It's MyTab
 
 | ID | Prioridad | Fork | Requisito | Origen |
 |---|---|---|---|---|
-| R11 | Imprescindible | ✅ Hecho | Situar el cursor por pulso, compás y sección. Iniciar desde la selección, pausar, reanudar, volver al comienzo pertinente y detenerse al final. | F06 · O08, D01 |
+| R11 | Imprescindible | ✅ Hecho | Situar el cursor por pulso, compás y sección. Iniciar desde la selección, pausar, reanudar, volver al comienzo pertinente y detenerse al final. Abrir cada canción donde se dejó el cursor. | F06 · O08, D01 |
 | R12 | Imprescindible | ✅ Hecho | Seguir el pulso visible y permitir desplazamiento manual sin interrumpir la reproducción. Volver a centrar a petición. | F04, F06 · D01 |
 | R13 | Imprescindible | ✅ Hecho | Activar un bucle entre dos notas cualesquiera, crearlo sobre la partitura, ajustar ambos extremos nota a nota con puntero o teclado, repetir, pausar y salir sin modificar la escritura. No necesita panel propio. | F07 · O09, D01 |
 | R14 | Imprescindible | ✅ Hecho | Configurar entre 0 y 8 compases de entrada con los pulsos, el sonido y el volumen del metrónomo. Contar otra vez al volver al inicio durante la reproducción. Elegir si cada vuelta repite la cuenta o no. Mostrar compás, total, pulso y duración, adaptar métrica y velocidad al destino y admitir cancelación. | F08, F25 · O08–O09 y ampliación propia |
 | R15 | Imprescindible | ✅ Hecho | Dar un clic continuo opcional y acentuar el primer pulso. Respetar tempo y métrica y explicar incompatibilidades de fuente. | F08 · O08 |
 | R16 | Imprescindible | ✅ Hecho | Modificar la velocidad de práctica escribiendo el BPM o el porcentaje en la barra, con pasos de un BPM y restablecimiento. Conservar altura sintetizada, mapa de tempo y partitura. | F09 · O07, D06 |
 | R17 | Deseable | 🟡 Parcial | Transponer escucha o presentación por semitonos. Comprobar digitaciones y permitir volver al original. | F09 · O11, D06 |
-| R18 | Imprescindible | ✅ Hecho | Elegir pista sin saltar de posición, ajustar volumen general e individual por pista instrumental, silencio general, solo y silencio por pista, y restaurar la mezcla. | F10 · O10 y petición propia |
+| R18 | Imprescindible | ✅ Hecho | Elegir pista sin saltar de posición, ajustar volumen general e individual por pista instrumental, silencio general, solo y silencio por pista, y restaurar la mezcla. Atenuar las pistas no seleccionadas, con opción de quitarlo, y mostrar cuáles suenan en cada momento. | F10 · O10 y petición propia |
 | R19 | Deseable | 🟡 Parcial | Leer varias pistas alineadas con una sola posición de transporte. Mostrar por separado foco, visibilidad y audibilidad. | F10 · O10 |
 | R20 | Futuro | ❌ Falta | Ofrecer cambio automático de foco entre pistas escogidas al entrar en descansos y anulación manual inmediata. | F10 · O10, D01 |
 | R21 | Deseable | ❌ Falta | Registrar progreso por pista y compás, ir al siguiente pendiente y señalar qué marcas revisar tras una edición. | F11 · O09 |

@@ -1,32 +1,35 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { BarMap, LoopRange } from "../../practice/bar-map.ts";
+import type { Part } from "./controls.ts";
 
 const props = defineProps<{
-    sections: { name: string; index: number }[];
-    /** Written bar of the cursor, zero-based */
-    bar: number;
+    parts: Part[];
+    /** First bar of the part with the cursor */
+    current?: number;
+    /** Their names do not fit: one button opens the list */
+    listed: boolean;
+    expanded: boolean;
     barCount: number;
     loop: LoopRange | null;
     compact: boolean;
     getMap: () => BarMap;
     getTick: () => number;
 }>();
-defineEmits<{ section: [index: number]; resize: [] }>();
+defineEmits<{ section: [index: number]; list: []; resize: [] }>();
 
 const place = ref<HTMLElement>();
 const mark = ref<HTMLElement>();
 
-/** The song from left to right, in written bars */
-const parts = computed(() => {
-    const starts = props.sections.filter(({ index }, i, all) => index < props.barCount && all.findIndex((other) => other.index === index) === i);
-    const names = (index: number) => props.sections.filter((section) => section.index === index).map(({ name }) => name).join(" · ");
-    const list = starts[0]?.index === 0 ? starts : [{ name: "", index: 0 }, ...starts];
-    return list.map(({ index }, i) => ({ index, name: names(index), bars: (list[i + 1]?.index ?? props.barCount) - index }));
-});
 /** By its bars, as the mark. In a row, their margins moved the ones that follow. */
 const placeOf = ({ index, bars }: { index: number; bars: number }) => ({ left: `${(index / props.barCount) * 100}%`, width: `${(bars / props.barCount) * 100}%` });
-const current = computed(() => parts.value.findLast(({ index }) => index <= props.bar)?.index);
+const currentName = computed(() => props.parts.find(({ index }) => index === props.current)?.name);
+/** The one under the pointer or with the focus, to read its whole name */
+const shown = ref<Part | null>(null);
+
+function showFocused({ target }: FocusEvent, part: Part) {
+    if ((target as Element).matches(":focus-visible")) shown.value = part;
+}
 
 const looped = computed(() => {
     if (!props.loop || !props.barCount) return null;
@@ -60,14 +63,23 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 <template>
     <div class="strip">
         <output ref="place" class="place" aria-label="Bar and beat" aria-live="off">1.1</output>
-        <div class="song" role="group" aria-label="Sections">
+        <div class="song" :class="{ listed }" role="group" aria-label="Sections">
             <template v-for="part in parts" :key="part.index">
-                <button v-if="part.name" type="button" :style="placeOf(part)" :class="{ current: part.index === current }" :aria-current="part.index === current || undefined" :title="part.name"
-                    @click="$emit('section', part.index)">{{ part.name }}</button>
+                <button v-if="part.name && !listed" type="button" :style="placeOf(part)" :class="{ current: part.index === current }" :aria-current="part.index === current || undefined"
+                    @mouseenter="shown = part" @mouseleave="shown = null" @focus="showFocused($event, part)" @blur="shown = null" @click="$emit('section', part.index)">{{ part.name }}</button>
                 <span v-else :style="placeOf(part)"></span>
             </template>
+            <button v-if="listed && parts.some(({ name }) => name)" type="button" class="open-list" data-control="sections" aria-haspopup="dialog" :aria-expanded="expanded"
+                :aria-label="currentName ? `Sections: ${currentName}` : 'Sections'" @click="$emit('list')">
+                <span>{{ currentName || "Sections" }}</span>
+                <font-awesome-icon :icon="expanded ? 'chevron-down' : 'chevron-up'" />
+            </button>
             <i v-if="looped" class="looped" :style="looped"></i>
             <i ref="mark" class="mark"></i>
+            <div v-if="shown && !listed" class="whole-name" aria-hidden="true">
+                <span :style="{ flexBasis: placeOf(shown).left }"></span>
+                <strong>{{ shown.name }}</strong>
+            </div>
         </div>
         <button type="button" class="resize" :aria-label="compact ? 'Larger bar' : 'Smaller bar'" :title="compact ? 'Larger bar' : 'Smaller bar'" @click="$emit('resize')">
             <font-awesome-icon :icon="compact ? 'chevron-up' : 'chevron-down'" />
@@ -97,7 +109,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
     min-width: 0;
 
     > button,
-    > span {
+     > span {
         position: absolute;
         top: 0;
         bottom: 0;
@@ -126,6 +138,55 @@ button {
     &:focus-visible {
         outline: 3px solid #8cc9ff;
         outline-offset: -3px;
+    }
+}
+
+.song.listed > span {
+    top: auto;
+    height: 8px;
+}
+
+.song > .open-list {
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0 12px;
+    border-left: 1px solid var(--line);
+    color: var(--ink);
+    font-size: .9rem;
+    font-weight: 700;
+
+    span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+// Over the strip and not above it, where the video may be (N13)
+.whole-name {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    pointer-events: none;
+
+    // It gives way, so the name never leaves the strip
+    span {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
+    strong {
+        flex: none;
+        display: flex;
+        align-items: center;
+        max-width: 100%;
+        padding: 0 9px;
+        background: var(--raised);
+        color: var(--ink);
+        font-size: .8rem;
+        white-space: nowrap;
     }
 }
 

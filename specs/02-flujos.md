@@ -61,7 +61,7 @@ En cada flujo, **O** identifica lo visto, **D** lo documentado y **P** los pasos
 
 **Barra inferior.** Es fija y de ancho completo. La zona de lectura permite desplazar el último sistema por encima de ella. Tiene dos partes:
 
-1. Una tira con la posición actual, las secciones, el rango del bucle y el avance. Pulsar una sección lleva a ella.
+1. Una tira con la posición actual, las secciones, el rango del bucle y el avance. Pulsar una sección lleva a ella. Al pasar el ratón o enfocarla se lee su nombre completo. En pantallas estrechas o táctiles la tira muestra la sección actual y al pulsarla abre la lista de secciones.
 2. Los controles, todos a la vista y a un clic: pista con acceso al mezclador, volver al inicio, reproducir, velocidad, bucle, entrada, metrónomo, solo, silencio, volumen, transposición, cues, rasgueo y fuente.
 
 Cada control muestra icono, nombre y valor. Encima de cada control con ajustes hay una franja con su valor y una flecha **▲**, que abre su panel. En los controles de valor la franja lleva también − y +. A 1440 píxeles de ancho la barra mide como máximo 122 píxeles de alto, incluida la tira. Un botón la reduce a 86 o menos y deja solo iconos y valores. El tamaño elegido se recuerda en el dispositivo.
@@ -78,7 +78,7 @@ En ventanas estrechas quedan a la vista pista, transporte, velocidad, bucle y en
 
 **Paneles.** Cada panel es un pop-up situado justo encima de su botón y unido a él con una punta. Ocupa solo lo que necesita su contenido, con los ajustes uno debajo de otro. No se extiende a todo el ancho. Ajustar su posición horizontal para mantenerlo dentro de la ventana y, si no cabe en alto, desplazar su contenido. Abrir otro panel sustituye al anterior. Escape, el botón de cerrar o un clic fuera lo cierran. Los de cues, rasgueo y sincronización siguen abiertos al elegir compases en la partitura. Al cerrar con teclado, devolver el foco al botón de origen. Abrir y cerrar conserva el ancho de los sistemas, la posición musical y el estado de reproducción.
 
-**Elementos de esquina.** El reproductor de YouTube y la guía de rasgueo ocupan solo una esquina inferior, uno encima del otro, sin cubrir todo el ancho ni la mitad de la pantalla. Empiezan a la derecha. Un botón los pasa al otro lado. Los paneles, los avisos y la guía dejan libre el vídeo. El seguimiento coloca el sistema que suena fuera de la zona que ocupan.
+**Elementos de esquina.** El reproductor de YouTube y la guía de rasgueo ocupan solo una esquina inferior, uno junto al otro y con el vídeo en el borde. Donde no caben los dos, a menos de 1020 píxeles de ancho, la guía va encima del vídeo. No cubren todo el ancho ni la mitad de la pantalla. Empiezan a la derecha. Un botón los pasa al otro lado. Los paneles, los avisos y la guía dejan libre el vídeo. El seguimiento coloca el sistema que suena fuera de la zona que ocupan.
 
 **Ajustes generales.** Se abren desde la barra superior y reúnen notación, compases por línea, zoom, letra, marcas de cues, colores, tema, tamaño de la barra, latencia, leyenda de batería, avisos de la partitura y lista de atajos. Compases por línea ofrece «Los que quepan», sin máximo fijo, o un número concreto.
 

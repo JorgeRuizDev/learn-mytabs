@@ -9,7 +9,9 @@ import {
     divisionsFor,
     fits,
     type GuideStep,
-    guess,
+    patternFor,
+    patternText,
+    parsePattern,
     guideFor,
     MAX_PATTERNS,
     newPattern,
@@ -31,12 +33,14 @@ export default defineComponent({
         track: { type: Number, required: true },
         trackName: { type: String, required: true },
         map: { type: Object as PropType<BarMap>, required: true },
+        selectedId: { type: String, default: "" },
+        selectedBars: { type: Array as PropType<number[]>, required: true },
         cursorBar: { type: Number, required: true },
         attacksOf: { type: Function as PropType<(track: number, bar: number) => Attack[]>, required: true },
     },
-    emits: { change: (book: StrumBook) => !!book, close: () => true },
+    emits: { change: (book: StrumBook) => !!book, select: (id: string) => !!id, close: () => true },
     data() {
-        return { divisionNames, selected: "", newName: "", barsText: String(this.cursorBar + 1), problem: "" };
+        return { divisionNames, selected: this.selectedId, newName: "", barsText: "", problem: "", warning: "", accentMode: false };
     },
     computed: {
         pattern(): StrumPattern | undefined {
@@ -48,29 +52,38 @@ export default defineComponent({
         attacks(): Attack[] {
             return this.attacksOf(this.track, this.cursorBar);
         },
-        isWritten(): boolean {
-            return this.attacks.some(({ written }) => written);
+        source() {
+            return patternFor(this.book, this.track, this.cursorBar);
         },
         steps(): GuideStep[] {
             const pattern = this.pattern!;
             return guideFor({ patterns: [pattern], assignments: [{ track: 0, bar: 0, pattern: pattern.id, status: "ok" }] }, 0, 0, pattern, []).steps;
         },
         divisions(): number[] {
-            return divisionsFor(this.pattern!);
+            const options = divisionsFor(this.pattern!);
+            return options.includes(this.pattern!.division) ? options : [...options, this.pattern!.division];
         },
         assigned(): StrumAssignment[] {
             return this.book.assignments.filter(({ track, pattern, status }) => pattern === this.selected && (track === this.track || status === "pending")).sort((a, b) => a.bar - b.bar);
         },
     },
     watch: {
-        cursorBar(bar: number) {
-            this.barsText = String(bar + 1);
+        selectedBars: {
+            immediate: true,
+            handler(bars: number[]) {
+                this.barsText = bars.map((bar) => bar + 1).join(", ");
+                this.warning = "";
+            },
         },
-        selected() {
+        selected(id: string) {
+            this.$emit("select", id);
             this.problem = "";
+            this.warning = "";
+            this.accentMode = false;
         },
     },
     methods: {
+        patternText,
         barsOf({ id }: StrumPattern): string {
             const bars = this.book.assignments.filter(({ track, pattern, status }) => pattern === id && track === this.track && status === "ok").map(({ bar }) => bar + 1).sort((a, b) => a - b);
             return bars.length ? `Bars ${bars.join(", ")}` : "Not used in this track";
@@ -88,7 +101,10 @@ export default defineComponent({
             const name = this.newName.trim() || `Pattern ${this.book.patterns.length + 1}`;
             const division = divisionOf(this.attacks, this.meter);
             const pattern = newPattern(name, this.meter, division, from === "beats");
-            this.add(from === "score" ? { ...pattern, strokes: guess(this.attacks, this.meter, division).steps.map(({ stroke }) => stroke) } : pattern);
+            if (from !== "score") return this.add(pattern);
+            if (this.source) return this.add({ ...this.source, id: pattern.id, name });
+            const guide = guideFor(this.book, this.track, this.cursorBar, this.meter, this.attacks);
+            this.add({ ...pattern, strokes: guide.steps.map(({ stroke }) => stroke), accents: guide.steps.flatMap((step, i) => step.accent ? [i] : []) });
         },
         duplicate() {
             const { name, ...rest } = this.pattern!;
@@ -107,8 +123,26 @@ export default defineComponent({
         },
         toggle(step: number) {
             const pattern = this.pattern!;
+            const accents = new Set(pattern.accents);
+            if (this.accentMode) {
+                if (pattern.strokes[step] === "none") return;
+                if (accents.has(step)) accents.delete(step);
+                else accents.add(step);
+                this.update({ ...pattern, accents: [...accents] });
+                return;
+            }
             const next = strokes[(strokes.indexOf(pattern.strokes[step]) + 1) % strokes.length];
-            this.update({ ...pattern, strokes: pattern.strokes.with(step, next) });
+            if (next === "none") accents.delete(step);
+            this.update({ ...pattern, strokes: pattern.strokes.with(step, next), accents: [...accents] });
+        },
+        enterText(input: HTMLInputElement) {
+            try {
+                this.update(parsePattern(input.value, this.pattern!));
+                this.problem = "";
+            } catch (error) {
+                this.problem = (error as Error).message;
+                input.value = patternText(this.pattern!);
+            }
         },
         setDivision(division: number) {
             this.update(withDivision(this.pattern!, division));
@@ -118,9 +152,7 @@ export default defineComponent({
             try {
                 const bars = parseBars(this.barsText, this.map.barCount);
                 const other = bars.filter((bar) => !this.map.first(bar) || !fits(this.pattern!, this.map.first(bar)!));
-                if (other.length) {
-                    throw new Error(`This pattern is for ${this.pattern!.numerator}/${this.pattern!.denominator}, and not for bars ${other.map((bar) => bar + 1).join(", ")}`);
-                }
+                this.warning = other.length ? `Different pulse count in bars ${other.map((bar) => bar + 1).join(", ")}. The pattern is trimmed or repeated to fit.` : "";
                 this.$emit("change", assign(this.book, this.track, bars, this.selected));
             } catch (error) {
                 this.problem = (error as Error).message;
@@ -144,11 +176,12 @@ export default defineComponent({
         </div>
 
         <div class="new">
-            <input class="form-control" aria-label="New pattern" placeholder="Name" maxlength="512" v-model="newName" />
+            <input class="form-control" aria-label="New pattern" placeholder="Pattern alias" maxlength="512" v-model="newName" />
             <span>For {{ meter.numerator }}/{{ meter.denominator }}, as bar {{ cursorBar + 1 }}:</span>
             <button type="button" class="btn btn-sm btn-primary" @click='create("empty")'>Empty</button>
             <button type="button" class="btn btn-sm btn-primary" @click='create("beats")'>From the beats</button>
-            <button type="button" class="btn btn-sm btn-primary" :disabled="!isWritten" :title='isWritten ? "" : "This bar has no written strokes"' @click='create("score")'>From Guitar Pro</button>
+            <button type="button" class="btn btn-sm btn-primary" @click='create("score")'>Extract from bar {{ cursorBar + 1 }}</button>
+            <span v-if="source">{{ source.name }}</span>
         </div>
 
         <ul v-if="book.patterns.length">
@@ -161,16 +194,21 @@ export default defineComponent({
 
         <div class="editor" role="group" :aria-label="`Edit ${pattern.name}`" v-if="pattern">
             <div class="fields">
-                <label>Name<input class="form-control" maxlength="512" :value="pattern.name" @change="rename($event.target as HTMLInputElement)" /></label>
+                <label>Alias<input class="form-control" maxlength="512" :value="pattern.name" @change="rename($event.target as HTMLInputElement)" /></label>
                 <label>Steps<select class="form-select" aria-label="Steps of the pattern" :value="pattern.division" @change="setDivision(Number(($event.target as HTMLSelectElement).value))">
-                    <option v-for="option in divisions" :key="option" :value="option">{{ divisionNames[option] }}</option>
+                    <option v-for="option in divisions" :key="option" :value="option">{{ divisionNames[option] ?? option + " steps per whole note" }}</option>
                 </select></label>
             </div>
-            <p class="hint">Press a step to change it: down, up or nothing. It changes in every bar that uses the pattern.</p>
+            <label class="sequence">Pattern
+                <input class="form-control" :value="patternText(pattern)" maxlength="384" placeholder="UDUD-UD" @change="enterText($event.target as HTMLInputElement)" />
+            </label>
+            <p class="hint">U up · D down · x muted · - rest · &gt; accent. Edits affect every bar using this pattern.</p>
+            <button type="button" class="btn btn-sm" :class="accentMode ? 'btn-primary' : 'btn-secondary'" :aria-pressed="accentMode" @click="accentMode = !accentMode">Accent &gt;</button>
             <StrumRow :steps="steps" is-editable @toggle="toggle" />
+            <p class="problem" role="status" v-if="warning">{{ warning }}</p>
             <form class="assign" @submit.prevent="assignTo()">
                 <label>Bars of {{ trackName }}<input class="form-control" aria-label="Bars" placeholder="5, 7-9" v-model="barsText" /></label>
-                <button class="btn btn-primary">Use in these bars</button>
+                <button class="btn btn-primary" :disabled="!barsText.trim()">Use in these bars</button>
                 <button type="button" class="btn btn-secondary" @click="duplicate()">Duplicate</button>
                 <button type="button" class="btn btn-secondary" @click="remove()">Delete</button>
             </form>
@@ -243,6 +281,8 @@ ul {
     padding: 12px;
     border-radius: 3px;
     background: var(--raised);
+    .sequence { display: block; margin-bottom: 8px; }
+    .sequence input { font-family: monospace; }
 }
 
 .hint {

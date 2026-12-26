@@ -25,6 +25,14 @@ function plan(cues: Cue[], { map = scoreA(), range = null as TickRange | null, s
 
 const ms = (value: number, expected: number) => assertAlmostEquals(value, expected, 0.01);
 
+Deno.test("One reusable cue plays at each assigned bar and follows written repeats", () => {
+    const cue = newCue(0, "Verse", { placements: [{ bar: 0, status: "ok" }, { bar: 2, status: "ok" }, { bar: 3, status: "pending" }] });
+    const events = plan([{ ...cue, label: "Chorus" }], { map: scoreA([0, 1, 2, 3, 0, 1]) });
+    assertEquals(events.map(({ cue }) => [cue.bar, cue.label]), [[0, "Chorus"], [2, "Chorus"], [0, "Chorus"]]);
+    assertEquals(new Set(events.map(({ key }) => key)).size, 3);
+    assertEquals(plan([{ ...cue, placements: [] }]), []);
+});
+
 Deno.test("CA-R52 two beats and one second are the same at 100 %, and not at 75 %", () => {
     const cues = [newCue(4, "beats"), newCue(4, "seconds", { lead: { value: 1, unit: "seconds" } })];
     const normal = plan(cues);

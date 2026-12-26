@@ -1,5 +1,5 @@
 <template>
-    <router-link class="wordmark" to="/">MyTabs</router-link>
+    <router-link class="wordmark" to="/">Learn MyTabs</router-link>
 </template>
 
 <style scoped>
