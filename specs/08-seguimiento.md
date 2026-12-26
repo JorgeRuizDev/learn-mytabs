@@ -202,7 +202,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 |---|---|---|---|
 | R66 | 🟡 Parcial | Síntesis de alphaTab con el banco SONiVOX incluido (`sonivox.sf2`). | Preparación sin red, aviso de ausencia y panorama. Valorar la calidad del banco. |
 | R67 | 🟡 Parcial | Usa los programas del archivo y muestra el instrumento si la pista no tiene nombre. | Catálogo, preescucha, asignación y sustituciones. |
-| R68 | 🟡 Parcial | Partitura a lo ancho, adaptada a la ventana, con barra fija de transporte y pistas. Salto por secciones. | Comprobar CA-R68 con M. |
+| R68 | 🟡 Parcial | Partitura a lo ancho, adaptada a la ventana, con barra fija de transporte y pistas. Salto por secciones. | Aplicar la [distribución y los gestos de F04](02-flujos.md#barra-de-ensayo) y comprobar CA-R68 con M. |
 
 ### No funcionales
 
@@ -211,7 +211,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | N01 | 🟡 Parcial | Funciona con servidor en el propio equipo, sin internet salvo YouTube y la descarga del modelo de IA. | Reabrir la web estática y ensayar sin red con recursos preparados. Ver Q39. |
 | N02 | ✅ Hecho | Escribe aparte y sustituye al terminar. Un `config.json` ilegible no se sobrescribe. CA-N02 aprobado el 26-12-2026 cortando el proceso, con error de disco y con archivo incompleto. | — |
 | N03 | ⚪ Sin medir | Referencia de la cuenta: entre el primer clic y el inicio pasan 4,01 s de 4 previstos (tres medidas, 26-12-2026). Con cuenta en cada vuelta, cada vuelta de 8 s se alarga unos 0,1 s. | Medir cursor y ataque, y la deriva del bucle. |
-| N04 | 🟡 Parcial | Atajos de transporte, bucle, cuenta, metrónomo y velocidad, con lista en Opciones. Los campos y los controles con foco reciben antes sus teclas. Solo y silencio enfocables. | Recorrido básico completo por teclado, incluida la partitura. |
+| N04 | 🟡 Parcial | Atajos de transporte, bucle, cuenta, metrónomo y velocidad, con lista en Opciones. Los campos y los controles con foco reciben antes sus teclas. Solo y silencio enfocables. | Añadir ayuda por control, atajos de configuración y acceso a ⋯. Verificar el recorrido por teclado, incluida la partitura. |
 | N05 | ⚪ Sin medir | Filtro en el navegador sobre la lista completa. | Medir con 10 000 arreglos. |
 | N06 | 🟡 Parcial | El archivo musical no se altera al ensayar. Los ajustes van aparte. | Aplicarlo al guardar ediciones, cuando existan. |
 | N07 | 🟡 Parcial | Lista de extensiones y lectura previa en el navegador. | Verificar en el navegador los límites y la integridad de los archivos antes de retirar el servidor. |

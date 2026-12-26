@@ -43,7 +43,39 @@ En cada flujo, **O** identifica lo visto, **D** lo documentado y **P** los pasos
 
 **P.** 1. Leer nombre de pista, afinación, cejilla, compás y tempo vigentes. 2. Elegir tablatura, partitura compatible o ambas. En batería abrir la leyenda de piezas y articulaciones. 3. Ir a una sección o número de compás. 4. Cambiar escala visual, agrupación de silencios, dinámica o densidad de línea sin alterar la música. 5. Si se desplaza la hoja durante la reproducción, mantener el sonido y ofrecer volver al cursor. Reanudar el seguimiento con una acción explícita o tras pausa e inicio.
 
-**P · Vista principal de ensayo.** Reservar la mayor parte de la ventana a los sistemas musicales, ajustar los saltos de línea al ancho disponible y mantener visibles el instrumento enfocado y los controles principales de transporte al desplazarse. Abrir la mezcla y otros ajustes cuando se necesiten. Mostrar la escritura rítmica, ligaduras, indicaciones de resonancia, cifras, cifrado, secciones y textos alineados con sus posiciones. R07, R12 y R68.
+**Vista principal de ensayo.** La superficie de tablatura ocupa el 100 % del ancho visible de la ventana, también al mostrar varias pistas, editar o abrir un panel. Cada sistema usa ese ancho para distribuir los compases. Los márgenes de lectura forman parte de la partitura. El último sistema puede quedar incompleto. Mantener la escritura rítmica, ligaduras, resonancia, cifras, cifrado, secciones y textos alineados con sus posiciones. R07, R12, R19 y R68.
+
+<a id="barra-de-ensayo"></a>
+
+#### Barra inferior y controles de la partitura
+
+En la parte superior hay un único botón **Biblioteca**. Al volver se recuperan búsqueda, filtros, orden y selección. El título pertenece a la partitura. En el borde inferior se mantiene fija una barra de ancho completo. La zona de lectura permite desplazar el último sistema por encima de la barra.
+
+De izquierda a derecha, agrupar el selector de pista e instrumento con acceso al mezclador, reproducción y fuente, velocidad, bucle, transposición, acordes, solo, silencio, entrada, metrónomo, exportación, impresión, historial, más opciones, favorito, vista y editor. Mostrar las acciones disponibles en cada fase. En ventanas estrechas, mantener accesibles pista y transporte y llevar el resto a **Más** en la misma barra.
+
+El mezclador, la práctica con micrófono, el inspector y los ajustes se abren sobre la partitura desde abajo. La apertura conserva el ancho de los sistemas, la posición musical y el estado de reproducción. Los controles de edición se agrupan en la zona inferior. La biblioteca y las pantallas independientes de gestión tienen su propia distribución.
+
+| Control | Clic izquierdo | Configuración |
+|---|---|---|
+| Configurable, como Velocidad | Abrir el panel de ajustes junto al botón. | Ajustar porcentaje, BPM o restablecer dentro del panel. Abrirlo conserva el valor actual. |
+| Interruptor configurable, como Bucle, Entrada o Metrónomo | Activar o desactivar con el último ajuste. | Clic derecho sobre el botón o clic izquierdo en la burbuja **⋯** que aparece al pasar el ratón. Ambos abren el mismo panel sin cambiar el estado. |
+| Acción directa, como Reproducir | Ejecutar la acción. | Mostrar su ayuda y atajo de ejecución. |
+
+Anclar cada panel justo encima de su botón en la parte inferior. Ajustar su posición horizontal para mantenerlo dentro de la ventana. Abrir otro panel sustituye al anterior. Escape o un clic fuera lo cierran. Al cerrar con teclado, devolver el foco al botón de origen. El menú contextual propio se limita a los interruptores configurables.
+
+Al pasar el ratón por cualquier control, mostrar **ayuda contextual y atajos** junto al botón. Indicar la acción, el estado y, cuando corresponda, las teclas de activación y configuración por separado. La ayuda debe dejar libres el botón y la burbuja. Mantener la burbuja visible al mover el puntero hasta ella. Al recibir foco por teclado, ofrecer la misma ayuda y acceso a los ajustes. En pantallas táctiles, ofrecer **⋯** sin depender del desplazamiento del ratón.
+
+**Atajos propuestos para ensayo.** Conservar los atajos vigentes del reproductor y añadir los de apertura. La ayuda se obtiene de las asignaciones del modo activo. Para una acción sin tecla asignada, indicar «Sin atajo».
+
+| Control | Activar o ajustar | Abrir configuración |
+|---|---|---|
+| Velocidad | + / − para variar la velocidad | V |
+| Bucle | L | Mayús + L |
+| Entrada | C | Mayús + C |
+| Metrónomo | N | Mayús + N |
+| Reproducción | Espacio | — |
+
+Ejemplo de ayuda para Bucle activo. «Desactivar bucle · L» y «Configurar bucle · Mayús + L». La burbuja tiene su propia zona de clic y nombre accesible. Accionarla una sola vez abre los ajustes sin alternar el bucle.
 
 ### F05 · Acordes y letra
 
@@ -82,7 +114,7 @@ El clic durante la música es independiente. No duplicar el ataque de inicio ent
 
 **O07, O08, O11.** La demo distingue porcentaje, BPM de práctica, fuente y transporte de la notación. Los accesos vistos fueron 15, 25, 50, 75, 100, 125, 150 y 175 %. **D06.** Se anuncia variación de velocidad manteniendo la altura y modificación de altura en síntesis.
 
-**P.** 1. Elegir porcentaje o paso fino. 2. Mostrar simultáneamente tempo escrito y efectivo. Al cambiar de sección conservar la proporción. 3. En un control separado elegir semitonos y si afecta a escucha o también a presentación. 4. Si una digitación no es viable indicar el conflicto. 5. Restaurar los valores de ensayo sin editar la obra. Al cambiar de fuente, indicar qué funciones siguen disponibles y pausar si falta correspondencia temporal.
+**P.** 1. Pulsar Velocidad en la barra inferior para abrir el panel anclado al botón. Elegir porcentaje o paso fino. 2. Mostrar simultáneamente tempo escrito y efectivo. Al cambiar de sección conservar la proporción. 3. En un control separado elegir semitonos y si afecta a escucha o también a presentación. 4. Si una digitación no es viable indicar el conflicto. 5. Restaurar los valores de ensayo sin editar la obra. Al cambiar de fuente, indicar qué funciones siguen disponibles y pausar si falta correspondencia temporal.
 
 ### F10 · Elegir pistas y preparar el acompañamiento
 
