@@ -24,7 +24,13 @@ const IGNORED_PAGE_ERRORS: RegExp[] = [
 export { expect };
 export type { APIRequestContext, Page };
 
+// Each worker has its own server, so tests in parallel do not share data.
+const ports = process.env.MYTABS_E2E_PORTS?.split(",");
+
 export const test = base.extend({
+    baseURL: async ({ baseURL }, use, testInfo) => {
+        await use(ports ? `http://127.0.0.1:${ports[testInfo.parallelIndex]}` : baseURL);
+    },
     page: async ({ page }, use, testInfo) => {
         const errors: string[] = [];
         // Errors reported right after an aborted request are the app's

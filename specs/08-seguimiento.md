@@ -6,18 +6,32 @@
 
 **Método** · Lectura del código para lo que no lleva fecha. Lo atribuido a alphaTab está por validar con la obra M.
 
-**Actualizado el 26 de diciembre de 2026** · Fases 0 y 1 implementadas en la rama `fase-1-ensayo-preciso`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
+**Actualizado el 26 de diciembre de 2026** · Fases 0, 1 y 2 implementadas en la rama `fase-1-ensayo-preciso`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
+
+## Fase 3 · Implementación y validación
+
+La vista de ensayo permite cambiar la notación, el zoom y los compases por línea, consultar la leyenda de percusión y ver el recorrido de las repeticiones. La selección de uno o dos pentagramas requiere una pista con dos pentagramas originales. El sintetizador genera una ruta lineal para el bucle de ensayo y conserva la escritura. La vista consulta los nombres del banco Sonivox.
+
+La importación y la sustitución muestran pistas, afinaciones, programas, estructura y advertencias antes de confirmar. El navegador y el servidor validan la partitura en procesos de trabajo con un plazo de 15 segundos. Los límites son 16 MiB de archivo, 64 MiB declarados al descomprimir, 64 pistas, 10 000 compases y 500 000 notas o pulsos. El servidor comprueba también el directorio y los CRC del ZIP de los .gp. Se detectan repeticiones abiertas y saltos sin destino. La vista incluye una tabla de técnicas y la advertencia de efectos que el importador podría omitir.
+
+**Obra M** · `frontend/e2e/study.ts` genera un .gp con el exportador GP7 de alphaTab 1.8.4. La relación independiente de `test/score-view_test.ts` comprueba programas 27, 30, 33, batería y piano 0, y 88, 48, 88, 88 y 88 + 48 notas por pentagrama. Secciones en 1, 9 y 17. Diez compases reproducidos a 120 BPM, ocho a 100 y ocho de 3/4 a 90. Duración prevista de 55,2 s. El recorrido empieza 1, 2, 3, 1, 2, 4 y continúa hasta 24.
+
+**Pruebas** · Compilación de producción y 66 pruebas Deno de `test`, `backend/no_login_test.ts` y `backend/tab_test.ts`. Chromium verificó la cancelación y confirmación de alta y sustitución, el cambio de notación sin perder el pulso, la leyenda, los dos pentagramas, el zoom persistente y el recorrido lineal. La prueba de ensayo del puente comprobó solo de bajo, vuelta a la mezcla, bucle 9–10 al 75 %, entrada, metrónomo, cambio de pista durante la reproducción y recuperación de la pista al reabrir. La selección temporal se mantiene al cambiar de pista.
+
+**Primeras mediciones** · Intel Core i5-8600K, Sonivox SF2, síntesis sin dispositivo de salida a 44,1 kHz. Las cinco pistas de M dieron señal por separado al 100 % y al 50 %. N03 registró 8 819 200 muestras por canal en 100 vueltas de un compás de 4/4 a 120 BPM, 199,982 s y 18,14 ms de adelanto. N16 generó diez minutos de 16 pistas y 500 compases en 9,14 s, sin bloques silenciosos de 64 muestras. El percentil 95 de 200 cambios internos de mezcla fue 0,04 ms. La suma de las 16 pistas alcanzó 3,03 en una muestra de los picos, con riesgo de saturación.
+
+**Pendiente de aceptación** · Contrastar archivos guardados por Guitar Pro en cada versión, verificar las pérdidas de efectos desconocidos y comprobar la lectura visual completa. Las mediciones de síntesis requieren todavía la comparación de cursor y ataque con salida real y la latencia visible del control. El tramo sin red corresponde a la fase 12.
 
 ## Resumen
 
 | Prioridad | ✅ Hecho | 🟡 Parcial | ❌ Falta | ⚪ Sin medir |
 |---|---|---|---|---|
-| Imprescindible | 8 | 22 | 31 | 2 |
+| Imprescindible | 11 | 22 | 28 | 2 |
 | Deseable | 0 | 7 | 10 | 1 |
 | Futuro | 0 | 0 | 5 | 0 |
-| **Total** | 8 | 29 | 46 | 3 |
+| **Total** | 11 | 29 | 43 | 3 |
 
-El fork es un **reproductor** de tablaturas: importa, dibuja, suena y sincroniza con audio o YouTube. Faltan por completo el **editor** y las versiones, la **práctica con micrófono**, los **cues** y el proyecto portable **.gpc**. La biblioteca y la mezcla están a medias.
+El fork es un **reproductor** de tablaturas: importa, dibuja, suena y sincroniza con audio o YouTube. Faltan por completo el **editor** y las versiones, la **práctica con micrófono**, los **cues** y el proyecto portable **.gpc**. La biblioteca está a medias.
 
 ## Defectos corregidos de la base
 
@@ -41,6 +55,18 @@ Las specs se escribieron antes de elegir este fork. La plataforma y la tecnolog�
 | Documento | Modelo musical propio y versionado | Archivo original más `config.json` | Q40 |
 | Compartir | Sin publicación remota | Enlace público opcional por tablatura | Q41 |
 | Idioma | Sin definir (specs en español) | Inglés, con vue-i18n apenas usado | Q42 |
+
+## Mezcla dentro del sintetizador
+
+alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI, que comparten todas las pistas de batería. El panorama no lo ofrece. Por eso alphaTab arranca desde un worker propio.
+
+| Archivo | Función |
+|---|---|
+| [mixer.ts](../frontend/src/practice/mixer.ts) | Reglas de la mezcla y guardado. Pruebas en [practice_test.ts](../test/practice_test.ts). |
+| [track-bus.ts](../frontend/src/practice/track-bus.ts) | Ganancia y panorama por pista, con rampas. Pruebas en [track-bus_test.ts](../test/track-bus_test.ts) contra el sintetizador real, sin navegador. |
+| [synth-worker.ts](../frontend/src/practice/synth-worker.ts) y [synth.ts](../frontend/src/practice/synth.ts) | Worker y mensajes desde la página. |
+
+**Al actualizar alphaTab** hay que pasar `track-bus_test.ts`: usa partes internas de la versión 1.8.4.
 
 ## Funciones del fork que las specs no recogían
 
@@ -80,7 +106,7 @@ Las specs se escribieron antes de elegir este fork. La plataforma y la tecnolog�
 | R15 | 🟡 Parcial | Metrónomo de alphaTab con síntesis. Con audio o vídeo explica por qué no está disponible. | Metrónomo con audio o vídeo. |
 | R16 | ✅ Hecho | Porcentaje, BPM escrito y efectivo, pasos de un BPM y restablecer, guardado por tablatura. CA-R16 aprobado el 26-12-2026. | La altura la conserva el sintetizador de alphaTab. No se ha medido el sonido. |
 | R17 | 🟡 Parcial | Transpone la escucha hasta 12 semitonos, sin cambiar la escritura ni la batería. Solo con síntesis. | Transponer la presentación y comprobar digitaciones. |
-| R18 | 🟡 Parcial | Elegir pista, volumen, solo y silencio por pista. | Volumen y silencio generales, varios solos y restaurar mezcla. Al tocar batería se recarga la obra. |
+| R18 | ✅ Hecho | Cambio de pista en marcha sin recargar, también con batería. Volumen, varios solos y silencio por pista, volumen y silencio generales y restablecer mezcla. Cada fila dice por qué no se oye. CA-R18 aprobado el 26-12-2026. | — |
 | R19 | ❌ Falta | Se muestra una sola pista. | Vista multipista. |
 | R20 | ❌ Falta | — | Todo. |
 | R21 | ❌ Falta | — | Todo. |
@@ -139,15 +165,15 @@ Las specs se escribieron antes de elegir este fork. La plataforma y la tecnolog�
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R57 | 🟡 Parcial | Volumen numérico por pista (0–1000 %), conservado al silenciar, usar solo y reabrir la lista. | Límite 0–100, guardar por arreglo y restablecer. |
-| R58 | ❌ Falta | Solo existe el volumen por pista. | Niveles de metrónomo, avisos y maestro. |
+| R57 | ✅ Hecho | De 0 a 100 % con deslizador, teclado o número. Rampas de 10 ms. Se guarda por arreglo y se restablece por fila o entero. CA-R57 aprobado el 26-12-2026: nivel, orden y reapertura en el navegador, y chasquidos medidos en la salida del sintetizador. | Escucha con auriculares (Q31). |
+| R58 | 🟡 Parcial | Nivel de metrónomo y cuenta por arreglo, y maestro por dispositivo. Con audio solo actúan el maestro y el clic. YouTube conserva el volumen de su reproductor y solo se silencia. Medido 0,40 con pista al 50 % y maestro al 80 %. | Avisos, fase 6. |
 | R59 | ❌ Falta | — | Todo. |
 | R60 | ❌ Falta | — | Todo. |
 | R61 | ❌ Falta | — | Todo. |
 | R62 | ❌ Falta | — | Todo. |
 | R63 | ❌ Falta | — | Todo. |
-| R64 | ❌ Falta | — | Todo. |
-| R65 | ❌ Falta | — | Todo. |
+| R64 | ✅ Hecho | De −100 a +100 en marcha, con rampa, teclado y botón de centrar. Sustituye al panorama escrito en el archivo. CA-R64 aprobado el 26-12-2026: 1/0, 0,707/0,707 y 0/1 medidos en la salida del sintetizador, sin cortar notas ni el bucle. | Escucha con auriculares, altavoces y salida mono (Q38). |
+| R65 | 🟡 Parcial | Se guarda por arreglo y pista en este navegador, y se restaura aunque el archivo se sustituya con otro orden de pistas. | Trasladar la mezcla y perfiles v1 y v2, fase 6. |
 
 ### Calidad de lectura e instrumentos
 

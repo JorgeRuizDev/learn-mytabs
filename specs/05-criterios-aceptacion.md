@@ -2,7 +2,7 @@
 
 [Requisitos y prioridad](03-requisitos.md) · [Estados y cálculos](04-datos.md) · [Decisiones pendientes](06-preguntas-abiertas.md)
 
-**P · Plan de pruebas.** El [seguimiento de implementación y pruebas](08-seguimiento.md) recoge lo que cubre el fork y los resultados. **Ningún caso CA se ha ejecutado todavía.** El fork trae pruebas propias en `backend/`, `test/` y `frontend/e2e/`, sin relación con estos códigos. El sufijo de cada código identifica el requisito con su flujo y su referencia. Ejecutar cada caso con una copia limpia salvo que se indique continuidad.
+**P · Plan de pruebas.** El [seguimiento de implementación y pruebas](08-seguimiento.md) recoge lo que cubre el fork y los resultados. Las pruebas de `test/` y `frontend/e2e/` que cubren un caso llevan su código en el nombre. El sufijo de cada código identifica el requisito con su flujo y su referencia. Ejecutar cada caso con una copia limpia salvo que se indique continuidad.
 
 ## Material de prueba original
 

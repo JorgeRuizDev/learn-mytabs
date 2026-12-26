@@ -4,9 +4,46 @@ export const supportedFormatList = [
     "gp3",
     "gp4",
     "gp5",
-    "musicxml",
-    "capx",
 ];
+
+export const maxTabBytes = 16 * 1024 * 1024;
+
+export function checkTabFile(data: Uint8Array, ext: string) {
+    if (!data.length) throw new Error("Empty score");
+    if (data.length > maxTabBytes) throw new Error("Score exceeds 16 MiB");
+    const header = new TextDecoder().decode(data.subarray(0, 31));
+    if (ext === "gp") {
+        if (!header.startsWith("PK\x03\x04")) throw new Error("Expected a Guitar Pro archive");
+        for (let i = data.length - 22; i >= Math.max(0, data.length - 65557); i--) {
+            if (
+                data[i] === 80 && data[i + 1] === 75 && data[i + 2] === 5 && data[i + 3] === 6 &&
+                i + 22 + data[i + 20] + 256 * data[i + 21] === data.length
+            ) {
+                const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+                let offset = view.getUint32(i + 16, true);
+                const count = view.getUint16(i + 10, true);
+                let expanded = 0;
+                let containsScore = false;
+                if (!count || count > 1024) throw new Error("Invalid archive entry count");
+                for (let j = 0; j < count; j++) {
+                    if (offset + 46 > i || view.getUint32(offset, true) !== 0x02014b50) throw new Error("Damaged archive directory");
+                    const length = view.getUint16(offset + 28, true);
+                    const name = new TextDecoder().decode(data.subarray(offset + 46, offset + 46 + length));
+                    if (name === "Content/score.gpif") containsScore = true;
+                    expanded += view.getUint32(offset + 24, true);
+                    if (expanded > 64 * 1024 * 1024) throw new Error("Expanded score exceeds 64 MiB");
+                    offset += 46 + length + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
+                }
+                if (!containsScore || offset !== i) throw new Error("Missing or damaged Guitar Pro score");
+                return;
+            }
+        }
+        throw new Error("Incomplete Guitar Pro archive");
+    }
+    if (ext === "gpx" && /^BCF[ZS]/.test(header)) return;
+    if (/^gp[345]$/.test(ext) && header.slice(1).startsWith("FICHIER GUITAR PRO v" + ext[2] + ".")) return;
+    throw new Error("Unsupported Guitar Pro version or damaged file");
+}
 
 /**
  * Supported format string for display, like ".gp, .gpx, .gp3, ..." (with dot)

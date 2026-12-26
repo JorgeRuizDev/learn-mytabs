@@ -1,0 +1,48 @@
+import { exporter, importer, Settings } from "npm:@coderline/alphatab@1.8.4";
+
+export function study() {
+    const bars = (line: string, triple: string) => Array.from({ length: 24 }, (_, i) => i >= 16 ? triple : line).join(" | ");
+    const lead = [
+        '\\ts 4 4 \\tempo 120 \\section "Entrada" \\ro (0.6 2.5).4{ch "Em" txt "Respira"} 2.4.8 0.3.8 2.3.4 r.4',
+        "0.2.16 1.2.16 3.2.16 1.2.16 0.2.4 2.3.4 4.3.4",
+        "\\ae 1 \\rc 2 0.1.2 -.1.4 r.4",
+        "\\ae 2 3.2.4 2.3.4 0.3.2",
+        ...Array(4).fill("0.6.4 2.5.4 2.4.4 0.3.4"),
+        '\\tempo 100 \\section "Puente" 3.1.4 2.1.4 0.1.4 r.4',
+        ...Array(7).fill("2.3.4 0.3.4 2.4.4 0.4.4"),
+        '\\ts 3 4 \\tempo 90 \\section "Salida" 0.6.4 2.5.4 2.4.4',
+        ...Array(7).fill("0.3.4 0.2.4 0.1.4"),
+    ];
+    const tex = [
+        '\\title "Estudio multipista"',
+        '\\track "Limpia" {instrument 27} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)',
+        lead.join(" | "),
+        '\\track "Ritmo" {instrument 30} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)',
+        bars("(0.6 2.5).2 r.2", "(0.6 2.5).2 r.4"),
+        '\\track "Bajo" {instrument 33} \\staff{tabs} \\tuning (g2 d2 a1 e1)',
+        bars("0.4.4 2.4.4 3.4.4 2.4.4", "0.4.4 2.4.4 3.4.4"),
+        '\\track "Batería" {instrument 0} \\staff{score}',
+        bars("c4.4 d4.4 e4.4 f4.4", "c4.4 d4.4 e4.4"),
+        '\\track "Piano" {instrument 0} \\staff{score} \\clef G2',
+        bars("e4.4 g4.4 b4.4 g4.4", "e4.4 g4.4 b4.4"),
+        "\\staff{score} \\clef F4",
+        bars("e3.2 b2.2", "e3.2 b2.4"),
+    ].join("\n");
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(tex, settings);
+    const drums = score.tracks[3];
+    drums.playbackInfo.primaryChannel = drums.playbackInfo.secondaryChannel = 9;
+    drums.staves[0].isPercussion = true;
+    for (const bar of drums.staves[0].bars) {
+        bar.voices[0].beats.forEach((beat, i) => {
+            const note = beat.notes[0];
+            note.octave = note.tone = -1;
+            // GP7 stores an index into its default articulation table.
+            note.percussionArticulation = [8, 0, 3, 5][i];
+        });
+    }
+    const guitar = score.tracks[0].staves[0].bars;
+    guitar[1].voices[0].beats[5].notes[0].isHammerPullOrigin = true;
+    guitar[3].voices[0].beats[0].notes[0].isLetRing = true;
+    return new exporter.Gp7Exporter().export(score, settings);
+}

@@ -20,6 +20,7 @@
         "backend-dev": "NODE_ENV=development deno run --allow-all --watch --watch-exclude=dist backend/main.ts",
         "install-deps": "cd frontend && deno install",
         "test": "deno test --allow-all",
+        "verify": "deno run --allow-all extra/verify.ts",
         "e2e": "cd frontend && deno run -A npm:@playwright/test test --project=chromium",
         "e2e-all": "cd frontend && deno run -A npm:@playwright/test test",
         "fmt": "deno fmt && deno lint --fix && cd frontend && deno fmt",

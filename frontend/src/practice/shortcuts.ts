@@ -57,12 +57,18 @@ export interface KeyLike {
     target?: unknown;
 }
 
-const NON_TEXT_INPUTS = ["button", "checkbox", "radio", "submit", "reset", "file", "color", "image"];
+const NON_TEXT_INPUTS = ["button", "checkbox", "radio", "submit", "reset", "file", "color", "image", "range"];
+const SLIDER_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 
 export function isTextField(target: unknown): boolean {
     const el = target as TargetLike | null;
     const tag = el?.tagName?.toUpperCase();
     return !!el?.isContentEditable || tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && !NON_TEXT_INPUTS.includes(el?.type ?? "text"));
+}
+
+function isSlider(target: unknown): boolean {
+    const el = target as TargetLike | null;
+    return el?.tagName?.toUpperCase() === "INPUT" && el.type === "range";
 }
 
 function isControl(target: unknown): boolean {
@@ -76,7 +82,12 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
         const isSelect = (e.target as TargetLike).tagName?.toUpperCase() === "SELECT";
         return !isSelect && (e.key === "Enter" || e.key === "Escape") ? "leaveField" : null;
     }
-    if ((e.key === " " || e.key === "Enter") && isControl(e.target)) {
+    // A slider moves with the arrows and leaves the other keys, Space too
+    if (isSlider(e.target)) {
+        if (SLIDER_KEYS.includes(e.code)) {
+            return null;
+        }
+    } else if ((e.key === " " || e.key === "Enter") && isControl(e.target)) {
         return null;
     }
     if (e.metaKey || e.altKey) {

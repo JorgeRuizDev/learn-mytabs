@@ -202,6 +202,18 @@ cd ..
 deno task dev
 ```
 
+To run the tests, install the browser once with `cd frontend && deno run -A npm:@playwright/test install chromium`. Then:
+
+```bash
+# Everything, in parallel
+deno task verify
+
+# While developing: only the browser tests of some files, by name
+deno task verify mixer tracks
+```
+
+Add `{ tag: "@timing" }` to browser tests that measure time. They run last, with less load.
+
 ## Release (Maintainers)
 
 Use the [Release workflow](https://github.com/louislam/its-mytabs/actions/workflows/release.yml) with a semver version greater than the latest one, or run the same script locally when Actions is

@@ -30,6 +30,7 @@ export interface SelectionController {
     setBars(range: BarRange, keepPosition?: boolean): void;
     /** Remove the selection. Playback goes on from where it is. */
     clearBars(): void;
+    prepareTrackChange(): void;
     /** Whether the beat is inside the locked selection (all beats when unlocked). */
     isWithinSelection(beat: Beat): boolean;
 }
@@ -338,11 +339,27 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
     closeButton.addEventListener("pointerdown", (e) => e.preventDefault());
     closeButton.addEventListener("click", clearBars);
 
+    // The renderer reuses its previous beat objects on redraw. Those objects
+    // belong to the old track, so rebind only the highlight after layout.
+    function restoreHighlight() {
+        api.postRenderFinished.off(restoreHighlight);
+        if (locked) highlightBars(locked);
+    }
+
     return {
+        prepareTrackChange() {
+            if (!locked) return;
+            internals._selectionStart = undefined;
+            internals._selectionEnd = undefined;
+            hideHandles();
+            api.postRenderFinished.off(restoreHighlight);
+            api.postRenderFinished.on(restoreHighlight);
+        },
         isWithinSelection,
         setBars,
         clearBars,
         clear() {
+            api.postRenderFinished.off(restoreHighlight);
             api.playbackRangeHighlightChanged.off(onHighlightChanged);
             api.beatMouseDown.off(onBeatMouseDown);
             api.beatMouseUp.off(onBeatMouseUp);

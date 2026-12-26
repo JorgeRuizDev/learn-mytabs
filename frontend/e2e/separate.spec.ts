@@ -38,6 +38,7 @@ test.describe("separate audio into stems", () => {
     });
 
     test("runs the full separation flow with progress", async ({ page, request }) => {
+        test.setTimeout(240_000);
         await waitForDemoTab(request);
         await login(page);
         await page.goto(`/tab/${TAB_ID}/edit/audio`);

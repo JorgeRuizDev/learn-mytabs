@@ -2,6 +2,9 @@
 import { expect, type Page, test } from "./fixtures.ts";
 import { AUDIO_FILENAME, barStartTick, beatPosition, currentBarIndex, findTabId, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
 
+/** Measures time, so `deno task verify` runs it with less load. */
+const TIMING = { tag: "@timing" };
+
 /** Log the count-in clicks and what the player does, on one clock. */
 async function openA(page: Page, request) {
     await page.addInitScript(() => {
@@ -61,7 +64,8 @@ async function setLeadIn(page: Page, bars: number, lapMode?: string, lapBars?: n
     }
 }
 
-test("CA-R11 click, double click, pause, resume, return and end", async ({ page, request }) => {
+test("CA-R11 click, double click, pause, resume, return and end", TIMING, async ({ page, request }) => {
+    test.setTimeout(60_000);
     await openA(page, request);
 
     await goToBar(page, 2);
@@ -189,7 +193,8 @@ for (
         { name: "none", lapMode: "none", lapBars: undefined, expected: 0 },
     ]
 ) {
-    test(`CA-R14 two bars of lead-in, laps: ${name}`, async ({ page, request }) => {
+    test(`CA-R14 two bars of lead-in, laps: ${name}`, TIMING, async ({ page, request }) => {
+        test.setTimeout(60_000);
         await openA(page, request);
         await selectLoop(page, 5, 6);
         await setLeadIn(page, 2, lapMode, lapBars);
@@ -248,7 +253,8 @@ test("CA-R14 zero turns both off, cancel leaves nothing and resume does not coun
     await expect.poll(() => page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith("-countIn"))))).toContain('"bars":2');
 });
 
-test("CA-R16 tempo through the change, one BPM step, reset and reload", async ({ page, request }) => {
+test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, async ({ page, request }) => {
+    test.setTimeout(60_000);
     const id = await openA(page, request);
     const tempo = page.locator(".tempo-value");
     await page.locator("#speed").fill("75");
@@ -277,7 +283,8 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", async ({
     expect(await page.evaluate(() => [0, 4].map((i) => window.api.score.masterBars[i].tempoAutomations[0].value))).toEqual([120, 90]);
 });
 
-test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per lap", async ({ page, request }) => {
+test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per lap", TIMING, async ({ page, request }) => {
+    test.setTimeout(60_000);
     await openA(page, request);
     await selectLoop(page, 5, 6);
     await setLeadIn(page, 1);

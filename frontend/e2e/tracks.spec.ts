@@ -30,27 +30,23 @@ test.describe("track controls", () => {
         await expect(page.locator(".track-list .track").nth(1)).toHaveClass(/active/);
     });
 
-    test("solo mutes the other tracks and can be undone", async ({ page, request }) => {
+    test("solo silences the other tracks and can be undone", async ({ page, request }) => {
         await waitForDemoTab(request);
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
         const soloButtons = page.locator(".track-list .track .solo");
-        const muteButtons = page.locator(".track-list .track .mute");
 
         await soloButtons.nth(0).click();
         await expect(soloButtons.nth(0)).toHaveClass(/active/);
-        // All other tracks are muted alongside the solo
-        for (let i = 1; i < 4; i++) {
-            await expect(muteButtons.nth(i)).toHaveClass(/active/);
-        }
+        // The others say why they are silent, without counting as muted
+        await expect(page.getByText("Another track is solo")).toHaveCount(3);
+        await expect(page.locator(".track-list .mute.active")).toHaveCount(0);
 
         // Un-solo restores everything
         await soloButtons.nth(0).click();
         await expect(soloButtons.nth(0)).not.toHaveClass(/active/);
-        for (let i = 0; i < 4; i++) {
-            await expect(muteButtons.nth(i)).not.toHaveClass(/active/);
-        }
+        await expect(page.getByText("Another track is solo")).toHaveCount(0);
     });
 
     test("mute toggles the track and can be undone", async ({ page, request }) => {
@@ -72,7 +68,7 @@ test.describe("track controls", () => {
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
-        const volumeInput = page.locator(".track-list .track .select-percentage input").nth(0);
+        const volumeInput = page.locator(".track-list .track input[type=number]").nth(0);
 
         await volumeInput.fill("60");
         await volumeInput.press("Tab");
@@ -96,7 +92,7 @@ test.describe("track controls", () => {
         await expect(page.locator(".at-selection-close")).toBeHidden();
     });
 
-    test("switching to the drums track re-renders the score", async ({ page, request }) => {
+    test("switching to the drums track while playing keeps the position", async ({ page, request }) => {
         await waitForDemoTab(request);
         await openTab(page, "synth");
 
@@ -106,19 +102,26 @@ test.describe("track controls", () => {
         );
         expect(drumsIndex).toBeGreaterThan(-1);
 
-        await page.click(".track-selector .button");
-        await page.locator(".track-list .track .name").nth(drumsIndex).click();
+        await page.evaluate(() => {
+            window.firstApi = window.api;
+            window.states = [];
+            window.api.tickPosition = window.api.score.masterBars[2].start;
+            window.api.playerStateChanged.on((e) => window.states.push(e.state));
+            window.states.length = 0;
+        });
+        await page.keyboard.press("Space");
+        await expect.poll(() => page.evaluate(() => window.api.tickPosition > window.api.score.masterBars[2].start + 500)).toBe(true);
+        const before = await page.evaluate(() => window.api.tickPosition);
 
-        // A fresh api is created after the reload; wait for it to render again
-        await expect
-            .poll(() =>
-                page.evaluate(() => {
-                    const api = window.api;
-                    return api && api.score && api.score.tracks && api.boundsLookup?.isFinished ? api.score.tracks.length : -1;
-                })
-            )
-            .toBe(4);
-        const name = (await page.locator(".track-selector .button").innerText()).trim();
-        expect(name.length).toBeGreaterThan(0);
+        const displayed = () => page.evaluate(() => window.api.tracks[0].index);
+        const isRendered = () => page.evaluate(() => window.api.boundsLookup?.isFinished === true);
+        for (const index of [drumsIndex, 0]) {
+            await page.click(".track-selector .button");
+            await page.locator(".track-list .track .name").nth(index).click();
+            await expect.poll(displayed).toBe(index);
+            await expect.poll(isRendered).toBe(true);
+        }
+        expect(await page.evaluate(() => window.api.tickPosition)).toBeGreaterThan(before);
+        expect(await page.evaluate(() => [window.api === window.firstApi, window.states])).toEqual([true, [1]]);
     });
 });

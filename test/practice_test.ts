@@ -1,8 +1,8 @@
-// Practice rules (R11, R13, R14, R16, R18, R22, R57, N04), without audio or a browser.
+// Practice rules (R11, R13, R14, R16, R18, R22, R57, R64, R65, N04), without audio or a browser.
 import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
 import { BarMap, moveLoopEdge, type PlayedBar } from "../frontend/src/practice/bar-map.ts";
 import { clampLatency, delayCursor } from "../frontend/src/practice/cursor-delay.ts";
-import { Mixer } from "../frontend/src/practice/mixer.ts";
+import { clampVolume, Mixer, type MixerTrack, panLabel } from "../frontend/src/practice/mixer.ts";
 import { type KeyLike, resolveShortcut } from "../frontend/src/practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, stepBpm } from "../frontend/src/practice/speed.ts";
 import { Transport } from "../frontend/src/practice/transport.ts";
@@ -136,17 +136,98 @@ Deno.test("B4 CA-N04 a focused field or control gets the keys first", () => {
     assertEquals(key("ArrowRight", "ArrowRight", { shiftKey: true }), "extendLoop");
 });
 
-Deno.test("B3 CA-R57 a level is kept through mute and solo", () => {
-    const mixer = new Mixer();
-    assertEquals(mixer.setVolume(0, "25"), 25);
-    assertEquals(mixer.setVolume(1, "0"), 0);
-    mixer.toggleSolo(1, [0, 1]);
-    assert(mixer.isMuted(0) && !mixer.isMuted(1));
-    mixer.toggleSolo(1, [0, 1]);
+const track = (index: number, name: string, program = 25, tuning = [64, 59, 55, 50, 45, 40]): MixerTrack => ({ index, name, program, isPercussion: false, tuning });
+const BAND = [track(0, "Guitar 1"), track(1, "Guitar 2"), track(2, "Bass", 33, [43, 38, 33, 28])];
+
+Deno.test("B3 CA-R57 a level is kept through mute and solo, and solo does not lift a zero", () => {
+    const mixer = new Mixer(BAND);
+    mixer.setVolume(0, "25");
+    mixer.setVolume(1, 70);
+    mixer.setVolume(2, "0");
+    mixer.toggleSolo(2);
+    assertEquals(mixer.output().map(({ level }) => level), [0, 0, 0]);
+    assertEquals([0, 2].map((id) => mixer.silentReason(id)), ["Another track is solo", "Volume is 0"]);
+    mixer.toggleSolo(2);
     mixer.toggleMute(0);
-    assert(mixer.isMuted(0) && !mixer.isMuted(1));
-    assertEquals([mixer.volumeOf(0), mixer.volumeOf(1), mixer.volumeOf(2)], [25, 0, 100]);
-    assertEquals(mixer.setVolume(0, ""), 25);
+    assertEquals(mixer.output().map(({ level }) => level), [0, 0.7, 0]);
+    mixer.toggleMute(0);
+    assertEquals(mixer.output().map(({ level }) => level), [0.25, 0.7, 0]);
+    mixer.setVolume(0, "");
+    assertEquals(mixer.volumeOf(0), 25);
+    assertEquals([clampVolume(1000), clampVolume(-1), clampVolume("x"), clampVolume(null)], [100, 0, 100, 100]);
+});
+
+Deno.test("CA-R18 several solos, and never solo and muted at once", () => {
+    const mixer = new Mixer(BAND);
+    mixer.toggleSolo(0);
+    mixer.toggleSolo(2);
+    assertEquals(mixer.output().map(({ level }) => level), [1, 0, 1]);
+    mixer.toggleMute(2);
+    assert(mixer.isMuted(2) && !mixer.isSolo(2));
+    mixer.toggleSolo(0);
+    // Muting the solo bass brings the guitars back
+    assertEquals(mixer.output().map(({ level }) => level), [1, 1, 0]);
+    mixer.toggleSolo(2);
+    assert(!mixer.isMuted(2) && mixer.isSolo(2));
+});
+
+Deno.test("CA-R64 the pan goes from -100 to 100 and does not touch the volume", () => {
+    const mixer = new Mixer(BAND);
+    mixer.setVolume(0, 40);
+    mixer.setPan(0, "-60");
+    mixer.setPan(1, 101);
+    assertEquals(mixer.output(), [{ level: 0.4, pan: -0.6 }, { level: 1, pan: 1 }, { level: 1, pan: 0 }]);
+    assertEquals([-60, 0, 60].map(panLabel), ["Left 60", "Center", "Right 60"]);
+    mixer.setPan(0, 0);
+    assertEquals(mixer.output()[0], { level: 0.4, pan: 0 });
+});
+
+Deno.test("CA-R57 CA-R65 a saved mix finds its tracks in another order, renamed or new", () => {
+    const mixer = new Mixer(BAND);
+    [25, 70, 0].forEach((volume, id) => mixer.setVolume(id, volume));
+    [-60, 60, 0].forEach((pan, id) => mixer.setPan(id, pan));
+    mixer.setMetronome(30);
+    mixer.toggleMute(1);
+    const saved = JSON.parse(JSON.stringify(mixer.save()));
+    const open = (tracks: MixerTrack[]) => {
+        const mix = new Mixer(tracks, saved);
+        return tracks.map(({ index }) => [mix.volumeOf(index), mix.panOf(index)]);
+    };
+
+    assertEquals(open(BAND), [[25, -60], [70, 60], [0, 0]]);
+    assertEquals(new Mixer(BAND, saved).metronome, 30);
+    // Mute and solo are of the session
+    assert(!new Mixer(BAND, saved).isMuted(1));
+    assertEquals(open([BAND[2], BAND[1], BAND[0]].map((t, index) => ({ ...t, index }))), [[0, 0], [70, 60], [25, -60]]);
+    assertEquals(open([track(0, "Lead"), BAND[1], BAND[2]]), [[25, -60], [70, 60], [0, 0]]);
+    // Another instrument in the same place is another track
+    assertEquals(open([track(0, "Piano", 0, []), BAND[1]]), [[100, 0], [70, 60]]);
+});
+
+Deno.test("CA-R65 without a valid saved mix everything is at 100 % and centered", () => {
+    for (const saved of [undefined, null, "x", {}, { metronome: "a", tracks: [null, 3, { ...BAND[0] }] }]) {
+        const mixer = new Mixer(BAND, saved);
+        assertEquals(mixer.output(), BAND.map(() => ({ level: 1, pan: 0 })));
+        assertEquals(mixer.metronome, 100);
+    }
+});
+
+Deno.test("CA-R57 resetting the mix clears levels, pans, mute and solo", () => {
+    const mixer = new Mixer(BAND);
+    mixer.setVolume(0, 10);
+    mixer.setPan(1, 20);
+    mixer.setMetronome(5);
+    mixer.toggleSolo(1);
+    mixer.toggleMute(2);
+    mixer.reset();
+    assertEquals([mixer.output(), mixer.metronome], [BAND.map(() => ({ level: 1, pan: 0 })), 100]);
+});
+
+Deno.test("CA-R64 a slider keeps the arrows and leaves Space to the player", () => {
+    const target = { tagName: "INPUT", type: "range" };
+    assertEquals(resolveShortcut({ code: "ArrowLeft", key: "ArrowLeft", target }), null);
+    assertEquals(resolveShortcut({ code: "ArrowUp", key: "ArrowUp", target }), null);
+    assertEquals(resolveShortcut({ code: "Space", key: " ", target }), "playPause");
 });
 
 Deno.test("CA-R22 the cursor waits only while playing", async () => {

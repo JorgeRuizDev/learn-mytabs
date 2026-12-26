@@ -13,11 +13,11 @@ El modelo de los apartados 2 a 6 es el objetivo. El fork no tiene documento musi
 | Tablatura | `tabs/<id>/tab.<ext>` en la carpeta de datos | Archivo original. Al sustituirlo, el anterior se renombra con marca de tiempo. |
 | Metadatos | `tabs/<id>/config.json` | Título, artista, archivo, alta, última apertura, favorito y público. Audios y vídeos con su sincronía. Esquema en [zod.ts](../backend/zod.ts). |
 | Audio | `tabs/<id>/` | Archivos subidos y pistas separadas por IA. FLAC se convierte a OGG. |
-| Ensayo | `localStorage`, por tablatura | Pista, fuente, velocidad, bucle activado, entrada y metrónomo. No guarda la selección ni la mezcla. |
+| Ensayo | `localStorage`, por tablatura | Pista, fuente, velocidad, bucle activado, entrada y metrónomo. La mezcla incluye volumen y panorama por pista y nivel del metrónomo. No guarda la selección, los solos ni los silencios. El volumen maestro es del dispositivo. |
 | Preferencias | `localStorage`, copia opcional en el servidor | Aspecto, cursor, desplazamiento e instrumento preferido. |
 | Usuario | Base de datos del servidor | Una sola cuenta, solo con `MYTABS_LOGIN=true`. El registro se cierra tras crearla. |
 
-**Equivalencia.** Una tablatura del fork corresponde a un **arreglo**. No existen todavía canción, lista, versión, borrador, progreso, cue ni perfil de mezcla.
+**Equivalencia.** Una tablatura del fork corresponde a un **arreglo**. No existen todavía canción, lista, versión, borrador, progreso, cue ni perfil de mezcla trasladable. El archivo no trae identidad de pista: la mezcla la reconoce por nombre, instrumento y afinación, y si cambia el nombre, por posición e instrumento.
 
 ## 1. Diccionario de lo visible
 

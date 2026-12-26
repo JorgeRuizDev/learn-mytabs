@@ -158,17 +158,30 @@ export class CountIn {
 
 class WebAudioClock implements ClickClock {
     private context: AudioContext | null = null;
+    private output: GainNode | null = null;
+    private level = 1;
     private isRunning = false;
 
     async ready(): Promise<void> {
         try {
-            this.context ??= new AudioContext();
+            if (!this.context) {
+                this.context = new AudioContext();
+                this.output = this.context.createGain();
+                this.output.gain.value = this.level;
+                this.output.connect(this.context.destination);
+            }
             // Without a user gesture yet, resume() may never settle
             await Promise.race([this.context.resume(), new Promise((resolve) => setTimeout(resolve, 300))]);
         } catch (e) {
             console.error("The count-in has no sound", e);
         }
         this.isRunning = this.context?.state === "running";
+    }
+
+    /** Amplitude of the clicks, 0 to 1. Also of the ones already scheduled. */
+    setLevel(level: number): void {
+        this.level = level;
+        this.output?.gain.setTargetAtTime(level, this.context!.currentTime, 0.003);
     }
 
     now(): number {
@@ -187,7 +200,7 @@ class WebAudioClock implements ClickClock {
         gain.gain.setValueAtTime(0, time);
         gain.gain.linearRampToValueAtTime(accent ? 0.6 : 0.35, time + 0.002);
         gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
-        oscillator.connect(gain).connect(context.destination);
+        oscillator.connect(gain).connect(this.output!);
         oscillator.start(time);
         oscillator.stop(time + 0.07);
         return () => {
@@ -197,4 +210,10 @@ class WebAudioClock implements ClickClock {
     }
 }
 
-export const countIn = new CountIn(new WebAudioClock());
+const clock = new WebAudioClock();
+
+export const countIn = new CountIn(clock);
+
+export function setCountInLevel(level: number): void {
+    clock.setLevel(level);
+}

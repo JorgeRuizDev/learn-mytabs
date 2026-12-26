@@ -8,7 +8,8 @@ import { cors } from "@hono/hono/cors";
 import { serveStatic } from "@hono/hono/deno";
 import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isCrossSite, isDemoMode, isDev, isLoginEnabled, port, start, tabDir } from "./util.ts";
 import * as path from "@std/path";
-import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
+import { supportedAudioFormatList } from "./common.ts";
+import { readScoreForm, readScoreUpload } from "./score-upload.ts";
 import {
     addAudio,
     addYoutube,
@@ -185,24 +186,14 @@ export async function main() {
         try {
             await checkLogin(c);
 
-            const form = await c.req.formData();
+            const form = await readScoreForm(c.req.raw);
             const file = form.get("file");
 
             if (!(file instanceof File)) {
                 throw new Error("No file uploaded");
             }
 
-            // Check file ext if in supportedFormatList
             const fileName = file.name;
-            const ext = fileName.split(".").pop()?.toLowerCase();
-            if (!ext) {
-                throw new Error("File has no extension");
-            }
-
-            if (!supportedFormatList.includes(ext)) {
-                throw new Error("Unsupported file format: " + ext);
-            }
-
             let title = form.get("title") || fileName;
             let artist = form.get("artist") || "";
 
@@ -214,8 +205,8 @@ export async function main() {
             title = title.trim();
             artist = artist.trim();
 
-            const arrayBuffer = await file.arrayBuffer();
-            let id = await createTab(new Uint8Array(arrayBuffer), ext, title, artist, fileName);
+            const { bytes, ext } = await readScoreUpload(file);
+            const id = await createTab(bytes, ext, title, artist, fileName);
 
             return c.json({
                 ok: true,
@@ -365,26 +356,15 @@ export async function main() {
 
             const tab = await getTab(id);
 
-            const form = await c.req.formData();
+            const form = await readScoreForm(c.req.raw);
             const file = form.get("file");
 
             if (!(file instanceof File)) {
                 throw new Error("No file uploaded");
             }
 
-            // Check file ext if in supportedFormatList
-            const fileName = file.name;
-            const ext = fileName.split(".").pop()?.toLowerCase();
-            if (!ext) {
-                throw new Error("File has no extension");
-            }
-
-            if (!supportedFormatList.includes(ext)) {
-                throw new Error("Unsupported file format: " + ext);
-            }
-
-            const arrayBuffer = await file.arrayBuffer();
-            await replaceTab(tab, new Uint8Array(arrayBuffer), ext, fileName);
+            const { bytes, ext } = await readScoreUpload(file);
+            await replaceTab(tab, bytes, ext, file.name);
 
             return c.json({
                 ok: true,

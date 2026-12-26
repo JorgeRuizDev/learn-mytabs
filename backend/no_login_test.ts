@@ -24,7 +24,7 @@ const baseURL = "http://127.0.0.1:47780";
 
 function newTabForm() {
     const form = new FormData();
-    form.append("file", new File([new Uint8Array([1, 2, 3])], "dropped.gp"));
+    form.append("file", new File([Deno.readFileSync(new URL("../extra/e2e-test.gp", import.meta.url))], "dropped.gp"));
     form.append("title", "Dropped");
     return form;
 }

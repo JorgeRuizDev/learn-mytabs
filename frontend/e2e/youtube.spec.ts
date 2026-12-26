@@ -16,6 +16,7 @@ test.describe("youtube source", () => {
     test.skip(skipYoutube, "YouTube tests skipped via MYTABS_SKIP_YOUTUBE=1");
 
     test("loads the embed, is selectable and plays", async ({ page, request }) => {
+        test.setTimeout(90_000);
         await waitForDemoTab(request);
         await page.goto(`/tab/${TAB_ID}?audio=youtube-${YOUTUBE_VIDEO_ID}`);
 

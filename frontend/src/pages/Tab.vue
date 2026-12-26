@@ -7,7 +7,6 @@ import {
     convertAlphaTexSyncPoint,
     findPreferredTrack,
     generalError,
-    getInstrumentName,
     getSetting,
     isFirefox,
     releaseWakeLock,
@@ -19,20 +18,24 @@ import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { isLoggedIn } from "../auth-client.js";
 import { getKeySignature } from "../util.ts";
-import { clampCountInBars, countIn, planCountIn, resolveCountInBars } from "../count-in.ts";
+import { clampCountInBars, countIn, planCountIn, resolveCountInBars, setCountInLevel } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
 import { BarMap, moveLoopEdge, readBarMap } from "../practice/bar-map.ts";
+import { drumLegend, instrument, loadLinearMidi, routeProblems, scoreWarnings, techniques } from "../practice/score-view.ts";
 import { delayCursor, getAudioLatency, setAudioLatency } from "../practice/cursor-delay.ts";
 import { setupFollowCursor } from "../practice/follow-cursor.ts";
-import { Mixer } from "../practice/mixer.ts";
+import { getMasterVolume, Mixer, setMasterVolume } from "../practice/mixer.ts";
 import { isTextField, resolveShortcut } from "../practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
+import { sendMix, useSynthWorker } from "../practice/synth.ts";
 import { Transport } from "../practice/transport.ts";
 import NumberField from "../components/NumberField.vue";
 import PracticePanel from "../components/PracticePanel.vue";
+import TrackMixer from "../components/TrackMixer.vue";
 
 const alphaTab = await import("@coderline/alphatab");
 const { ScrollMode, StaveProfile, synth: { PlayerState } } = alphaTab;
+useSynthWorker(alphaTab);
 
 const speedActionBuffer = new ActionBuffer(1000);
 /** Two clicks on the same beat within this time start playback there */
@@ -65,7 +68,7 @@ export default defineComponent({
 
     undoCursorDelay: null,
 
-    components: { NumberField, PracticePanel, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: { NumberField, PracticePanel, TrackMixer, FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -75,6 +78,15 @@ export default defineComponent({
             youtube: {},
             tabID: -1,
             tracks: [],
+            writtenRoute: "",
+            linearMidi: false,
+            drumHits: [],
+            keyboardStaves: 0,
+            hasStrings: false,
+            fontStatus: "Loading Sonivox…",
+            presets: [],
+            techniques,
+            scoreWarnings: [],
             showTrackList: false,
             showAudioList: false,
             tab: {},
@@ -103,6 +115,8 @@ export default defineComponent({
             ready: false,
             selectedTrack: 0,
             mixer: new Mixer(),
+            masterVolume: getMasterVolume(),
+            isMasterMuted: false,
             currentAudio: "synth",
             youtubeList: [],
             audioList: [],
@@ -167,6 +181,15 @@ export default defineComponent({
             }
             const source = this.currentAudio.startsWith("youtube-") ? "a video" : this.currentAudio === "none" ? "the audio muted" : "a recording";
             return `Not available with ${source}. Choose Synth in the Audio list to use it.`;
+        },
+
+        soundingPreset() {
+            const track = this.tracks[this.selectedTrack];
+            if (!track || !this.presets.length) return this.fontStatus;
+            const bank = track.drums ? 128 : 0;
+            const preset = this.presets.find(p => p.bank === bank && p.presetNumber === track.program);
+            const fallback = track.drums && this.presets.find(p => p.bank === bank && p.presetNumber === 0);
+            return preset?.name || (fallback ? fallback.name + " (fallback kit)" : "Preset unavailable");
         },
 
         syncMethod() {
@@ -312,11 +335,7 @@ export default defineComponent({
             if (!this.api) {
                 return;
             }
-            if (this.enableMetronome) {
-                this.api.metronomeVolume = 1;
-            } else {
-                this.api.metronomeVolume = 0;
-            }
+            this.applyLevels();
             this.setConfig("enableMetronome", this.enableMetronome);
         },
 
@@ -367,7 +386,7 @@ export default defineComponent({
                 this.savedPlaybackRange = { startTick: range.startTick, endTick: range.endTick };
             }
 
-            this.api.player.masterVolume = 1;
+            this.applyLevels();
 
             if (this.currentAudio === "synth") {
                 await this.initSynth();
@@ -382,8 +401,8 @@ export default defineComponent({
                 const filename = this.currentAudio.substring(6);
                 await this.initAudio(filename);
             } else if (this.currentAudio === "none") {
-                // Workaround: alphaTab.PlayerMode.Disabled is not working, so just mute the volume
-                this.api.player.masterVolume = 0;
+                // Workaround: alphaTab.PlayerMode.Disabled is not working, so just mute the volume.
+                // applyLevels() does it.
                 this.pause();
             } else {
                 // Unknown audio source, fallback to synth
@@ -440,7 +459,7 @@ export default defineComponent({
                     // Track list
                     if (this.showTrackList) {
                         const sel = this.$refs.trackSelector;
-                        const list = this.$refs.trackList;
+                        const list = this.$refs.trackList.$el;
                         if (!sel.contains(e.target) && !list.contains(e.target)) {
                             this.showTrackList = false;
                         }
@@ -467,7 +486,10 @@ export default defineComponent({
             });
         }
 
-        await this.initSocketIO();
+        // The page may have been left while loading
+        if (!this._isLeaving) {
+            await this.initSocketIO();
+        }
 
         console.log("Mounted");
     },
@@ -483,7 +505,8 @@ export default defineComponent({
             this._onDocumentClick = undefined;
         }
 
-        this.socket.disconnect();
+        this._isLeaving = true;
+        this.socket?.disconnect();
     },
     methods: {
         async load(trackID) {
@@ -789,6 +812,19 @@ export default defineComponent({
          */
         applyLooping() {
             if (this.api) {
+                const linear = this.isLooping && this.currentAudio === "synth" && !!this.writtenRoute;
+                if (linear !== this.linearMidi && this.api.score) {
+                    const position = this.api.tickPosition;
+                    const previous = this.getBarMap();
+                    const bar = previous.at(position);
+                    const range = this.currentLoopBars();
+                    this.linearMidi = linear;
+                    if (linear) loadLinearMidi(this.api);
+                    else this.api.loadMidiForScore();
+                    const next = this.getBarMap().first(bar?.index);
+                    if (range) this.selectionController.setBars(range);
+                    if (next) this.api.tickPosition = next.start + position - bar.start;
+                }
                 this.api.isLooping = this.isLooping && this.getCountInBars().lap === 0;
             }
         },
@@ -800,12 +836,32 @@ export default defineComponent({
         },
 
         applyMix() {
-            for (const track of this.api.score.tracks) {
-                this.api.changeTrackMute([track], this.mixer.isMuted(track.index));
-                if (track.index in this.mixer.volumes) {
-                    this.api.changeTrackVolume([track], this.mixer.volumeOf(track.index) / 100);
-                }
-            }
+            sendMix(this.api, this.mixer.output());
+            this.applyLevels();
+        },
+
+        /** Levels that do not belong to a track. A video keeps the volume of its own player. */
+        applyLevels() {
+            const master = this.isMasterMuted || this.currentAudio === "none" ? 0 : this.masterVolume / 100;
+            const metronome = this.mixer.metronome / 100;
+            this.api.masterVolume = master;
+            this.api.metronomeVolume = this.enableMetronome ? metronome : 0;
+            setCountInLevel(master * metronome);
+        },
+
+        changeMix() {
+            this.applyMix();
+            this.setConfig("mix", this.mixer.save());
+        },
+
+        setMaster(value) {
+            this.masterVolume = setMasterVolume(value);
+            this.applyLevels();
+        },
+
+        toggleMasterMute() {
+            this.isMasterMuted = !this.isMasterMuted;
+            this.applyLevels();
         },
 
         applyLatency() {
@@ -1106,8 +1162,20 @@ export default defineComponent({
                 // put it back at the highlighted range start as well. Only do
                 // this right after a source switch (while the range is saved),
                 // and on a later tick once the re-initialized player settles.
+                this.api.soundFontLoaded.on(() => this.fontStatus = "Sonivox loaded");
+                this.api.player?.instance?.worker?.addEventListener("message", ({ data }) => {
+                    if (data.cmd === "mytabs.presets") this.presets = data.presets;
+                });
+                this.api.player?.soundFontLoadFailed.on(() => {
+                    this.fontStatus = "SoundFont unavailable";
+                    notify({ type: "error", text: "Cannot load Sonivox. Choose another audio source." });
+                });
                 this.api.playerReady.on(() => {
                     const map = this.getBarMap();
+                    if (!this.linearMidi) {
+                        this.writtenRoute = map.bars.some((bar, i) => bar.index !== i) ?
+                            map.bars.map(bar => bar.index + 1).join(" → ") : "";
+                    }
                     this.barCount = map.barCount;
                     this.sections = map.sections();
                     this.updateCursorInfo(this.api.tickPosition);
@@ -1169,6 +1237,7 @@ export default defineComponent({
                 // Score Loaded
                 this.api.scoreLoaded.on(async (score) => {
                     console.log("Score loaded");
+                    this.scoreWarnings = [...routeProblems(score), ...scoreWarnings(score)];
 
                     this.applyColors(score);
 
@@ -1182,13 +1251,11 @@ export default defineComponent({
                     }
 
                     this.selectedTrack = trackID;
+                    this.linearMidi = false;
+                    this.writtenRoute = "";
 
-                    if (this.isDrum()) {
-                        this.api.settings.display.staveProfile = StaveProfile.ScoreTab;
-                    } else {
-                        // This will break drum score
-                        this.overrideHiddenStaves(score);
-                    }
+                    this.overrideHiddenStaves(score);
+                    this.applyStaveProfile();
 
                     this.api.renderTracks([this.api.score.tracks[trackID]]);
 
@@ -1203,6 +1270,18 @@ export default defineComponent({
 
                     // Set Audio source
                     this.currentAudio = this.getConfig("audio", "synth");
+
+                    this.mixer = new Mixer(
+                        score.tracks.map((track) => ({
+                            index: track.index,
+                            name: (track.name ?? "").trim(),
+                            program: track.playbackInfo.program,
+                            isPercussion: track.staves.some((staff) => staff.isPercussion),
+                            tuning: [...track.staves[0].tuning],
+                        })),
+                        this.getConfig("mix"),
+                    );
+                    this.applyMix();
 
                     // Metronome
                     this.enableMetronome = this.getConfig("enableMetronome", false);
@@ -1241,9 +1320,11 @@ export default defineComponent({
                             name = (track.shortName ?? "").trim();
                         }
                         if (!name) {
-                            name = getInstrumentName(track.playbackInfo.program);
+                            name = instrument(track);
                         }
                         this.tracks.push({
+                            drums: track.staves.some(s => s.isPercussion),
+                            instrument: instrument(track),
                             id: track.index,
                             name,
                             program: track.playbackInfo.program,
@@ -1365,7 +1446,7 @@ export default defineComponent({
 
         /**
          * Override hidden staves based on Style settings to fix Guitar Pro hidden tabs.
-         * ⚠️ This will break drum score
+         * Staves without strings, such as drums and keyboards, have no tablature to show.
          * - Style "tab": showTablature = true, showStandardNotation = false
          * - Style "score": showTablature = false, showStandardNotation = true
          * - Style "score-tab": both = true
@@ -1373,6 +1454,9 @@ export default defineComponent({
         overrideHiddenStaves(score) {
             for (const track of score.tracks) {
                 for (const staff of track.staves) {
+                    if (!this.hasTablature(staff)) {
+                        continue;
+                    }
                     // Override visibility flags based on user's Style setting
                     if (this.setting.scoreStyle === "tab" || this.setting.scoreStyle === "horizontal-tab") {
                         staff.showTablature = true;
@@ -1541,9 +1625,6 @@ export default defineComponent({
                         window.clearInterval(updateTimer);
                     }
                 });
-                audioPlayer.addEventListener("volumechange", () => {
-                    this.api.masterVolume = audioPlayer.volume;
-                });
                 audioPlayer.addEventListener("ratechange", () => {
                     this.api.playbackSpeed = audioPlayer.playbackRate;
                 });
@@ -1591,6 +1672,7 @@ export default defineComponent({
             this.api.updateSettings();
 
             this.api.player.output.handler = this.audioHandler;
+            this.applyLevels();
 
             const path = baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`;
 
@@ -1777,6 +1859,7 @@ export default defineComponent({
             console.log("YouTube Player ready");
 
             let initialSeek = -1;
+            let isSilenced = false;
             const alphaTabYoutubeHandler = {
                 get backingTrackDuration() {
                     return player.getDuration() * 1000;
@@ -1792,8 +1875,12 @@ export default defineComponent({
                 get masterVolume() {
                     return player.getVolume() / 100;
                 },
+                // The volume is set in YouTube's own player. Ours only silences it.
                 set masterVolume(value) {
-                    player.setVolume(value * 100);
+                    if ((value === 0) !== isSilenced) {
+                        isSilenced = value === 0;
+                        isSilenced ? player.mute() : player.unMute();
+                    }
                 },
                 seekTo(time) {
                     if (
@@ -1858,41 +1945,43 @@ export default defineComponent({
             this.closeAllList();
         },
 
-        /**
-         * Check if the current track is a drum track (program 0).
-         * this.selectedTrack must be set before calling this function.
-         * @returns {boolean}
-         */
-        isDrum() {
-            if (!this.api || !this.api.score || !this.api.score.tracks) {
-                return false;
-            }
-            const track = this.api.score.tracks[this.selectedTrack];
-            return track.playbackInfo.program === 0;
+        hasTablature(staff) {
+            return !staff.isPercussion && staff.tuning.length > 0;
         },
 
-        /**
-         * Change the displayed track.
-         * @param trackID
-         * @returns {Promise<void>}
-         */
-        async changeTrack(trackID) {
-            const fromDrum = this.isDrum();
-            this.selectedTrack = trackID;
-            const isDrum = this.isDrum();
+        /** The selected track in the chosen style, or as a score if it has no strings. */
+        applyStaveProfile() {
+            const track = this.api.score.tracks[this.selectedTrack];
+            this.hasStrings = track.staves.some(this.hasTablature);
+            this.drumHits = drumLegend(track);
+            this.keyboardStaves = !this.hasStrings && !track.staves.some(s => s.isPercussion) && track.staves.length > 1 ?
+                track.staves.filter(s => s.showStandardNotation).length : 0;
+            this.api.settings.display.staveProfile = this.hasStrings ? this.getStaveProfile() : StaveProfile.Score;
+            this.api.updateSettings();
+        },
 
-            // If switching from/to drum track, need to re-render the whole score
-            // Due to the bug that Drum is not able to render in Tab View
-            if (fromDrum || isDrum) {
-                await this.load(trackID);
+        updateView(key, value) {
+            const track = this.api.score.tracks[this.selectedTrack];
+            if (key === "keyboardStaves") {
+                track.staves.forEach((staff, i) => staff.showStandardNotation = i < value);
             } else {
-                this.api.renderTracks([this.api.score.tracks[trackID]]);
-                this.setConfig("trackID", trackID);
+                this.setting[key] = value;
+                localStorage.setItem("userSetting", JSON.stringify(this.setting));
+                this.api.settings.display.scale = this.setting.scale;
+                this.api.settings.display.barsPerRow = this.setting.barsPerRow || -1;
+                this.overrideHiddenStaves(this.api.score);
             }
+            this.applyStaveProfile();
+            this.api.renderTracks([track]);
+        },
 
-            // A practice range is tied to the previous instrument's bars, so it
-            // must not carry over to the newly selected track.
-            this.selectionController.clearBars();
+        /** Change the displayed track. The music goes on and the mix stays as it is. */
+        changeTrack(trackID) {
+            this.selectionController.prepareTrackChange();
+            this.selectedTrack = trackID;
+            this.applyStaveProfile();
+            this.api.renderTracks([this.api.score.tracks[trackID]]);
+            this.setConfig("trackID", trackID);
 
             this.closeAllList();
         },
@@ -1917,25 +2006,6 @@ export default defineComponent({
             this.showTrackList = false;
             this.showAudioList = false;
             this.showPractice = false;
-        },
-
-        toggleSolo(trackID) {
-            if (!this.api) {
-                return;
-            }
-
-            this.mixer.toggleSolo(trackID, this.api.score.tracks.map(({ index }) => index));
-            this.applyMix();
-        },
-
-        toggleMute(trackID) {
-            this.mixer.toggleMute(trackID);
-            this.applyMix();
-        },
-
-        setTrackVolume(trackID, volume) {
-            this.mixer.setVolume(trackID, volume);
-            this.applyMix();
         },
 
         edit() {
@@ -2045,15 +2115,59 @@ export default defineComponent({
 
         <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
 
+        <dialog ref="scoreView" class="score-view" v-if="ready" @keydown.stop>
+            <button type="button" class="btn btn-secondary float-end" @click="$refs.scoreView.close()">Close</button>
+            <h4>{{ tracks[selectedTrack].name }}</h4>
+            <p>Requested {{ tracks[selectedTrack].instrument }} · Sonivox {{ soundingPreset }}</p>
+            <label v-if="hasStrings">Notation
+                <select :value="setting.scoreStyle" @change="updateView('scoreStyle', $event.target.value)">
+                    <option value="tab">Tablature</option>
+                    <option value="score">Staff</option>
+                    <option value="score-tab">Both</option>
+                    <option value="auto">As written</option>
+                    <option value="horizontal-tab">Horizontal tab</option>
+                </select>
+            </label>
+            <label v-if="keyboardStaves">Keyboard staves
+                <select :value="keyboardStaves" @change="updateView('keyboardStaves', Number($event.target.value))">
+                    <option :value="1">One</option><option :value="2">Two</option>
+                </select>
+            </label>
+            <label>Zoom
+                <select :value="setting.scale" @change="updateView('scale', Number($event.target.value))">
+                    <option v-for="zoom in [0.5, 0.75, 1, 1.25, 1.5, 2]" :key="zoom" :value="zoom">{{ zoom * 100 }}%</option>
+                </select>
+            </label>
+            <label>Bars per line
+                <select :value="setting.barsPerRow" @change="updateView('barsPerRow', Number($event.target.value))">
+                    <option :value="0">Automatic</option>
+                    <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
+                </select>
+            </label>
+            <details v-if="drumHits.length"><summary>Drum legend</summary>
+                <div v-for="hit in drumHits" :key="hit">{{ hit }}</div>
+            </details>
+            <details v-if="writtenRoute"><summary>Written playback order</summary>{{ writtenRoute }}</details>
+            <details v-if="scoreWarnings.length"><summary>Score warnings</summary>
+                <p v-for="warning in scoreWarnings" :key="warning">{{ warning }}</p>
+            </details>
+            <details><summary>Technique playback</summary>
+                <table><tbody><tr v-for="[name, sound] in techniques" :key="name">
+                    <th scope="row">{{ name }}</th><td>{{ sound }}</td>
+                </tr></tbody></table>
+            </details>
+            <p v-if="linearMidi">Rehearsal loop · straight through the selected bars</p>
+        </dialog>
         <div class="toolbar" @mousedown="keepFocus" :class='{ "auto-hide": setting.toolbarAutoHide }'>
             <div class="scroll">
                 <div class="track-selector selector" ref="trackSelector">
-                    <button type="button" class="button" :aria-expanded="showTrackList" @click='showList("track")'>
+                    <button type="button" class="button" :aria-expanded="showTrackList" title="Tracks and mix" @click='showList("track")'>
                         <span v-if="tracks.length > 0">{{ tracks[selectedTrack].name }}</span>
                         <span v-else>Loading...</span>
                     </button>
                 </div>
 
+                <button v-if="ready" type="button" class="btn btn-secondary" @click="$refs.scoreView.showModal()">View</button>
                 <div class="audio-selector selector" ref="audioSelector">
                     <button type="button" class="button" :aria-expanded="showAudioList" @click='showList("audio")'>
                         Audio
@@ -2150,29 +2264,22 @@ export default defineComponent({
                 @close="showPractice = false"
             />
 
-            <div class="track-list list" v-if="showTrackList" ref="trackList">
-                <div class="p-2 text-end list-header">
-                    <font-awesome-icon :icon='["fas", "xmark"]' class="me-2 close" @click="showTrackList = false" />
-                </div>
-
-                <div class="track item" v-for="track in tracks" :key="track.id" :class="{ active: selectedTrack === track.id }">
-                    <div class="name" @click="changeTrack(track.id)">{{ track.name }}</div>
-                    <button type="button" class="list-button solo" :aria-pressed="mixer.soloTrackID === track.id" @click="toggleSolo(track.id)"
-                        :class="{ active: mixer.soloTrackID === track.id }">Solo</button>
-                    <button type="button" class="list-button mute" :aria-pressed="mixer.isMuted(track.id)" @click="toggleMute(track.id)" :class="{ active: mixer.isMuted(track.id) }">Mute</button>
-                    <div class="list-button select-percentage">
-                        Volume:
-                        <NumberField
-                            min="0"
-                            max="1000"
-                            step="1"
-                            :aria-label="`Volume of ${track.name}`"
-                            :value="mixer.volumeOf(track.id)"
-                            @commit="setTrackVolume(track.id, $event)"
-                        /> (%)
-                    </div>
-                </div>
-            </div>
+            <TrackMixer
+                v-if="showTrackList"
+                ref="trackList"
+                class="list"
+                :tracks="tracks"
+                :selected="selectedTrack"
+                :mixer="mixer"
+                :blocked="synthOnlyReason"
+                :master="masterVolume"
+                :master-muted="isMasterMuted"
+                @select="changeTrack"
+                @change="changeMix"
+                @update:master="setMaster"
+                @toggle-master-mute="toggleMasterMute"
+                @close="showTrackList = false"
+            />
 
             <div class="audio-list list" v-if="showAudioList" ref="audioList">
                 <div class="p-2 text-end list-header">
@@ -2297,6 +2404,21 @@ $youtube-height: 200px;
     z-index: 1001;
 }
 
+.score-view {
+    max-width: min(28rem, 95vw);
+    max-height: 85vh;
+    padding: 1rem;
+    border: 0;
+    border-radius: .5rem;
+    overflow-wrap: anywhere;
+    label {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: .75rem;
+    }
+}
+
 .toolbar {
     backdrop-filter: blur(10px);
     border-bottom: 1px solid #3c3b40;
@@ -2315,7 +2437,7 @@ $youtube-height: 200px;
         transition: transform 0.3s;
         transform: translateY(calc(100% - 5px));
 
-        &:hover {
+        &:hover, &:focus-within {
             transform: translateY(0);
         }
     }
@@ -2512,27 +2634,6 @@ $padding: 20px;
 
             &:hover {
                 background-color: lighten($color, 2%);
-            }
-        }
-    }
-}
-
-.track-list {
-    .track {
-        .list-button {
-            color: inherit;
-            border: 0;
-            background-color: lighten($color, 10%);
-            border-right: 1px solid darken($color, 5%);
-            padding: $padding;
-            height: 100%;
-
-            &:hover {
-                background-color: lighten($primary, 5%);
-            }
-
-            &.active {
-                background-color: lighten($primary, 8%);
             }
         }
     }

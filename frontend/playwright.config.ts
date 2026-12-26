@@ -2,13 +2,15 @@ import { defineConfig, devices } from "@playwright/test";
 
 // The backend runs in demo mode and serves the built frontend from ./dist
 const e2ePort = process.env.MYTABS_E2E_PORT ?? "47779";
+// Set by extra/verify.ts, which starts the servers itself, one for each worker
+const hasServers = !!process.env.MYTABS_E2E_PORTS;
 const noLoginPort = process.env.MYTABS_E2E_NO_LOGIN_PORT ?? "47781";
 
 export default defineConfig({
     testDir: "./e2e",
     fullyParallel: false,
     workers: 1,
-    timeout: 90_000,
+    timeout: process.env.CI ? 90_000 : 30_000,
     expect: { timeout: 15_000 },
     retries: 0,
     maxFailures: 1,
@@ -70,7 +72,7 @@ export default defineConfig({
         },
     ],
     // Started in order, so the second one finds the frontend already built
-    webServer: [
+    webServer: hasServers ? undefined : [
         {
             // Build the frontend and start the backend for the tests.
             command: "deno task build-frontend && deno run -A --config=deno.jsonc frontend/e2e/start-server.ts",

@@ -2,7 +2,7 @@
 
 [Requisitos](03-requisitos.md) · [Estado del fork](08-seguimiento.md) · [Pruebas](05-criterios-aceptacion.md) · [Decisiones pendientes](06-preguntas-abiertas.md)
 
-**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0 y 1 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. Sustituye al orden de entrega de [03](03-requisitos.md).
+**Estado** · Propuesta del 25 de diciembre de 2026. Fases 0, 1 y 2 implementadas el 26 de diciembre de 2026 y pendientes de integrar en `master`. Sustituye al orden de entrega de [03](03-requisitos.md).
 
 ## Reglas del plan
 
@@ -73,7 +73,7 @@ Cada pista conserva su volumen y su sitio en el estéreo.
 - **Completa:** R18 pistas, solo y silencio, R57 volumen por pista, R64 panorama.
 - **Avanza:** R58, niveles de metrónomo y maestro; R65, guardar por arreglo y restaurar.
 - **Se cierra con:** CA-R18, CA-R57 y CA-R64.
-- **Riesgo:** **Alto en R64.** alphaTab no ofrece cambiar el panorama en vivo: solo lee el del archivo al generar el sonido. Empezar con una prueba técnica corta. Si obliga a cortar el sonido, R64 queda parcial y se replantea el motor.
+- **Riesgo:** **Alto en R64.** alphaTab no ofrece cambiar el panorama en vivo: solo lee el del archivo al generar el sonido. Empezar con una prueba técnica corta. Si obliga a cortar el sonido, R64 queda parcial y se replantea el motor. **Resuelto** el 26-12-2026 sin cortar el sonido ni cambiar de motor. Ver [08](08-seguimiento.md#mezcla-dentro-del-sintetizador).
 
 <a id="fase-3"></a>
 

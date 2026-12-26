@@ -8,7 +8,7 @@ import SyncOptions from "../components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../icon.ts";
 import { getLoginStatus } from "../auth-client.ts";
 
-const alphaTab = await import("@coderline/alphatab");
+import { inspectTab } from "../import-tab.ts";
 
 export default defineComponent({
     components: { SyncOptions, Vue3Dropzone, FontAwesomeIcon },
@@ -210,13 +210,7 @@ export default defineComponent({
 
                 const file = this.tabFiles[0].file;
 
-                // Try to parse the file with AlphaTab to ensure it's valid
-                const data = await file.arrayBuffer();
-
-                const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
-                    new Uint8Array(data),
-                    new alphaTab.Settings(),
-                );
+                if (!await inspectTab(file, true)) return;
 
                 const formData = new FormData();
                 formData.append("file", file);

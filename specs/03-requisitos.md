@@ -41,7 +41,7 @@ La columna **Fork** compara cada requisito con el código de partida (It's MyTab
 | R15 | Imprescindible | 🟡 Parcial | Dar un clic continuo opcional y acentuar el primer pulso. Respetar tempo y métrica y explicar incompatibilidades de fuente. | F08 · O08 |
 | R16 | Imprescindible | ✅ Hecho | Modificar la velocidad de práctica con porcentaje, pasos de un BPM y restablecimiento. Conservar altura sintetizada, mapa de tempo y partitura. | F09 · O07, D06 |
 | R17 | Deseable | 🟡 Parcial | Transponer escucha o presentación por semitonos. Comprobar digitaciones y permitir volver al original. | F09 · O11, D06 |
-| R18 | Imprescindible | 🟡 Parcial | Elegir pista sin saltar de posición, ajustar volumen general e individual por pista instrumental, silencio general, solo y silencio por pista, y restaurar la mezcla. | F10 · O10 y petición propia |
+| R18 | Imprescindible | ✅ Hecho | Elegir pista sin saltar de posición, ajustar volumen general e individual por pista instrumental, silencio general, solo y silencio por pista, y restaurar la mezcla. | F10 · O10 y petición propia |
 | R19 | Deseable | ❌ Falta | Leer varias pistas alineadas con una sola posición de transporte. Mostrar por separado foco, visibilidad y audibilidad. | F10 · O10 |
 | R20 | Futuro | ❌ Falta | Ofrecer cambio automático de foco entre pistas escogidas al entrar en descansos y anulación manual inmediata. | F10 · O10, D01 |
 | R21 | Deseable | ❌ Falta | Registrar progreso por pista y compás, ir al siguiente pendiente y señalar qué marcas revisar tras una edición. | F11 · O09 |
@@ -102,15 +102,15 @@ Las prioridades de esta sección corresponden a la ampliación solicitada. El so
 
 | ID | Prioridad | Fork | Requisito | Origen |
 |---|---|---|---|---|
-| R57 | Imprescindible | 🟡 Parcial | Ajustar cada pista independiente de 0 a 100 % sin saltos audibles. Conservar su nivel al pausar, cambiar de pista, silenciar, usar solo o reabrir el arreglo. Restaurar una fila o toda la mezcla. | F10 · petición propia |
-| R58 | Imprescindible | ❌ Falta | Distinguir niveles de instrumento, mezcla local, metrónomo, cues y maestro local. Una fuente indivisible no admite volumen por instrumento. La captura del músico no pasa por los controles de reproducción. | F10, F20, F24 |
+| R57 | Imprescindible | ✅ Hecho | Ajustar cada pista independiente de 0 a 100 % sin saltos audibles. Conservar su nivel al pausar, cambiar de pista, silenciar, usar solo o reabrir el arreglo. Restaurar una fila o toda la mezcla. | F10 · petición propia |
+| R58 | Imprescindible | 🟡 Parcial | Distinguir niveles de instrumento, mezcla local, metrónomo, cues y maestro local. Una fuente indivisible no admite volumen por instrumento. La captura del músico no pasa por los controles de reproducción. | F10, F20, F24 |
 | R59 | Imprescindible | ❌ Falta | Exportar e importar un proyecto portable .gpc versionado, incluidos niveles y cues. Verificar compatibilidad, detectar recursos ausentes y conservar el documento abierto ante error. | F26 · petición de portabilidad |
 | R60 | Imprescindible | ❌ Falta | Guardar todos los cues en el .gpc, con sus destinos, mensajes, modos, antelación, activación y filtros. Reabrirlos fielmente sin depender de un segundo fichero. | F23, F26, F27 · petición propia |
 | R61 | Imprescindible | ❌ Falta | Exportar una partitura .gp independiente con cues legibles en su posición, asociados a su pista o a una pista de avisos sin sonido. Mantener intactos música, textos y secciones. Comprobar la salida en Guitar Pro. | F19, F27 · T04, T07–T08 |
 | R62 | Imprescindible | ❌ Falta | Previsualizar pérdidas y detectar conflictos antes de guardar. Recuperar los textos de aviso identificables desde .gp sin duplicaciones. Distinguir la copia .gp del proyecto .gpc que la contiene. | F23, F27 |
 | R63 | Imprescindible | ❌ Falta | Convertir texto en voz local antes de tocar, elegir idioma y voz, preescuchar y programar la frase con el reloj de audio. Admitir un clip propio importado. Resolver locuciones largas, simultáneas o no disponibles sin interrumpir el ensayo. | F23, F25 · petición propia |
-| R64 | Imprescindible | ❌ Falta | Panear cada pista instrumental independiente en tiempo real de −100 (izquierda) a +100 (derecha), con 0 como centro inicial. Aplicar transiciones suaves, ofrecer control por teclado y permitir centrar sin tocar el volumen. | F10 · T10, propuesta propia |
-| R65 | Imprescindible | ❌ Falta | Conservar el panorama por arreglo y pista al pausar, cambiar el foco, silenciar, aplicar solo, recargar y trasladar la mezcla. Admitir perfiles anteriores sin panorama. | F10, F26 · extensión de R57 y R59 |
+| R64 | Imprescindible | ✅ Hecho | Panear cada pista instrumental independiente en tiempo real de −100 (izquierda) a +100 (derecha), con 0 como centro inicial. Aplicar transiciones suaves, ofrecer control por teclado y permitir centrar sin tocar el volumen. | F10 · T10, propuesta propia |
+| R65 | Imprescindible | 🟡 Parcial | Conservar el panorama por arreglo y pista al pausar, cambiar el foco, silenciar, aplicar solo, recargar y trasladar la mezcla. Admitir perfiles anteriores sin panorama. | F10, F26 · extensión de R57 y R59 |
 
 ## Calidad de lectura e instrumentos
 

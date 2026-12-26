@@ -34,7 +34,7 @@ const localOrtDir = "./data/onnxruntime-node";
 if (await fs.exists(path.join(localOrtDir, "node_modules", "onnxruntime-node", "dist", "index.js"))) {
     await fs.copy(localOrtDir, path.join(e2eDataDir, "onnxruntime-node"), { overwrite: true });
     console.log("[e2e] Copied ONNX Runtime for separation tests");
-} else {
+} else if (Deno.env.get("MYTABS_E2E_SKIP_ORT") !== "true") {
     // Download the runtime from npm (keeps the separation completion test working
     // even when the repo data dir has never run a separation).
     console.log("[e2e] ONNX Runtime not found locally, downloading from npm...");
@@ -181,6 +181,12 @@ ${[4, 4, 4, 4, 3, 3].map((n) => quarters("3.3", n)).join(" | ")}`;
     });
     console.log("[e2e] Created practice fixture tab", id);
 }
+
+const { study } = await import("./study.ts");
+const studyId = await createTab(study(), "gp", "Estudio multipista", "", "estudio.gp");
+await updateConfigJSON(studyId, async (config) => {
+    config.tab.public = true;
+});
 
 // Backing-track fixture tab: a GP7 with an embedded OGG backing track.
 // Used to test the "Embedded Backing Track" audio source. Make it public so

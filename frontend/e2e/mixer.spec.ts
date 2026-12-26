@@ -1,0 +1,211 @@
+// Mixer cases of specs/05 (R18, R57, R58, R64, R65), measured on what the page sends to the audio output.
+import { expect, type Page, test } from "./fixtures.ts";
+import { AUDIO_FILENAME2, findTabId, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
+
+const TRACKS = {
+    "Guitar 1": { instrument: 25, tuning: "e4 b3 g3 d3 a2 e2" },
+    "Guitar 2": { instrument: 25, tuning: "e4 b3 g3 d3 a2 e2" },
+    Bass: { instrument: 33, tuning: "g2 d2 a1 e1" },
+};
+
+/** Four bars of long notes. */
+async function makeFile(names: (keyof typeof TRACKS)[]): Promise<Uint8Array> {
+    // With this class alphaTab takes Deno for a browser and fails while loading.
+    delete (globalThis as { Window?: unknown }).Window;
+    const { Settings, importer, exporter } = await import("@coderline/alphatab");
+    const tracks = names.map((name) => `\\track "${name}" { instrument ${TRACKS[name].instrument} } \\staff{tabs} \\tuning ${TRACKS[name].tuning} 3.3.1 | 3.3.1 | 3.3.1 | 3.3.1`);
+    const settings = new Settings();
+    return new exporter.Gp7Exporter().export(importer.ScoreLoader.loadAlphaTex(`\\tempo 60\n${tracks.join("\n")}`, settings), settings);
+}
+
+/** Open a tab whose file has these tracks, as if it had been replaced. */
+async function openBand(page: Page, request, names: (keyof typeof TRACKS)[] = ["Guitar 1", "Guitar 2", "Bass"]) {
+    await waitForDemoTab(request);
+    const id = await findTabId(request, "Patio de sal");
+    const body = Buffer.from(await makeFile(names));
+    await page.unroute("**/api/tab/*/file?*");
+    await page.route("**/api/tab/*/file?*", (route) => route.fulfill({ body, contentType: "application/octet-stream" }));
+    await openTab(page, "synth", id);
+    await openMixer(page);
+}
+
+async function openMixer(page: Page) {
+    await page.click(".track-selector .button");
+    await expect(page.locator(".track-list")).toBeVisible();
+}
+
+/** Listen to the synthesizer from now on. */
+async function record(page: Page) {
+    await page.evaluate(() => {
+        const output = window.api.player.output;
+        const addSamples = output.addSamples;
+        window.heard = [0, 0, 0];
+        output.addSamples = function (samples: Float32Array) {
+            for (let i = 0; i < samples.length; i += 2) {
+                window.heard[0] += samples[i] ** 2;
+                window.heard[1] += samples[i + 1] ** 2;
+                window.heard[2]++;
+            }
+            return addSamples.call(this, samples);
+        };
+    });
+}
+
+/** Loudness of each side over the next half second of sound. */
+async function listen(page: Page): Promise<[number, number]> {
+    // What was on its way when the control moved
+    await page.waitForTimeout(150);
+    await page.evaluate(() => window.heard.fill(0));
+    await page.waitForFunction(() => window.heard[2] > 22000);
+    return await page.evaluate(() => [Math.sqrt(window.heard[0] / window.heard[2]), Math.sqrt(window.heard[1] / window.heard[2])]);
+}
+
+async function setVolume(page: Page, track: string, value: number) {
+    await page.getByLabel(`Volume of ${track}`).fill(String(value));
+    await page.getByLabel(`Volume of ${track}`).press("Enter");
+}
+
+const row = (page: Page, track: string) => page.getByRole("group", { name: track, exact: true });
+
+test("CA-R18 focus, solo, mute and mute all while playing", async ({ page, request }) => {
+    await openBand(page, request, ["Guitar 1", "Bass"]);
+    await page.getByLabel("Pan of Guitar 1").press("Home");
+    await page.getByLabel("Pan of Bass").press("End");
+    await record(page);
+    await page.evaluate(() => {
+        window.states = [];
+        window.api.playerStateChanged.on((e) => window.states.push(e.state));
+        window.states.length = 0;
+        window.api.isLooping = true;
+    });
+    // Space plays also with the focus on a slider
+    await page.keyboard.press("Space");
+    await expect.poll(() => tickPosition(page)).toBeGreaterThan(300);
+
+    const before = await tickPosition(page);
+    await row(page, "Bass").getByRole("button", { name: "Bass", exact: true }).click();
+    await expect(page.locator(".track-selector .button")).toHaveText("Bass");
+    expect(await tickPosition(page)).toBeGreaterThanOrEqual(before);
+    await openMixer(page);
+
+    const both = await listen(page);
+    expect(both[0]).toBeGreaterThan(0.001);
+    expect(both[1]).toBeGreaterThan(0.001);
+
+    await row(page, "Bass").getByRole("button", { name: "Solo" }).click();
+    await expect(row(page, "Guitar 1")).toContainText("Another track is solo");
+    let [guitar, bass] = await listen(page);
+    expect(guitar).toBe(0);
+    expect(bass).toBeGreaterThan(0.001);
+
+    await row(page, "Bass").getByRole("button", { name: "Mute" }).click();
+    await expect(row(page, "Bass").getByRole("button", { name: "Solo" })).toHaveAttribute("aria-pressed", "false");
+    [guitar, bass] = await listen(page);
+    expect(guitar).toBeGreaterThan(0.001);
+    expect(bass).toBe(0);
+
+    await page.getByRole("button", { name: "Mute all" }).click();
+    expect(await listen(page)).toEqual([0, 0]);
+    await page.getByRole("button", { name: "Mute all" }).click();
+    expect((await listen(page))[0]).toBeGreaterThan(0.001);
+    await expect(row(page, "Bass").getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByRole("button", { name: "Reset mix" }).click();
+    [guitar, bass] = await listen(page);
+    expect(bass).toBeGreaterThan(0.001);
+    expect(await page.evaluate(() => window.states)).toEqual([1]);
+});
+
+test("CA-R57 CA-R65 the mix survives a reload and the tracks changing order", async ({ page, request }) => {
+    await openBand(page, request);
+    const values = (track: string) => Promise.all([page.getByLabel(`Volume of ${track}`).inputValue(), page.getByLabel(`Pan of ${track}`).getAttribute("aria-valuetext")]);
+    await setVolume(page, "Guitar 1", 25);
+    await setVolume(page, "Guitar 2", 70);
+    await setVolume(page, "Bass", 0);
+    await page.getByLabel("Pan of Guitar 1").fill("-60");
+    await page.getByLabel("Pan of Guitar 2").fill("60");
+    await page.getByLabel("Master volume").fill("80");
+    await page.getByLabel("Metronome and lead-in").fill("30");
+    await row(page, "Guitar 1").getByRole("button", { name: "Solo" }).click();
+    await row(page, "Bass").getByRole("button", { name: "Solo" }).click();
+    await expect(row(page, "Bass")).toContainText("Volume is 0");
+
+    for (const order of [["Guitar 1", "Guitar 2", "Bass"], ["Bass", "Guitar 2", "Guitar 1"]] as (keyof typeof TRACKS)[][]) {
+        await openBand(page, request, order);
+        await expect(page.locator(".track-list .name")).toHaveText(order);
+        expect(await values("Guitar 1")).toEqual(["25", "Left 60"]);
+        expect(await values("Guitar 2")).toEqual(["70", "Right 60"]);
+        expect(await values("Bass")).toEqual(["0", "Center"]);
+        await expect(page.getByLabel("Metronome and lead-in")).toHaveValue("30");
+    }
+
+    await page.getByRole("button", { name: "Back to 100 %, Guitar 1" }).click();
+    expect(await values("Guitar 1")).toEqual(["100", "Left 60"]);
+    expect(await values("Guitar 2")).toEqual(["70", "Right 60"]);
+    await page.getByRole("button", { name: "Reset mix" }).click();
+    for (const track of Object.keys(TRACKS)) {
+        expect(await values(track)).toEqual(["100", "Center"]);
+    }
+    await expect(page.getByLabel("Metronome and lead-in")).toHaveValue("100");
+    await expect(page.getByLabel("Master volume")).toHaveValue("80");
+    expect(await page.evaluate(() => window.api.masterVolume)).toBe(0.8);
+});
+
+test("CA-R64 panning by keyboard in a loop is heard and does not cut the music", async ({ page, request }) => {
+    await openBand(page, request, ["Guitar 1"]);
+    await record(page);
+    await page.evaluate(() => {
+        window.states = [];
+        const bars = window.api.score.masterBars;
+        window.api.playbackRange = { startTick: bars[0].start, endTick: bars[1].start - 1 };
+        window.api.playerStateChanged.on((e) => window.states.push(e.state));
+        window.states.length = 0;
+    });
+    if (await page.getByRole("button", { name: "Loop", exact: true }).getAttribute("aria-pressed") === "false") {
+        await page.keyboard.press("l");
+    }
+    await page.keyboard.press("Space");
+    await expect.poll(() => playerState(page)).toBe(1);
+
+    const pan = page.getByLabel("Pan of Guitar 1");
+    let [left, right] = await listen(page);
+    expect(left / right).toBeCloseTo(1, 1);
+    await pan.press("Home");
+    [left, right] = await listen(page);
+    expect(left).toBeGreaterThan(0.001);
+    expect(right).toBe(0);
+    await pan.press("End");
+    [left, right] = await listen(page);
+    expect(left).toBe(0);
+    expect(right).toBeGreaterThan(0.001);
+    await pan.press("ArrowLeft");
+    await expect(pan).toHaveAttribute("aria-valuetext", "Right 99");
+
+    await setVolume(page, "Guitar 1", 40);
+    await page.getByRole("button", { name: "Back to the center, Guitar 1" }).click();
+    await expect(page.getByLabel("Volume of Guitar 1")).toHaveValue("40");
+    [left, right] = await listen(page);
+    expect(left / right).toBeCloseTo(1, 1);
+    expect(await page.evaluate(() => window.states)).toEqual([1]);
+    expect(await tickPosition(page)).toBeLessThan(3840);
+});
+
+test("CA-R58 a recording has a master volume but no track levels", async ({ page, request }) => {
+    await waitForDemoTab(request);
+    await openTab(page, `audio-${AUDIO_FILENAME2}`);
+    await openMixer(page);
+    await expect(page.locator(".track-list .blocked")).toContainText("a recording");
+    await expect(page.locator(".track-list .track input:enabled, .track-list .toggle:enabled:not(.mute-all)")).toHaveCount(0);
+
+    const volume = () => page.evaluate(() => document.querySelector("audio").volume);
+    await page.getByLabel("Master volume").fill("50");
+    await expect.poll(volume).toBe(0.5);
+    await page.getByRole("button", { name: "Mute all" }).click();
+    await expect.poll(volume).toBe(0);
+    await page.getByRole("button", { name: "Mute all" }).click();
+    await expect.poll(volume).toBe(0.5);
+
+    // Also when the source is loaded with the level already set
+    await openTab(page, `audio-${AUDIO_FILENAME2}`);
+    await expect.poll(volume).toBe(0.5);
+});
