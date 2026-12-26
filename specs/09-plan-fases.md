@@ -141,7 +141,7 @@ Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 
 ### Fase 6 bis · Histórico de archivos
 
-**Pendiente.** Deshacer cualquier cambio de un archivo de Guitar Pro. Va antes del editor porque hoy sustituir un archivo borra el anterior, también en la nube. Las reglas, los datos, la sincronización y el orden de trabajo están en [06 bis](06b-historico-archivos.md).
+**Aplazada el 27-12-2026**, con su [plan de aplicación](planes/fase-6-bis.md) preparado. Deshacer cualquier cambio de un archivo de Guitar Pro. Va antes del editor porque hoy sustituir un archivo borra el anterior, también en la nube. Las reglas, los datos, la sincronización y el orden de trabajo están en [06 bis](06b-historico-archivos.md).
 
 - **Completa:** R71 histórico del archivo, R72 almacenamiento en Ajustes, del que solo falta la limpieza del histórico.
 - **Avanza:** R37, consultar, escuchar y recuperar estados anteriores; R41, sustitución con respaldo en el navegador.

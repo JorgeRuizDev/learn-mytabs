@@ -2,7 +2,7 @@
 
 [Requisito R71](03-requisitos.md) · [Flujo F17](02-flujos.md) · [Datos](04-datos.md#histórico-del-archivo-r71) · [Prueba CA-R71](05-criterios-aceptacion.md) · [Fase 6 bis del plan](09-plan-fases.md#fase-6-bis)
 
-**Estado** · Propuesta del 26 de diciembre de 2026, pendiente de implementar. Se hace después de la fase 6 y antes del editor (fase 9).
+**Estado** · Propuesta del 26 de diciembre de 2026, pendiente de implementar. Aplazada el 27 de diciembre de 2026 para hacer antes la fase 7. Se hace antes del editor (fase 9). El [plan de aplicación](planes/fase-6-bis.md) está preparado.
 
 **Objetivo** · Que ningún cambio de un archivo de Guitar Pro sea irreversible, ni en el navegador ni en la nube, y que se pueda saber qué cambió, cuándo y desde dónde.
 

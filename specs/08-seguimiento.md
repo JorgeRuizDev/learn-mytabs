@@ -210,7 +210,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R36 | ❌ Falta | — | Todo. |
 | R37 | ❌ Falta | Al sustituir el archivo, el anterior queda en disco con marca de tiempo. | Historial visible, notas, escucha y recuperación. |
 | R38 | ❌ Falta | — | Todo. |
-| R71 | ❌ Falta | El servidor heredado guarda el archivo anterior con marca de tiempo, sin forma de consultarlo. En el navegador, [replaceScore](../frontend/src/import-tab.ts) borra el archivo anterior. Al sincronizar, [cloud.ts](../frontend/src/library/cloud.ts) lo borra también de la nube. | Todo. Hasta entonces, sustituir un archivo en la biblioteca del navegador no se puede deshacer. |
+| R71 | ❌ Falta | El servidor heredado guarda el archivo anterior con marca de tiempo, sin forma de consultarlo. En el navegador, [replaceScore](../frontend/src/import-tab.ts) borra el archivo anterior. Al sincronizar, [cloud.ts](../frontend/src/library/cloud.ts) lo borra también de la nube. | Todo. Aplazado, con su [plan](planes/fase-6-bis.md) preparado. Hasta entonces, sustituir un archivo en la biblioteca del navegador no se puede deshacer. |
 | R72 | 🟡 Parcial | Apartado **Local Storage** en Ajustes, solo en la biblioteca del navegador: tamaño de la biblioteca, y vaciado de papelera, voces descargadas y avisos hablados. [StorageSettings.vue](../frontend/src/components/StorageSettings.vue). CA-R72 probado en Chromium el 26-12-2026, sin la parte del histórico. | Limpieza del histórico, con R71. |
 
 ### Grabaciones e intercambio
