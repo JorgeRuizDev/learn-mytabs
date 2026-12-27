@@ -3416,6 +3416,7 @@ export default defineComponent({
                 @input="listener.choose($event)"
                 @channel="listener.setChannel($event)"
                 @measure="listener.measure($event)"
+                @cancel="listener.cancelMeasure()"
                 @delay="listener.setDelay($event)"
                 @leaks="listener.setLeaks($event)"
                 @margin="listener.setMargins($event)"

@@ -67,6 +67,63 @@ test("CA-R44 without permission, then the levels, another input, and a cable tha
     expect(await page.evaluate(() => (window as any).mic.tracks.map((track: MediaStreamTrack) => track.readyState))).toEqual(["ended", "ended", "ended"]);
 });
 
+test("R44 a guitar on a cable, which hears no clicks, is measured by playing with them @timing", async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page);
+    await mic(page, { hearsApp: false });
+    await button(page, "Listen").click();
+    // A note 45 ms after each click, more or less, once the count is over
+    await page.evaluate(() => {
+        const { mic, cuePlayer: { clock } } = window as any;
+        const knock = clock.knock;
+        let count = 0;
+        (window as any).knocks = { stopped: 0, plays: true };
+        clock.knock = (at: number) => {
+            const i = count++ % 16;
+            if ((window as any).knocks.plays && i >= 4) {
+                const { context } = clock;
+                const string = context.createOscillator();
+                const gain = context.createGain();
+                const start = (at + 45 + [0, 12, -9, 5, -14, 8][i % 6]) / 1000;
+                string.type = "sawtooth";
+                string.frequency.value = 110;
+                gain.gain.setValueAtTime(0, start);
+                gain.gain.linearRampToValueAtTime(0.3, start + 0.001);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.6);
+                string.connect(gain).connect(mic.input);
+                string.start(start);
+                string.stop(start + 0.62);
+            }
+            const stop = knock.call(clock, at);
+            return () => ((window as any).knocks.stopped++, stop());
+        };
+    });
+    const playing = panel(page).getByRole("button", { name: "Measure it playing" });
+    await playing.click();
+    await expect(panel(page)).toContainText("Wait… 2 of 4");
+    await expect(panel(page)).toContainText("Play! 3 of 12");
+    await expect(panel(page)).toContainText(/Measured with 1[012] of 12 notes/, { timeout: 16_000 });
+    const delay = Number(await panel(page).getByLabel("Delay (ms)").inputValue());
+    console.log(`Played 45 ms after the clicks: ${delay} ms`);
+    // The simulated input adds its own, some 13 to 21 ms
+    expect(delay).toBeGreaterThan(45);
+    expect(delay).toBeLessThan(80);
+    // It does not hear the app, so everything can be judged
+    await expect(panel(page).getByRole("button", { name: /^The input hears the app/ })).toContainText("No");
+
+    // Stopping silences the clicks that were left, and keeps what was known
+    await page.evaluate(() => Object.assign((window as any).knocks, { stopped: 0, plays: false }));
+    await playing.click();
+    await expect(panel(page)).toContainText("Wait… 1 of 4");
+    await panel(page).getByRole("button", { name: "Stop", exact: true }).click();
+    expect(await page.evaluate(() => (window as any).knocks.stopped)).toBe(16);
+    await expect(panel(page).getByLabel("Delay (ms)")).toHaveValue(String(delay));
+    // Nobody plays
+    await playing.click();
+    await expect(panel(page)).toContainText("Too few notes were heard", { timeout: 18_000 });
+    await expect(panel(page).getByLabel("Delay (ms)")).toHaveValue(String(delay));
+});
+
 test("CA-R48 CA-R50 CA-N10 a lap with everything, after a count that is not judged @timing", async ({ page }) => {
     test.setTimeout(60_000);
     await open(page);

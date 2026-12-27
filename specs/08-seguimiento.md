@@ -108,7 +108,7 @@ La app escucha el instrumento y dice, nota a nota, si llegó a tiempo y afinada.
 | [listen-targets.ts](../frontend/src/practice/listen-targets.ts) y [listen-match.ts](../frontend/src/practice/listen-match.ts) | Lo que pide la partitura y su comparación con lo tocado. |
 | [listen-guide.ts](../frontend/src/practice/listen-guide.ts) y [listen-marks.ts](../frontend/src/practice/listen-marks.ts) | Unión de todo y marcas sobre la tablatura. |
 
-**Decisiones** · Sin medir el retardo no se evalúa nada. Con grabación o vídeo hacen falta marcas de sincronía confirmadas. Un hueco en la captura deja sus notas sin evaluar. Si la música arranca más tarde de lo previsto, cada ataque se compara con la hora prevista o la real, la que le favorezca. El resumen se borra al salir (Q30).
+**Decisiones** · Sin medir el retardo no se evalúa nada. Una guitarra por cable puede no oír los clics: se mide tocando 12 notas tras 4 clics de cuenta, con la mediana. Incluye la costumbre del músico de adelantarse o retrasarse, así que es menos exacta. Con notas simuladas de 15 ms de dispersión, el error es de 12 ms como máximo en el percentil 95. Si se oyen los clics, faltan notas o son muy desiguales, no da ningún valor y dice por qué. Con grabación o vídeo hacen falta marcas de sincronía confirmadas. Un hueco en la captura deja sus notas sin evaluar. Si la música arranca más tarde de lo previsto, cada ataque se compara con la hora prevista o la real, la que le favorezca. El resumen se borra al salir (Q30).
 
 **Reloj** · La posición proyectada y el sonido del sintetizador difieren 6,2 ms en el percentil 95, en 82 notas. El límite era 15 ms. En el arranque la música puede sonar hasta unos 130 ms después de lo previsto, y se corrige con la primera lectura.
 
@@ -249,7 +249,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R44 | 🟡 Parcial | Entrada, canal, nivel, silencio y saturación, con activación explícita. La app mide el retardo oyendo sus propios clics y lo guarda por pareja de entrada y salida, en este dispositivo. [ListenPanel.vue](../frontend/src/components/ListenPanel.vue). CA-R44 aprobado el 27-12-2026 con un micrófono simulado. | Repetirlo con un micrófono o interfaz reales. |
+| R44 | 🟡 Parcial | Entrada, canal, nivel, silencio y saturación, con activación explícita. La app mide el retardo oyendo sus propios clics o, si la entrada no los oye, con el músico tocando una cuerda con cada uno. Lo guarda por pareja de entrada y salida, en este dispositivo. [ListenPanel.vue](../frontend/src/components/ListenPanel.vue). CA-R44 aprobado el 27-12-2026 con un micrófono simulado. | Repetirlo con un micrófono o interfaz reales. |
 | R45 | ✅ Hecho | Objetivos de cada pasada y vuelta con afinación, cejilla, transposición y swing, contrastados con el MIDI que genera alphaTab. La entrada no se evalúa. [listen-targets.ts](../frontend/src/practice/listen-targets.ts). CA-R45 aprobado el 27-12-2026. | — |
 | R46 | ❌ Falta | La separación de pistas por IA puede aportar partes aisladas. | Todo el análisis y la correspondencia. |
 | R47 | 🟡 Parcial | Compara con la partitura. | La grabación como guía, fase 8. |
@@ -302,7 +302,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | N06 | 🟡 Parcial | El archivo musical no se altera al ensayar. Los ajustes van aparte. | Aplicarlo al guardar ediciones, cuando existan. |
 | N07 | 🟡 Parcial | Lista de extensiones y lectura previa en el navegador. | Verificar en el navegador los límites y la integridad de los archivos antes de retirar el servidor. |
 | N08 | 🟡 Parcial | Estilos para móvil y escala de partitura. | Comprobar zoom del 200 % y ventana estrecha. |
-| N09 | 🟡 Parcial | Dentro del navegador, percentil 95 de 42 ms hasta la marca del ataque y de entre 130 y 142 ms hasta la altura, en varias pasadas de 60 notas (Chromium, 27-12-2026). | Sumar el retardo real de la entrada y medir 200 ataques con una referencia externa (CA-N09). Registro grave en pantalla. |
+| N09 | 🟡 Parcial | Dentro del navegador, percentil 95 de 42 ms hasta la marca del ataque y de entre 130 y 142 ms hasta la altura, en varias pasadas de 60 notas (Chromium, 27-12-2026). Con otra prueba a la vez, el ataque llegó a 81 ms: con el equipo cargado puede pasar de la meta. | Sumar el retardo real de la entrada y medir 200 ataques con una referencia externa (CA-N09). Registro grave en pantalla. |
 | N10 | 🟡 Parcial | El sonido no sale de la página: ni red ni disco. Solo se guardan el retardo y los ajustes. La entrada se libera al detener, salir o desconectar. Comprobado el 27-12-2026 en Chromium. | Empezar sin red y mirar el indicador de uso con un micrófono real. |
 | N11 | 🟡 Parcial | 200 ataques del sintetizador entre 82 y 440 Hz: 199 emparejados. Guitarra y bajo sintéticos: 100 de 100 cada uno, sin ataques de más. 100 negativos: ningún falso acierto (27-12-2026). | Instrumentos reales. La prueba admite grabaciones etiquetadas en `data/listen/`. |
 | N12 | 🟡 Parcial | Suspende el clic si el error estimado supera 100 ms y registra cada tramo y su recuperación. En simulación, percentil 95 de 10 ms en 200 pulsos y recuperación tras un salto de 250 ms en menos de 1 s. | Medir con el vídeo V y una referencia externa. |

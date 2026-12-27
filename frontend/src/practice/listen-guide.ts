@@ -7,7 +7,7 @@ import type { model } from "@coderline/alphatab";
 import { clickClock } from "../count-in.ts";
 import type { CueGuide, Scene } from "./cue-guide.ts";
 import { Capture, type Input, ListenError, listInputs, outputName } from "./listen-capture.ts";
-import { CLICKS, type Equipment, findDelay, MAX_DELAY_MS, readEquipment, saveEquipment } from "./listen-delay.ts";
+import { BEATS, CLICKS, COUNT, type Equipment, findDelay, findPlayedDelay, MAX_DELAY_MS, PLAYED, readEquipment, saveEquipment } from "./listen-delay.ts";
 import { type Comparison, DEFAULT_MARGINS, type Margins, Matcher, REACH_MS, type Target } from "./listen-match.ts";
 import { type Judged, type LapSummary, summarize } from "./listen-summary.ts";
 import { placeTargets, readSounds, type TargetPlace } from "./listen-targets.ts";
@@ -31,6 +31,15 @@ const MOST_LAPS = 50;
 /** Clicks of the app that are heard through the headphones are not a coincidence from here on */
 const LEAST_LEAKED = 3;
 
+/** The app hears its own clicks, the musician plays with them, or are they heard with headphones */
+export type Measure = "delay" | "play" | "leak";
+
+const UNHEARD = {
+    "hears the clicks": "The input hears the clicks, so they cannot be told from your notes. Use “Measure the delay”, or put headphones on.",
+    "too few": "Too few notes were heard. Check the level, and play one note with each click.",
+    "uneven": "Your notes were too uneven to know the delay. Try again with one open string, right on each click.",
+};
+
 export interface ListenState {
     status: "off" | "opening" | "on";
     /** Why it does not listen or judge, empty when it does */
@@ -48,7 +57,9 @@ export interface ListenState {
     signal: "silent" | "good" | "clipping";
     /** Null until this input and output are measured together */
     equipment: Equipment | null;
-    measuring: "" | "delay" | "leak";
+    measuring: "" | Measure;
+    /** What to do now while playing with the clicks */
+    prompt: string;
     /** What came of the last measure */
     notice: string;
     margins: Margins;
@@ -90,6 +101,7 @@ export function newListenState(): ListenState {
         signal: "silent",
         equipment: null,
         measuring: "",
+        prompt: "",
         notice: "",
         laps: [],
     };
@@ -151,6 +163,8 @@ export class Listener {
     private peaks: { at: number; peak: number }[] = [];
     /** Attacks heard while measuring the equipment */
     private measured: number[] | null = null;
+    /** Silences the clicks of a measure, and its prompts */
+    private endMeasure = () => {};
     private changedLaps = new Set<number>();
     private summaryTimer: ReturnType<typeof setTimeout> | undefined;
     private devicesChanged = () => this.checkDevices().catch(console.warn);
@@ -256,7 +270,7 @@ export class Listener {
         navigator.mediaDevices?.removeEventListener("devicechange", this.devicesChanged);
         this.cut(-Infinity);
         this.matcher.clear();
-        this.measured = null;
+        this.cancelMeasure();
         this.peaks = [];
         Object.assign(this.state, { status: "off", level: 0, signal: "silent", measuring: "", input: "", equipment: null });
     }
@@ -295,8 +309,14 @@ export class Listener {
         }
     }
 
-    /** The app clicks and listens to itself. The delay needs them loud, and the headphones on the microphone. */
-    async measure(what: "delay" | "leak"): Promise<void> {
+    cancelMeasure(): void {
+        this.endMeasure();
+        this.measured = null;
+        this.state.measuring = this.state.prompt = "";
+    }
+
+    /** The app clicks and listens. By itself it needs them loud, and the headphones on the microphone. */
+    async measure(what: Measure): Promise<void> {
         const { state } = this;
         if (state.status !== "on" || state.measuring) {
             return;
@@ -308,16 +328,41 @@ export class Listener {
         state.notice = "";
         const attacks: number[] = this.measured = [];
         const start = clickClock.now() + 200;
-        const clicks = CLICKS.map((at) => start + at);
+        const times = what === "play" ? BEATS : CLICKS;
+        const clicks = times.map((at) => start + at);
         const stops = clicks.map((at) => clickClock.knock(at));
-        await new Promise((resolve) => setTimeout(resolve, 200 + CLICKS.at(-1)! + MAX_DELAY_MS + 100));
-        // It stopped, or another one started
-        if (this.measured !== attacks) {
-            stops.forEach((stop) => stop());
+        const timers: ReturnType<typeof setTimeout>[] = [];
+        if (what === "play") {
+            state.prompt = `Wait for ${COUNT} clicks…`;
+            timers.push(...times.map((at, i) =>
+                setTimeout(() => {
+                    state.prompt = i < COUNT ? `Wait… ${i + 1} of ${COUNT}` : `Play! ${i - COUNT + 1} of ${PLAYED}`;
+                }, 200 + at)
+            ));
+        }
+        const isDone = await new Promise<boolean>((resolve) => {
+            timers.push(setTimeout(() => resolve(true), 200 + times.at(-1)! + MAX_DELAY_MS + 100));
+            this.endMeasure = () => {
+                stops.forEach((stop) => stop());
+                timers.forEach(clearTimeout);
+                resolve(false);
+            };
+        });
+        if (!isDone) {
             return;
         }
-        this.measured = null;
-        state.measuring = "";
+        this.cancelMeasure();
+        if (what === "play") {
+            const played = findPlayedDelay(clicks, attacks);
+            if (typeof played === "string") {
+                state.notice = UNHEARD[played];
+            } else {
+                // The count was not heard, so the app is not either
+                this.setEquipment({ delayMs: Math.round(played.ms * 10) / 10, leaks: false });
+                state.notice = `Measured with ${played.heard} of ${PLAYED} notes. If you always look early or late, correct it below.`;
+            }
+            return;
+        }
         const delay = findDelay(clicks, attacks, what === "leak" ? LEAST_LEAKED : undefined);
         if (what === "leak") {
             this.setLeaks(delay !== null);

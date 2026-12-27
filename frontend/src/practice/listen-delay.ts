@@ -26,8 +26,52 @@ export function findDelay(clicks: number[], attacks: number[], least = LEAST): D
     if (best.length < least) {
         return null;
     }
-    const sorted = best.sort((a, b) => a - b);
-    return { ms: (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2, heard: sorted.length };
+    return { ms: median(best), heard: best.length };
+}
+
+/** To play along with: an even beat, and slow enough for a delay to belong to only one click */
+const BEAT_MS = 800;
+/** The musician only listens to these */
+export const COUNT = 4;
+export const PLAYED = 12;
+export const BEATS = Array.from({ length: COUNT + PLAYED }, (_, i) => i * BEAT_MS);
+/** Somebody can play this much before the click */
+const AHEAD_MS = 150;
+/** Nobody plays as evenly as a click. Farther than this it is another thing. */
+const HUMAN_MS = 60;
+/** Half of the notes have to be this close to the usual one */
+const EVEN_MS = 20;
+const LEAST_PLAYED = 8;
+/** Clicks of the count that agree: the input hears them */
+const LEAST_COUNT = 2;
+
+export type PlayedDelay = Delay | "hears the clicks" | "too few" | "uneven";
+
+/**
+ * For an input that cannot hear the app, as the cable of a guitar: the musician plays a note with each click.
+ * It includes the habit of playing a bit before or after.
+ */
+export function findPlayedDelay(beats: number[], attacks: number[]): PlayedDelay {
+    // With both sounds in the input nobody knows which one is the note
+    if (findDelay(beats.slice(0, COUNT), attacks, LEAST_COUNT)) {
+        return "hears the clicks";
+    }
+    const offsets = beats.slice(COUNT).map((beat) => attacks.map((attack) => attack - beat).filter((offset) => offset >= -AHEAD_MS && offset <= MAX_DELAY_MS));
+    const near = (center: number) => offsets.flatMap((all) => all.filter((one) => Math.abs(one - center) <= HUMAN_MS).sort((a, b) => Math.abs(a - center) - Math.abs(b - center)).slice(0, 1));
+    const best = offsets.flat().map(near).reduce((a, b) => b.length > a.length ? b : a, []);
+    if (best.length < LEAST_PLAYED) {
+        return offsets.filter((all) => all.length).length < LEAST_PLAYED ? "too few" : "uneven";
+    }
+    const ms = median(best);
+    if (median(best.map((one) => Math.abs(one - ms))) > EVEN_MS) {
+        return "uneven";
+    }
+    return { ms: Math.max(0, ms), heard: best.length };
+}
+
+function median(values: number[]): number {
+    const sorted = [...values].sort((a, b) => a - b);
+    return (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2;
 }
 
 export interface Equipment {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { MAX_DELAY_MS } from "../practice/listen-delay.ts";
-import type { ListenState } from "../practice/listen-guide.ts";
+import type { ListenState, Measure } from "../practice/listen-guide.ts";
 import LapSummary from "./LapSummary.vue";
 import NumberField from "./NumberField.vue";
 
@@ -17,7 +17,8 @@ defineEmits<{
     toggle: [];
     input: [id: string];
     channel: [channel: number];
-    measure: [what: "delay" | "leak"];
+    measure: [what: Measure];
+    cancel: [];
     delay: [ms: number];
     leaks: [leaks: boolean];
     margin: [margins: { ms?: number; cents?: number }];
@@ -71,10 +72,16 @@ const signal = computed(() => ({
 
             <div class="delay" role="group" aria-label="Delay of the equipment">
                 <p class="needed"
-                    v-if="!state.equipment">Before judging, the delay of this input and output has to be known. Turn the volume up, or put the headphones on the microphone, and measure it.</p>
+                    v-if="!state.equipment">Before judging, the delay of this input and output has to be known. Turn the volume up, or put the headphones on the microphone, and measure it. With a guitar on a cable, which hears no clicks, play along with them.</p>
                 <button type="button" class="btn w-100" :class="state.equipment ? 'btn-secondary' : 'btn-primary'" :disabled="!!state.measuring" @click="$emit('measure', 'delay')">
                     {{ state.measuring === "delay" ? "Listening to the clicks…" : state.equipment ? "Measure the delay again" : "Measure the delay" }}
                 </button>
+                <button type="button" class="btn btn-secondary w-100 by-playing" :disabled="!!state.measuring && state.measuring !== 'play'"
+                    @click="state.measuring === 'play' ? $emit('cancel') : $emit('measure', 'play')">
+                    {{ state.measuring === "play" ? "Stop" : "Measure it playing" }}
+                </button>
+                <p v-if="state.measuring === 'play'" class="prompt" role="status">{{ state.prompt }}</p>
+                <p v-else>After 4 clicks, play one open string with each of the next 12.</p>
                 <div class="field">
                     <label for="listenDelay">Delay (ms)</label>
                     <NumberField id="listenDelay" class="form-control" min="0" :max="MAX_DELAY_MS" step="1" :value="state.equipment?.delayMs ?? 0" @commit="$emit('delay', Number($event))" />
@@ -143,6 +150,17 @@ const signal = computed(() => ({
 
 .needed {
     margin: 0 0 10px;
+}
+
+.by-playing {
+    margin: 8px 0 6px;
+}
+
+.prompt {
+    color: var(--ink);
+    font-size: 1.15rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
 
 .actions {

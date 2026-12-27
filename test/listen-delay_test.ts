@@ -1,6 +1,6 @@
 // The delay of the equipment (R44), without a microphone.
 import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
-import { CLICKS, findDelay } from "../frontend/src/practice/listen-delay.ts";
+import { BEATS, CLICKS, COUNT, findDelay, findPlayedDelay } from "../frontend/src/practice/listen-delay.ts";
 import { Detector } from "../frontend/src/practice/listen-detect.ts";
 import { noise, randomFrom } from "./listen-sounds.ts";
 
@@ -21,6 +21,38 @@ Deno.test("CA-R44 without enough clicks there is no delay", () => {
     assertEquals(findDelay(CLICKS, CLICKS.slice(3).map((at) => at + 87)), null);
     const random = randomFrom(4);
     assertEquals(findDelay(CLICKS, Array.from({ length: 12 }, () => random() * 4000)), null);
+});
+
+/** Notes of somebody who plays with the clicks, with a normal spread */
+function play(delay: number, spread: number, seed: number): number[] {
+    const random = randomFrom(seed);
+    const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    return BEATS.slice(COUNT).map((at) => at + delay + normal() * spread);
+}
+
+Deno.test("R44 playing with the clicks gives the delay of a cable, with the unevenness of a person", () => {
+    for (const delay of [5, 45, 250, 500]) {
+        const errors = Array.from({ length: 100 }, (_, seed) => {
+            const found = findPlayedDelay(BEATS, play(delay, 15, seed));
+            assert(typeof found !== "string", String(found));
+            return Math.abs(found.ms - delay);
+        }).sort((a, b) => a - b);
+        assert(errors[94] <= 12, `${delay} ms: ${errors[94]}`);
+    }
+    // Three notes lost, one struck twice and one far from its click
+    const notes = play(45, 10, 3);
+    const found = findPlayedDelay(BEATS, [...notes.slice(3), notes[5] + 130, BEATS[COUNT] + 300].sort((a, b) => a - b));
+    assert(typeof found !== "string");
+    assertAlmostEquals(found.ms, 45, 10);
+    // Before the click and with almost no delay: it cannot be less than nothing
+    assertEquals((findPlayedDelay(BEATS, play(-30, 5, 1)) as { ms: number }).ms, 0);
+});
+
+Deno.test("R44 playing does not give a delay without enough even notes, nor when the clicks are heard", () => {
+    assertEquals(findPlayedDelay(BEATS, []), "too few");
+    assertEquals(findPlayedDelay(BEATS, play(45, 10, 1).slice(0, 6)), "too few");
+    assertEquals(findPlayedDelay(BEATS, BEATS.slice(COUNT).map((at, i) => at + [0, 300, 120, 420, 220, 520][i % 6])), "uneven");
+    assertEquals(findPlayedDelay(BEATS, [...BEATS.map((at) => at + 30), ...play(45, 10, 1)].sort((a, b) => a - b)), "hears the clicks");
 });
 
 Deno.test("CA-R44 the knock is dated within 1 ms, also far from the speaker", () => {
