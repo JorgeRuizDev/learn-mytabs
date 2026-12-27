@@ -189,16 +189,29 @@ class WebAudioClock implements ClickClock {
     private level = 1;
     private guideLevel = 1;
     private isRunning = false;
-    private isKeptAwake = false;
+    private keptAwakeBy = new Set<string>();
     private hum: ConstantSourceNode | null = null;
 
     /**
      * After 30 s of pure silence Chromium leaves the speakers and its clock loses seconds, while the music goes on.
      * A signal that nobody can hear prevents it. Only while it is needed, because it also keeps the computer awake.
      */
-    keepAwake(isKept: boolean): void {
-        this.isKeptAwake = isKept;
-        if (!isKept) {
+    keepAwake(who: "music" | "listening", isKept: boolean): void {
+        if (isKept) {
+            this.keptAwakeBy.add(who);
+        } else {
+            this.keptAwakeBy.delete(who);
+        }
+        this.hold();
+    }
+
+    /** For the microphone, which has to share the clock. Null before the first sound. */
+    get audio(): AudioContext | null {
+        return this.context;
+    }
+
+    private hold(): void {
+        if (!this.keptAwakeBy.size) {
             this.hum?.stop();
             this.hum?.disconnect();
             this.hum = null;
@@ -220,7 +233,7 @@ class WebAudioClock implements ClickClock {
                 this.guide = this.context.createGain();
                 this.guide.gain.value = this.guideLevel;
                 this.guide.connect(this.context.destination);
-                this.keepAwake(this.isKeptAwake);
+                this.hold();
             }
             // Without a user gesture yet, resume() may never settle
             await Promise.race([this.context.resume(), new Promise((resolve) => setTimeout(resolve, 300))]);
@@ -275,6 +288,17 @@ class WebAudioClock implements ClickClock {
         return this.playGuide(oscillator, at, accent ? 0.09 : 0.04, 0.4 * level);
     }
 
+    /** A knock at full level whatever the volumes are, to measure the delay of the equipment. */
+    knock(at: number): () => void {
+        if (!this.isRunning) {
+            return () => {};
+        }
+        const oscillator = this.context!.createOscillator();
+        oscillator.type = "square";
+        oscillator.frequency.value = 1500;
+        return this.playGuide(oscillator, at, 0.04, 0.5, this.context!.destination);
+    }
+
     voice(buffer: unknown, at: number, level: number): () => void {
         if (!this.isRunning) {
             return () => {};
@@ -299,7 +323,7 @@ class WebAudioClock implements ClickClock {
         return () => stops.forEach((stop) => stop());
     }
 
-    private playGuide(source: AudioScheduledSourceNode, at: number, duration: number, level: number, output = this.guide!): () => void {
+    private playGuide(source: AudioScheduledSourceNode, at: number, duration: number, level: number, output: AudioNode = this.guide!): () => void {
         const context = this.context!;
         const gain = context.createGain();
         const start = Math.max(at / 1000, context.currentTime);

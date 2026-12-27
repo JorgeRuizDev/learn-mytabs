@@ -1,0 +1,167 @@
+/// <reference lib="dom" />
+/**
+ * The microphone or interface of the musician (R44, N10). Its samples go from the audio thread to a worker of this
+ * browser and nowhere else. It is only opened when asked, and let go when it stops.
+ */
+import { clickClock } from "../count-in.ts";
+import type { Heard } from "./listen-detect.ts";
+import type { ListenMessage } from "./listen-worker.ts";
+import workletUrl from "./listen-worklet.ts?worker&url";
+
+export interface Input {
+    id: string;
+    name: string;
+}
+
+/** Times in milliseconds of the audio clock, as they came in. */
+export interface CaptureEvents {
+    onHeard(heard: Heard, at: number): void;
+    onUntil(at: number, peak: number): void;
+    onGap(from: number, to: number): void;
+    /** It stopped by itself */
+    onLost(): void;
+}
+
+export class ListenError extends Error {}
+
+const REASONS: Record<string, string> = {
+    NotAllowedError: "The browser did not give access to the microphone. Allow it in the settings of this site and turn Listen on again.",
+    NotFoundError: "No microphone or interface was found. Connect one and try again.",
+    OverconstrainedError: "The input that was chosen is not connected. Choose another one.",
+    NotReadableError: "Another program is using the input. Close it and try again.",
+};
+
+/** Why there can be no microphone here, empty when there can. */
+export function missingSupport(): string {
+    if (!window.isSecureContext) {
+        return "The browser only gives the microphone to pages with HTTPS, or opened as localhost.";
+    }
+    return !navigator.mediaDevices?.getUserMedia || !("AudioWorkletNode" in window) ? "This browser cannot listen to a microphone." : "";
+}
+
+/** The names are empty until the microphone was allowed once. */
+export async function listInputs(): Promise<Input[]> {
+    const devices = await navigator.mediaDevices?.enumerateDevices() ?? [];
+    return devices.filter(({ kind, deviceId }) => kind === "audioinput" && deviceId).map(({ deviceId, label }, i) => ({ id: deviceId, name: label || `Input ${i + 1}` }));
+}
+
+/** What the sound goes out through: the delay depends on it too. */
+export async function outputName(): Promise<string> {
+    const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(({ kind }) => kind === "audiooutput");
+    const main = outputs.find(({ deviceId }) => deviceId === "default") ?? outputs[0];
+    return main?.label || "default";
+}
+
+const loaded = new WeakMap<BaseAudioContext, Promise<void>>();
+
+export class Capture {
+    /** Of the input in use */
+    input: Input | null = null;
+    channels = 1;
+    private stream: MediaStream | null = null;
+    private source: MediaStreamAudioSourceNode | null = null;
+    private node: AudioWorkletNode | null = null;
+    private worker: Worker | null = null;
+    /** Answers to an older start are let go */
+    private run = 0;
+
+    constructor(private events: CaptureEvents) {}
+
+    get isOn(): boolean {
+        return this.node !== null;
+    }
+
+    /** @returns Whether it listens. False when it was stopped meanwhile. */
+    async start(inputId: string, channel: number): Promise<boolean> {
+        this.stop();
+        const run = this.run;
+        const missing = missingSupport();
+        if (missing) {
+            throw new ListenError(missing);
+        }
+        let stream: MediaStream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                // Made for speech: they erase notes and change their level
+                audio: { deviceId: inputId ? { exact: inputId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
+            });
+        } catch (error) {
+            const name = error instanceof DOMException ? error.name : "";
+            throw new ListenError(REASONS[name] ?? `The input does not open: ${error instanceof Error ? error.message : error}`);
+        }
+        const letGo = () => stream.getTracks().forEach((track) => track.stop());
+        if (run !== this.run) {
+            letGo();
+            return false;
+        }
+        this.stream = stream;
+        try {
+            await clickClock.ready();
+            const context = clickClock.audio;
+            if (!context) {
+                throw new ListenError("The browser gives no sound to this page.");
+            }
+            if (!loaded.has(context)) {
+                loaded.set(context, context.audioWorklet.addModule(workletUrl));
+            }
+            await loaded.get(context);
+            if (run !== this.run) {
+                return false;
+            }
+            const source = context.createMediaStreamSource(stream);
+            const node = new AudioWorkletNode(context, "listen", { numberOfInputs: 1, numberOfOutputs: 0, channelCountMode: "max", channelInterpretation: "discrete" });
+            const worker = new Worker(new URL("./listen-worker.ts", import.meta.url), { type: "module" });
+            const { port1, port2 } = new MessageChannel();
+            const msOf = (frame: number) => frame / context.sampleRate * 1000;
+            worker.onmessage = ({ data }: MessageEvent<ListenMessage>) => {
+                if (worker !== this.worker) {
+                    return;
+                }
+                if (data.type === "heard") {
+                    this.events.onHeard(data.heard, msOf(data.heard.frame));
+                } else if (data.type === "until") {
+                    this.events.onUntil(msOf(data.frame), data.peak);
+                } else {
+                    this.events.onGap(msOf(data.from), msOf(data.to));
+                }
+            };
+            worker.onerror = () => this.lose();
+            worker.postMessage({ port: port1, rate: context.sampleRate }, [port1]);
+            node.port.postMessage({ worker: port2, channel }, [port2]);
+            source.connect(node);
+            [this.source, this.node, this.worker] = [source, node, worker];
+            const [track] = stream.getAudioTracks();
+            const settings = track.getSettings();
+            this.input = { id: settings.deviceId ?? inputId, name: track.label || "Input" };
+            this.channels = settings.channelCount ?? 1;
+            track.onended = () => this.lose();
+            return true;
+        } catch (error) {
+            this.stop();
+            throw error;
+        }
+    }
+
+    setChannel(channel: number): void {
+        this.node?.port.postMessage({ channel });
+    }
+
+    stop(): void {
+        this.run++;
+        for (const track of this.stream?.getTracks() ?? []) {
+            track.onended = null;
+            track.stop();
+        }
+        this.source?.disconnect();
+        this.node?.port.postMessage({ isOver: true });
+        this.worker?.terminate();
+        this.stream = this.source = this.node = this.worker = this.input = null;
+    }
+
+    private lose(): void {
+        if (this.isOn) {
+            this.stop();
+            this.events.onLost();
+        }
+    }
+}

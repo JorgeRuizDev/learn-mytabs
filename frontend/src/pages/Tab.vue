@@ -726,7 +726,7 @@ export default defineComponent({
         window.removeEventListener("pointerdown", this.keepAudioDeviceAwake);
         window.removeEventListener("pointerdown", this.wakeClock);
         this.closeKeepAwakeContext();
-        clickClock.keepAwake(false);
+        clickClock.keepAwake("music", false);
 
         this.socket?.disconnect();
     },
@@ -1372,7 +1372,7 @@ export default defineComponent({
                     this.isWaitingForMedia = state === "waiting";
                     this.isCountingIn = state === "waiting" || state === "counting";
                     this.playing = this.isCountingIn || state === "playing";
-                    clickClock.keepAwake(this.playing);
+                    clickClock.keepAwake("music", this.playing);
                     if (state === "ready") {
                         this.guide?.player.moved();
                     } else if (state !== "playing") {
