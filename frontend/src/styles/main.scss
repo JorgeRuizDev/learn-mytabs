@@ -35,6 +35,52 @@
     white-space: nowrap;
 }
 
+.listen-marks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    z-index: 1000;
+}
+
+// Under its note, in as many lines as it needs, so that the next one has room
+.listen-mark {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    width: min-content;
+    transform: translateX(-50%);
+    padding: 1px 3px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 11px;
+    text-align: center;
+    // The score breaks its words anywhere
+    word-break: normal;
+    overflow-wrap: normal;
+
+    &[hidden] {
+        display: none;
+    }
+    &.good {
+        background: #dff3ea;
+        color: #14523a;
+    }
+    &.off {
+        background: #ffe3b0;
+        color: #5b3a00;
+    }
+    &.missed {
+        background: #ffd3cc;
+        color: #7a1608;
+    }
+    &.none {
+        background: #e4e6e8;
+        color: #474d52;
+    }
+}
+
 .at-selection-single {
     position: absolute;
     display: none;

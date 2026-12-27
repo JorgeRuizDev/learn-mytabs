@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type { LapSummary } from "../practice/listen-summary.ts";
+
+/** What came of each lap (R50). It goes away with the page. */
+const props = defineProps<{ laps: LapSummary[] }>();
+defineEmits<{
+    /** Written bar, zero-based */
+    go: [bar: number];
+    loop: [bar: number];
+}>();
+
+/** Null follows the last one */
+const chosen = ref<number | null>(null);
+const lap = computed(() => props.laps.find((one) => one.lap === chosen.value) ?? props.laps.at(-1));
+/** Only the ones with something to work on */
+const bars = computed(() => lap.value?.bars.filter((bar) => bar.early + bar.late + bar.missed + bar.extras + (bar.pitched - bar.tuned) > 0) ?? []);
+
+const signed = (value: number, unit: string, high: string, low: string) => {
+    const size = Math.round(Math.abs(value));
+    return size ? `${size} ${unit} ${value > 0 ? high : low}` : `0 ${unit}`;
+};
+const timing = (ms: number | null) => ms === null ? "–" : signed(ms, "ms", "late", "early");
+const tuning = (cents: number | null) => cents === null ? "–" : signed(cents, "cents", "high", "low");
+const faults = (bar: LapSummary["bars"][number]) =>
+    [
+        [bar.early, "early"],
+        [bar.late, "late"],
+        [bar.missed, "missed"],
+        [bar.pitched - bar.tuned, "out of tune"],
+        [bar.extras, "extra"],
+    ].flatMap(([count, name]) => count ? [`${count} ${name}`] : []).join(" · ");
+</script>
+
+<template>
+    <div v-if="lap" class="lap-summary" role="group" aria-label="Results">
+        <div class="laps" role="group" aria-label="Lap" v-if="laps.length > 1">
+            <button v-for="one in laps" :key="one.lap" type="button" :aria-pressed="one === lap"
+                @click="chosen = one === laps.at(-1) ? null : one.lap">Lap {{ one.lap }} <small>{{ one.hits }}/{{ one.evaluated }}</small></button>
+        </div>
+        <dl>
+            <div>
+                <dt>In time</dt>
+                <dd>{{ lap.hits }} of {{ lap.evaluated }}</dd>
+            </div>
+            <div>
+                <dt>In tune</dt>
+                <dd>{{ lap.pitched ? `${lap.tuned} of ${lap.pitched}` : "–" }}</dd>
+            </div>
+            <div>
+                <dt>Timing</dt>
+                <dd>{{ timing(lap.medianMs) }}</dd>
+            </div>
+            <div>
+                <dt>Pitch</dt>
+                <dd>{{ tuning(lap.medianCents) }}</dd>
+            </div>
+            <div>
+                <dt>Missed</dt>
+                <dd>{{ lap.missed }}</dd>
+            </div>
+            <div>
+                <dt>Extra</dt>
+                <dd>{{ lap.extras }}</dd>
+            </div>
+        </dl>
+        <p>Judged {{ lap.evaluated }} of {{ lap.targets }} notes{{ lap.excluded ? `, ${lap.excluded} left out` : "" }}.</p>
+        <ul v-if="bars.length">
+            <li v-for="bar in bars" :key="bar.bar">
+                <button type="button" class="go" :aria-label="`Go to bar ${bar.bar + 1}`" @click="$emit('go', bar.bar)">Bar {{ bar.bar + 1 }}</button>
+                <span>{{ faults(bar) }}</span>
+                <button type="button" class="btn btn-sm btn-secondary" :aria-label="`Loop bar ${bar.bar + 1}`" @click="$emit('loop', bar.bar)">Loop</button>
+            </li>
+        </ul>
+    </div>
+</template>
+
+<style scoped lang="scss">
+.lap-summary {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.laps {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    overflow-x: auto;
+
+    button {
+        flex: none;
+        min-height: 36px;
+        padding: 0 10px;
+        border: 1px solid var(--edge);
+        border-radius: 3px;
+        background: none;
+        color: var(--ink);
+
+        &[aria-pressed="true"] {
+            background: var(--accent);
+            color: var(--on-accent);
+        }
+    }
+}
+
+dl {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 16px;
+    margin: 0;
+
+    div {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    dt {
+        color: var(--muted);
+        font-weight: 400;
+    }
+    dd {
+        margin: 0;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+}
+
+p {
+    margin: 10px 0 0;
+    color: var(--muted);
+    font-size: .88rem;
+}
+
+ul {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+
+    span {
+        flex: 1;
+        font-size: .9rem;
+    }
+}
+
+.go {
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+button:focus-visible {
+    outline: 3px solid #8cc9ff;
+    outline-offset: 1px;
+}
+</style>

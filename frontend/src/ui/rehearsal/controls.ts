@@ -1,4 +1,4 @@
-export type Panel = "track" | "audio" | "speed" | "countIn" | "metronome" | "volume" | "transpose" | "sync" | "cues" | "strum" | "settings" | "more" | "sections";
+export type Panel = "track" | "audio" | "speed" | "countIn" | "metronome" | "volume" | "transpose" | "sync" | "cues" | "strum" | "listen" | "settings" | "more" | "sections";
 
 /** A section of the song, in written bars. Without a name, what comes before the first one. */
 export interface Part {
@@ -17,6 +17,7 @@ export type Command =
     | "mute"
     | "cues"
     | "strumming"
+    | "listen"
     | "resize"
     | "stepBpm"
     | "bpm"
@@ -61,6 +62,10 @@ export interface ToolbarState {
     cues: boolean;
     cueCount: number;
     strumming: boolean;
+    /** Listening to the musician, with the songs of this browser */
+    listening: boolean;
+    /** Notes in time of the last lap, empty without any */
+    listenResult: string;
 }
 
 /** In semitones */
@@ -120,6 +125,7 @@ export const panelNames: Record<Panel, string> = {
     sync: "Sync marks",
     cues: "Cues",
     strum: "Strumming patterns",
+    listen: "Listen",
     settings: "Settings",
     more: "All controls",
 };

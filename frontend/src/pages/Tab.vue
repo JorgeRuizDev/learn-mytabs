@@ -43,6 +43,9 @@ import { neighbors, readOrder } from "../library/order.ts";
 import ChordPopover from "../components/ChordPopover.vue";
 import CueBanner from "../components/CueBanner.vue";
 import CuePanel from "../components/CuePanel.vue";
+import ListenPanel from "../components/ListenPanel.vue";
+import { Listener, newListenState } from "../practice/listen-guide.ts";
+import { setupListenMarks } from "../practice/listen-marks.ts";
 import StrumEditor from "../components/StrumEditor.vue";
 import StrumGuide from "../components/StrumGuide.vue";
 import { readAttacks, readFingering } from "../practice/strum-score.ts";
@@ -110,6 +113,11 @@ export default defineComponent({
 
     cueMarks: null,
 
+    /** @type {Listener} Only for songs of this browser */
+    listener: null,
+
+    listenMarks: null,
+
     /** Recordings of the musician, also of cues deleted in this session, so that they can come back */
     clips: null,
 
@@ -127,6 +135,7 @@ export default defineComponent({
         CuePanel,
         ExportDialog,
         FontAwesomeIcon,
+        ListenPanel,
         ListsDialog,
         RehearsalBar,
         SettingsPanel,
@@ -202,6 +211,7 @@ export default defineComponent({
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
             shownCues: [],
+            listening: newListenState(),
             sectionsList: sections,
             editing: this.$route.name === "editor",
             editor: null,
@@ -288,6 +298,7 @@ export default defineComponent({
 
         toolbarState() {
             const track = this.tracks[this.selectedTrack];
+            const lap = this.listening.laps.at(-1);
             return {
                 track: track?.name || "Loading…",
                 instrument: track?.instrument || "",
@@ -317,6 +328,8 @@ export default defineComponent({
                 cues: !!this.tab.cues?.length && !this.mixer.isGuideMuted,
                 cueCount: this.tab.cues?.length ?? 0,
                 strumming: this.isStrumVisible,
+                listening: this.listening.status !== "off",
+                listenResult: lap?.evaluated ? `${lap.hits}/${lap.evaluated}` : "",
             };
         },
 
@@ -1125,6 +1138,40 @@ export default defineComponent({
             });
         },
 
+        createListener() {
+            return new Listener(this.listening, this.guide, {
+                track: () => this.api?.score?.tracks[this.selectedTrack],
+                transpose: () => this.transpose,
+                audible: () => {
+                    if (this.mediaSource) return null;
+                    if (this.currentAudio === "none" || this.isMasterMuted || !this.masterVolume) return [];
+                    const mix = this.mixer.output(this.leadTracks);
+                    return this.api.score.tracks.filter(({ index }) => mix[index]?.level);
+                },
+                pause: () => this.pause(),
+                onResult: (place, comparison) => this.listenMarks?.show(this.selectedTrack, place, comparison),
+                onClear: () => this.listenMarks?.clear(),
+            });
+        },
+
+        /** Another track is another try. */
+        listenToTrack() {
+            this.listener?.restart();
+            this.listenMarks?.clear();
+        },
+
+        async toggleListen() {
+            await this.listener.toggle();
+            // What is missing is in its panel
+            if (this.listening.problem || (this.listening.status === "on" && !this.listening.equipment)) this.setPanel("listen");
+        },
+
+        loopBar(index) {
+            this.selectionController.setLoop({ from: index, to: index });
+            this.isLooping = true;
+            this.goToSection(index);
+        },
+
         /** The bars, the selection or the source changed. */
         refreshGuide() {
             const map = this.getBarMap();
@@ -1135,7 +1182,7 @@ export default defineComponent({
                 map,
                 range: this.api.playbackRange,
                 isLooping: this.isLooping && this.getCountInBars().lap === 0,
-                media: this.mediaClick && { click: this.mediaClick, map: this.cueTimeline, reason: this.syncReason },
+                media: this.mediaClick && { click: this.mediaClick, map: this.cueTimeline, marks: this.mediaMap, reason: this.syncReason },
             });
         },
 
@@ -1435,6 +1482,7 @@ export default defineComponent({
         applyTranspose() {
             const tracks = this.api.score.tracks.filter((track) => !track.staves.some((staff) => staff.isPercussion));
             this.api.changeTrackTranspositionPitch(tracks, this.transpose);
+            this.listener?.refresh();
         },
 
         applyMix() {
@@ -1451,6 +1499,7 @@ export default defineComponent({
             setCountInLevel(master * metronome);
             setGuideLevel(master * this.mixer.guideLevel);
             this.mediaClick?.setEnabled(this.enableMetronome || this.isPreviewing);
+            this.listener?.refresh();
         },
 
         // --- Recordings and videos ---
@@ -1483,7 +1532,7 @@ export default defineComponent({
                             this.api.play();
                             this.api.player.output.updatePosition(this.currentMediaTime());
                         });
-                        if (this.tab.cues?.length && startedInPlayer) this.guide?.starting(this.api.tickPosition);
+                        if ((this.tab.cues?.length || this.listening.status === "on") && startedInPlayer) this.guide?.starting(this.api.tickPosition);
                     } else this.api.play();
                     this.mediaClick?.starting();
                 },
@@ -2175,6 +2224,10 @@ export default defineComponent({
                     this.guide.setCues(this.tab.cues);
                     this.cueMarks = setupCueMarks(this.$refs.bassTabContainer, this.api);
                     this.showCueMarks();
+                    if (!this.editing) {
+                        this.listenMarks = setupListenMarks(this.$refs.bassTabContainer, this.api);
+                        this.listener = this.createListener();
+                    }
                 }
                 this.applyLatency();
                 this.isFollowing = true;
@@ -2421,6 +2474,9 @@ export default defineComponent({
             // Not through the transport: the player is going away
             countIn.cancel();
             this.leaveMedia();
+            this.listener?.dispose();
+            this.listener = null;
+            this.listenMarks = null;
             this.guide?.dispose();
             this.guide = null;
             this.cueMarks = null;
@@ -2857,6 +2913,7 @@ export default defineComponent({
             this.selectionController?.prepareTrackChange();
             this.selectedTrack = main;
             this.shownTracks = isMultitrack ? [main, ...others] : null;
+            this.listenToTrack();
             this.applyMix();
             this.applyStaveProfile();
             this.renderShownTracks();
@@ -2919,6 +2976,7 @@ export default defineComponent({
                 solo: () => this.toggleTrackMix("solo"),
                 mute: () => this.toggleTrackMix("mute"),
                 strumming: () => this.isStrumVisible = !this.isStrumVisible,
+                listen: this.toggleListen,
             };
             commands[command]();
         },
@@ -3346,6 +3404,24 @@ export default defineComponent({
                 @mix="changeMix()"
                 @master="setMaster"
                 @toggle-master-mute="toggleMasterMute()"
+                @close="closeAllList()"
+            />
+
+            <ListenPanel
+                v-if="panel === 'listen'"
+                :state="listening"
+                :track="tracks[selectedTrack]?.name ?? ''"
+                :can-mute="!synthOnlyReason && !mixer.isMuted(selectedTrack)"
+                @toggle="listener.toggle()"
+                @input="listener.choose($event)"
+                @channel="listener.setChannel($event)"
+                @measure="listener.measure($event)"
+                @delay="listener.setDelay($event)"
+                @leaks="listener.setLeaks($event)"
+                @margin="listener.setMargins($event)"
+                @mute="toggleTrackMix('mute')"
+                @go="goToSection"
+                @loop="loopBar"
                 @close="closeAllList()"
             />
 
