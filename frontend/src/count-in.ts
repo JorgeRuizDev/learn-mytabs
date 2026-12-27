@@ -189,6 +189,26 @@ class WebAudioClock implements ClickClock {
     private level = 1;
     private guideLevel = 1;
     private isRunning = false;
+    private isKeptAwake = false;
+    private hum: ConstantSourceNode | null = null;
+
+    /**
+     * After 30 s of pure silence Chromium leaves the speakers and its clock loses seconds, while the music goes on.
+     * A signal that nobody can hear prevents it. Only while it is needed, because it also keeps the computer awake.
+     */
+    keepAwake(isKept: boolean): void {
+        this.isKeptAwake = isKept;
+        if (!isKept) {
+            this.hum?.stop();
+            this.hum?.disconnect();
+            this.hum = null;
+        } else if (this.context && !this.hum) {
+            this.hum = this.context.createConstantSource();
+            this.hum.offset.value = 0.00001;
+            this.hum.connect(this.context.destination);
+            this.hum.start();
+        }
+    }
 
     async ready(): Promise<void> {
         try {
@@ -200,6 +220,7 @@ class WebAudioClock implements ClickClock {
                 this.guide = this.context.createGain();
                 this.guide.gain.value = this.guideLevel;
                 this.guide.connect(this.context.destination);
+                this.keepAwake(this.isKeptAwake);
             }
             // Without a user gesture yet, resume() may never settle
             await Promise.race([this.context.resume(), new Promise((resolve) => setTimeout(resolve, 300))]);
