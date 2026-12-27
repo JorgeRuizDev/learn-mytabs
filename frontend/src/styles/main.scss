@@ -21,6 +21,43 @@
     z-index: 1000;
 }
 
+.bar-marks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    z-index: 999;
+}
+
+/* Parts that can be measured in a recording: filled when chosen, dashed when not */
+.bar-mark {
+    position: absolute;
+    border: 1px dashed rgba(120, 130, 140, 0.8);
+
+    &.chosen {
+        border: 1px solid rgba(46, 160, 110, 0.9);
+        background: rgba(46, 160, 110, 0.14);
+    }
+
+    &.focus {
+        border-width: 2px;
+        background: rgba(217, 164, 65, 0.22);
+        border-color: #d9a441;
+    }
+
+    span {
+        position: absolute;
+        top: -18px;
+        left: -1px;
+        padding: 0 6px;
+        background: rgba(50, 57, 62, 0.9);
+        color: white;
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+}
+
 .cue-mark {
     position: absolute;
     max-width: 180px;

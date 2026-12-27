@@ -16,6 +16,12 @@ export interface StereoPiece extends Piece {
 
 export class ListenError extends Error {}
 
+/** Seconds of the piece heard until now, as the video plays it */
+export type OnHeard = (seconds: number) => void;
+
+/** Something that can be heard by parts, in stereo */
+export type Ear = Listener & { listen(from: number, seconds: number, onHeard?: OnHeard): Promise<StereoPiece>; close?(): void };
+
 /** Time for the video to settle before a piece */
 const LEAD_S = 0.8;
 const TAIL_S = 0.3;
@@ -42,7 +48,7 @@ function piece(time: number, channels: Float32Array[]): StereoPiece {
 }
 
 /** A file is all there: nothing has to be played. */
-export async function hearFile(url: string, sampleRate: number): Promise<Listener & { listen(from: number, seconds: number): Promise<StereoPiece> }> {
+export async function hearFile(url: string, sampleRate: number): Promise<Ear> {
     const bytes = await (await fetch(url, { credentials: "include" })).arrayBuffer();
     const audio = await new OfflineAudioContext(1, 1, sampleRate).decodeAudioData(bytes);
     const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i));
@@ -227,10 +233,10 @@ export class TabListener implements Listener {
     }
 
     /** @throws If it was closed, or the video does not play */
-    async listen(from: number, seconds: number): Promise<StereoPiece> {
+    async listen(from: number, seconds: number, onHeard: OnHeard = () => {}): Promise<StereoPiece> {
         try {
             for (let i = 0; i < ATTEMPTS; i++) {
-                const found = await this.record(from, seconds);
+                const found = await this.record(from, seconds, onHeard);
                 if (found) {
                     if (found.pcm.every((x) => Math.abs(x) < SILENCE)) {
                         throw new ListenError("No sound arrives. Check that the video is not muted and that you shared this tab with its audio.");
@@ -247,7 +253,7 @@ export class TabListener implements Listener {
     }
 
     /** Null when the video did not play the piece in one go. */
-    private async record(from: number, seconds: number): Promise<StereoPiece | null> {
+    private async record(from: number, seconds: number, onHeard: OnHeard): Promise<StereoPiece | null> {
         this.chunks = [];
         this.isRecording = true;
         const origin = new Origin();
@@ -267,6 +273,7 @@ export class TabListener implements Listener {
                 lastMs = ms;
             }
             const position = origin.value === null ? -1 : now - origin.value;
+            if (position >= 0) onHeard(Math.max(0, Math.min(seconds, position / 1000 - from)));
             if (state === "stopped" && origin.value !== null) break;
             if (position >= end) break;
             if (now - begin > START_TIMEOUT_MS + (seconds + LEAD_S) * 1000) throw new ListenError("The video does not play. Press play in the video once, and try again.");

@@ -1,23 +1,77 @@
 <script lang="ts">
-import { defineComponent, type PropType } from "vue";
+import { defineComponent, markRaw, type PropType } from "vue";
 import type { model } from "@coderline/alphatab";
 import { resolveMarks, type SyncMark } from "../../../backend/sync-map.ts";
 import { autoSync, type Heard, type Listener } from "../practice/auto-sync.ts";
 import { type BarMap, routeOf } from "../practice/bar-map.ts";
 import { halve } from "../practice/decimate.ts";
-import { bestReport, countPoints, keep, MAX_POINTS, type MeasuredNote, mergeExpression, noteOf, secondsOf, targetsOf, timeInPieces, type TrackExpression } from "../practice/expression.ts";
-import type { StereoPiece } from "../practice/listener.ts";
+import {
+    barRuns,
+    bestReport,
+    countPoints,
+    differences,
+    joinRanges,
+    keep,
+    MAX_POINTS,
+    type MeasuredNote,
+    mergeExpression,
+    noteOf,
+    type Part,
+    partsOf,
+    placeInPieces,
+    type Range,
+    secondsOf,
+    targetsOf,
+    type TrackExpression,
+} from "../practice/expression.ts";
+import type { MarkedPart } from "../practice/bar-marks.ts";
+import { HeardStore } from "../practice/heard-cache.ts";
+import type { Ear, OnHeard, StereoPiece } from "../practice/listener.ts";
 import { MediaMap } from "../practice/media-map.ts";
 import { PitchClient } from "../practice/pitch-client.ts";
+import { realign } from "../practice/realign.ts";
 import { hasTechnique, readBeats, readEvents, readNotes } from "../practice/score-notes.ts";
+import type { Note } from "../../../pitch-analyzer/pitch.ts";
 
 const RATE = 44100;
 
-export type Ear = Listener & { listen(from: number, seconds: number): Promise<StereoPiece>; close?(): void };
+export type { Ear };
 
 function clockText(seconds: number): string {
-    return seconds < 90 ? `${Math.round(seconds)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+    const whole = Math.max(0, Math.round(seconds));
+    return whole < 90 ? `${whole} s` : `${Math.floor(whole / 60)} min ${whole % 60} s`;
 }
+
+function barsText(bars: number[]): string {
+    const [first, last] = [bars[0] + 1, bars.at(-1)! + 1];
+    return first === last ? `Bar ${first}` : `Bars ${first}–${last}`;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Seconds of a range that are not kept from another time */
+function unheard({ from, to }: Range, kept: Range[]): number {
+    let left = to - from;
+    for (const range of kept) left -= Math.max(0, Math.min(to, range.to) - Math.max(from, range.from));
+    return Math.max(0, left);
+}
+
+/** A part as the list shows it */
+type PartRow = Part & { key: string; seconds: number; isKept: boolean };
+
+type Phase = "idle" | "marks" | "choose" | "listen" | "measure";
+type StepKey = Exclude<Phase, "idle">;
+
+const STEPS: Record<StepKey, string> = {
+    marks: "Find the beats and place the marks",
+    choose: "Choose what to measure",
+    listen: "Listen to the chosen parts",
+    measure: "Measure bends, vibrato and tremolo",
+};
+const ORDER: StepKey[] = ["marks", "choose", "listen", "measure"];
+
+/** Stops a wait for the musician */
+class Stopped extends Error {}
 
 /** Listens to the recording to place the sync marks and to measure bends, vibrato and tremolo. */
 export default defineComponent({
@@ -34,17 +88,36 @@ export default defineComponent({
         expression: { type: Array as PropType<TrackExpression[] | null>, default: null },
         /** Starts to listen. It asks for permission with a video. */
         open: { type: Function as PropType<(sampleRate: number) => Promise<Ear>>, required: true },
+        /** Of a video in seconds, without listening to it */
+        getDuration: { type: Function as PropType<() => number>, default: () => 0 },
     },
-    emits: ["marks", "measured", "busy"],
+    emits: ["marks", "measured", "forget", "busy", "parts"],
     data() {
         return {
             wantsMarks: !this.sync,
             wantsPitch: this.expression !== null,
-            busy: false,
-            status: "",
+            phase: "idle" as Phase,
+            /** The steps of this time */
+            planned: [] as StepKey[],
+            summaries: {} as Partial<Record<StepKey, string>>,
+            /** What happens now, and how far it is, null when it cannot be told */
+            detail: "",
+            progress: null as number | null,
+            /** The browser needs a click to share the tab */
+            needsShare: false,
             error: "",
             results: [] as string[],
             hasDoubts: false,
+            /** Marks found this time, before they are confirmed */
+            placed: null as MediaMap | null,
+            /** Parts to measure, by their bars */
+            chosen: [] as string[],
+            /** Seconds of the recording heard another time */
+            kept: [] as Range[],
+            /** The part pointed at in the list */
+            hovered: null as string | null,
+            /** What is being heard to measure */
+            hearing: null as Range | null,
         };
     },
     computed: {
@@ -61,53 +134,219 @@ export default defineComponent({
         measures(): boolean {
             return this.expression !== null && this.wantsPitch && this.special > 0;
         },
-        /** How long the bends take, once the marks are known */
+        map(): MediaMap | null {
+            return this.placed ?? this.sync;
+        },
+        /** Measured before in this recording */
+        measured(): MeasuredNote[] {
+            return this.expression?.find(({ track, source }) => track === this.track && source === this.source)?.notes ?? [];
+        },
+        found(): ReturnType<typeof targetsOf> | null {
+            if (!this.measures || !this.map) return null;
+            const map = this.map;
+            return targetsOf(this.bars, this.notes, (tick) => map.cueTimeAt(tick), this.getDuration() || Infinity);
+        },
+        parts(): PartRow[] {
+            if (!this.found) return [];
+            return partsOf(this.found.bars, this.measured).map((part) => {
+                const ranges = joinRanges(this.found!.bars.filter(({ bar }) => part.bars.includes(bar)).map(({ range }) => range));
+                const seconds = secondsOf(ranges);
+                return { ...part, key: part.bars.join(","), seconds, isKept: seconds > 0 && ranges.every((range) => unheard(range, this.kept) < 0.05) };
+            });
+        },
+        chosenParts(): PartRow[] {
+            return this.parts.filter(({ key }) => this.chosen.includes(key));
+        },
+        /** What has to be played to measure the chosen parts */
+        chosenRanges(): Range[] {
+            const bars = new Set(this.chosenParts.flatMap(({ bars }) => bars));
+            return joinRanges((this.found?.bars ?? []).filter(({ bar }) => bars.has(bar)).map(({ range }) => range));
+        },
         estimate(): string {
-            if (!this.measures || !this.sync) return "";
-            const { ranges } = targetsOf(this.bars, this.notes, (tick) => this.sync!.cueTimeAt(tick), Infinity);
-            return clockText(secondsOf(ranges));
+            const ranges = this.chosenRanges;
+            if (!ranges.length) return "";
+            const left = this.isVideo ? ranges.reduce((sum, range) => sum + unheard(range, this.kept), 0) : 0;
+            return left < 1 ? (this.isVideo ? "already heard" : "") : clockText(left);
+        },
+        trackName(): string {
+            return this.score.tracks[this.track].name || `Track ${this.track + 1}`;
+        },
+        /** What the tab shows over its bars */
+        marked(): { parts: MarkedPart[]; focus: number | null } {
+            const isShown = this.phase === "idle" || this.phase === "choose" || this.phase === "listen";
+            if (!isShown || !this.parts.length) return { parts: [], focus: null };
+            const parts = this.parts.map((part, i) => ({ bars: part.bars, label: `Part ${i + 1}`, isChosen: this.chosen.includes(part.key) }));
+            const hearing = this.hearing;
+            const focus = hearing ? this.parts.findIndex(({ from, to }) => from < hearing.to && to > hearing.from) : this.parts.findIndex(({ key }) => key === this.hovered);
+            return { parts, focus: focus < 0 ? null : focus };
+        },
+        isRunning(): boolean {
+            return this.phase !== "idle";
+        },
+        /** The video is played by parts, and nothing else may move it */
+        isLocked(): boolean {
+            return this.isRunning && this.phase !== "choose";
+        },
+        steps(): { key: StepKey; label: string; state: "done" | "now" | "next"; summary?: string }[] {
+            const now = ORDER.indexOf(this.phase as StepKey);
+            return this.planned.map((key) => {
+                const at = ORDER.indexOf(key);
+                return { key, label: STEPS[key], state: at < now ? "done" : at === now ? "now" : "next", summary: this.summaries[key] };
+            });
+        },
+        canStart(): boolean {
+            return this.wantsMarks || (this.measures && !!this.sync && this.chosenParts.length > 0);
         },
     },
     watch: {
-        busy(value: boolean) {
+        marked: {
+            handler(value: { parts: MarkedPart[]; focus: number | null }) {
+                this.$emit("parts", value);
+            },
+            immediate: true,
+        },
+        isLocked(value: boolean) {
             this.$emit("busy", value);
+        },
+        /** What is ticked at first, each time other parts are found */
+        parts: {
+            handler(parts: { key: string; isSuggested: boolean }[], before?: { key: string }[]) {
+                if (parts.map(({ key }) => key).join(" ") === before?.map(({ key }) => key).join(" ")) return;
+                this.chosen = parts.filter(({ isSuggested }) => isSuggested).map(({ key }) => key);
+            },
+            immediate: true,
         },
     },
     created() {
         /** To go on listening where the marks are not sure */
         this.heard = [] as Heard[];
+        this.syncTuning = NaN;
+        if (this.isVideo) {
+            void HeardStore.open(this.source, RATE).then((store) => {
+                this.store = store;
+                this.kept = store.ranges;
+            }).catch((error) => console.warn("What was heard before cannot be read", error));
+        }
     },
     beforeUnmount() {
         this.stop();
         // Nothing is watched after this
-        if (this.busy) this.$emit("busy", false);
+        if (this.isLocked) this.$emit("busy", false);
+        this.$emit("parts", { parts: [], focus: null });
     },
     methods: {
+        barsText,
+        plural,
         stop() {
             this.client?.close();
             this.ear?.close?.();
+            this.waiting?.reject(new Stopped("Listening was stopped."));
+        },
+        /** The measurements of some bars of this track go, and they can be measured again */
+        forget(part?: PartRow) {
+            if (!this.expression) return;
+            if (!part && !confirm(`Delete all the bends, vibrato and tremolo measured in ${this.trackName}? You can measure them again.`)) return;
+            this.$emit(
+                "forget",
+                part ? mergeExpression(this.expression, { track: this.track, source: this.source, notes: [] }, part.bars) : this.expression.filter(({ track }) => track !== this.track),
+            );
+        },
+        choose(which: "suggested" | "all" | "none") {
+            this.chosen = this.parts.filter(({ isSuggested }) => which === "all" || (which === "suggested" && isSuggested)).map(({ key }) => key);
+        },
+        partText(part: Part & { seconds: number }): string {
+            const what = [part.bends && plural(part.bends, "bend"), part.vibratos && plural(part.vibratos, "vibrato"), part.tremolos && plural(part.tremolos, "tremolo")].filter(Boolean);
+            const all = part.bends + part.vibratos + part.tremolos;
+            return `${what.join(", ")} · ${clockText(part.seconds)}${part.measured && part.measured < all ? ` · ${part.measured} measured` : ""}`;
+        },
+        /** Waits for a button of the musician. False if it says no. */
+        wait(): Promise<boolean> {
+            return new Promise((resolve, reject) => this.waiting = { resolve, reject });
+        },
+        answer(value: boolean) {
+            const waiting = this.waiting;
+            this.waiting = undefined;
+            waiting?.resolve(value);
+        },
+        /** Opens the recording the first time it is needed: nothing is shared if everything was heard before. */
+        async ensureEar(): Promise<Ear> {
+            if (this.ear) return this.ear;
+            const before = { detail: this.detail, progress: this.progress };
+            // The browser only shares a tab right after a click
+            if (this.isVideo && navigator.userActivation && !navigator.userActivation.isActive) {
+                this.needsShare = true;
+                this.detail = "Press “Share the tab's audio” to go on";
+                this.progress = null;
+                try {
+                    await this.wait();
+                } finally {
+                    this.needsShare = false;
+                }
+            }
+            this.detail = this.isVideo ? "Choose this tab and share its audio" : "Opening the recording";
+            this.ear = await this.open(RATE);
+            Object.assign(this, before);
+            return this.ear;
+        },
+        /** From what was heard before, or from the recording */
+        async hear(from: number, seconds: number, onHeard: OnHeard): Promise<StereoPiece> {
+            const kept = await this.store?.get(from, seconds).catch(() => null);
+            if (kept) return kept;
+            const ear = await this.ensureEar();
+            const piece = await ear.listen(from, seconds, onHeard);
+            if (this.store) {
+                void this.store.put(piece).then(() => this.kept = this.store!.ranges);
+            }
+            return piece;
         },
         async start(goesOn = false) {
-            if (this.busy) return;
-            this.busy = true;
+            if (this.isRunning) return;
             this.error = "";
             this.results = [];
+            this.summaries = {};
             this.hasDoubts = false;
-            this.status = this.isVideo ? "Choose this tab and share its audio" : "Opening the recording";
-            if (!goesOn) this.heard = [];
+            const placesMarks = this.wantsMarks || goesOn;
+            this.planned = ORDER.filter((key) => key === "marks" ? placesMarks : this.measures);
+            if (!goesOn) {
+                this.heard = [];
+                this.placed = null;
+            }
+            this.phase = placesMarks ? "marks" : "listen";
+            this.detail = "";
+            this.progress = null;
             try {
-                this.ear = await this.open(RATE);
                 this.client = new PitchClient();
-                const placed = this.wantsMarks || goesOn ? await this.place() : this.sync;
-                if (this.measures && placed) await this.measure(placed);
+                if (!this.isVideo) await this.ensureEar();
+                if (placesMarks) {
+                    this.placed = markRaw(await this.place());
+                    this.summaries.marks = this.results.join(" ");
+                }
+                if (this.measures && this.map) {
+                    if (placesMarks) {
+                        // The musician sees the parts with the new marks, and chooses
+                        this.phase = "choose";
+                        this.detail = "";
+                        this.progress = null;
+                        if (!await this.wait() || !this.chosenParts.length) {
+                            this.summaries.choose = "Nothing measured this time";
+                            return;
+                        }
+                    }
+                    this.summaries.choose = `${plural(this.chosenParts.length, "part")} of ${this.parts.length}`;
+                    await this.measure(this.map);
+                }
             } catch (error) {
-                this.error = (error as Error).message;
+                if (!(error instanceof Stopped)) this.error = (error as Error).message;
             } finally {
-                this.stop();
+                this.client?.close();
+                this.ear?.close?.();
                 this.client = undefined;
                 this.ear = undefined;
-                this.busy = false;
-                this.status = "";
+                this.waiting = undefined;
+                this.phase = "idle";
+                this.hearing = null;
+                this.detail = "";
+                this.progress = null;
             }
         },
         async place(): Promise<MediaMap> {
@@ -115,16 +354,33 @@ export default defineComponent({
             const events = readEvents(this.score, this.bars);
             const times = beats.map(({ time }) => time);
             const rate = RATE / 2;
+            let total = 0;
+            let piece = 0;
             const listener: Listener = {
-                duration: this.ear!.duration,
+                duration: this.isVideo ? this.getDuration() : this.ear!.duration,
                 listen: async (from, seconds) => {
-                    const { time, pcm } = await this.ear!.listen(from, seconds);
-                    this.status = "Looking for the beats";
+                    const done = total;
+                    this.progress = 0;
+                    const { time, pcm } = await this.hear(from, seconds, (heard) => {
+                        this.detail = `Part ${piece}: ${clockText(heard)} of ${clockText(seconds)} · ${clockText(done + heard)} heard`;
+                        this.progress = heard / seconds;
+                    });
+                    total += seconds;
+                    this.detail = `Looking for the beats in ${clockText(total)} of the recording`;
+                    this.progress = null;
                     return { time, pcm: halve(pcm) };
                 },
             };
-            const { marks, doubtful, heard } = await autoSync(beats, listener, rate, (pieces) => this.client!.findBeats(pieces, rate, events, times), ({ piece, heard }) => {
-                this.status = `Listening for the beats, part ${piece}${heard ? ` (${clockText(heard)} so far)` : ""}`;
+            const find = async (pieces: { time: number; pcm: Float32Array }[]) => {
+                const { tuning, beats: found } = await this.client!.findBeats(pieces, rate, events, times);
+                if (Number.isFinite(tuning)) this.syncTuning = tuning;
+                return found;
+            };
+            const { marks, doubtful, heard } = await autoSync(beats, listener, rate, find, (progress) => {
+                piece = progress.piece;
+                total = progress.heard;
+                this.detail = `Part ${piece}: getting ready`;
+                this.progress = 0;
             }, this.heard);
             this.$emit("marks", marks as SyncMark[]);
             this.results.push(`${marks.length} marks placed after listening to ${clockText(heard)}${this.isVideo ? ` of ${clockText(listener.duration)}` : ""}.`);
@@ -135,13 +391,32 @@ export default defineComponent({
             return new MediaMap(resolveMarks(marks, routeOf(this.bars)).points, this.bars);
         },
         async measure(sync: MediaMap) {
-            const { targets, ranges } = targetsOf(this.bars, this.notes, (tick) => sync.cueTimeAt(tick), this.ear!.duration);
+            this.phase = "listen";
+            const duration = this.isVideo ? this.getDuration() : this.ear!.duration;
+            const chosen = new Set(this.chosenParts.flatMap(({ bars }) => bars));
+            const { bars } = targetsOf(this.bars, this.notes, (tick) => sync.cueTimeAt(tick), duration);
+            const selected = bars.filter(({ bar }) => chosen.has(bar));
+            const ranges = joinRanges(selected.map(({ range }) => range));
+            const targets = selected.flatMap(({ targets }) => targets).sort((a, b) => a.start - b.start);
+            const total = secondsOf(ranges);
             const pieces: StereoPiece[] = [];
+            let done = 0;
             for (const [i, { from, to }] of ranges.entries()) {
-                this.status = `Listening to the bends, part ${i + 1} of ${ranges.length} (${clockText(secondsOf(ranges.slice(i)))} left)`;
-                pieces.push(await this.ear!.listen(from, to - from));
+                this.hearing = { from, to };
+                const show = (heard: number) => {
+                    this.detail = `Part ${i + 1} of ${ranges.length} · ${clockText(total - done - heard)} left`;
+                    this.progress = (done + heard) / total;
+                };
+                show(0);
+                pieces.push(await this.hear(from, to - from, show));
+                done += to - from;
             }
-            this.status = "Measuring";
+            this.hearing = null;
+            this.summaries.listen = `${clockText(total)} of the recording`;
+
+            this.phase = "measure";
+            this.detail = "Finding where each note is really played";
+            this.progress = null;
             const length = pieces.reduce((sum, { pcm }) => sum + pcm.length, 0);
             const join = (pick: (piece: StereoPiece) => Float32Array) => {
                 const all = new Float32Array(length);
@@ -156,23 +431,46 @@ export default defineComponent({
             // A guitar on one side is clearer there
             if (pieces.some(({ sides }) => sides.length)) versions.push(...[0, 1].map((side) => join(({ pcm, sides }) => sides[side] ?? pcm)));
             const placed = targets.flatMap((target) => {
-                const [start, end] = [timeInPieces(pieces, RATE, target.start), timeInPieces(pieces, RATE, target.end)];
-                return start === null || end === null ? [] : [{ target, start, end }];
+                const place = placeInPieces(pieces, RATE, target.start, target.end);
+                return place ? [{ target, ...place }] : [];
             });
-            const heard = placed.length ? await this.client!.analyze(versions, RATE, placed.map(({ target, start, end }) => noteOf(target, start, end))) : [];
+            const notes = placed.map(({ target, start, end }) => noteOf(target, start, end));
+
+            // The tuning of the plain notes, or the one of the sync when there are too few
+            let [{ tuning, notes: first }] = notes.length ? await this.client!.analyze([versions[0]], RATE, notes) : [{ tuning: 0, notes: [] }];
+            if (tuning === 0 && Number.isFinite(this.syncTuning) && this.syncTuning !== 0) {
+                tuning = this.syncTuning;
+                [{ notes: first }] = await this.client!.analyze([versions[0]], RATE, notes, tuning);
+            }
+            const shifts = await realign(
+                placed.map(({ target, from, to }, i) => ({ note: notes[i], group: target.bar, from, to })),
+                async (list: Note[]) => (await this.client!.analyze([versions[0]], RATE, list, tuning))[0].notes,
+                first,
+            );
+            this.detail = `Measuring ${plural(notes.length, "note")}`;
+            const moved = notes.map((note, i) => ({ ...note, start: note.start + shifts[i], end: note.end + shifts[i] }));
+            const heard = moved.length ? await this.client!.analyze(versions, RATE, moved, tuning) : [];
             const kept = placed.flatMap(({ target, start }, i): MeasuredNote[] => keep(target, start, bestReport(heard.map(({ notes }) => notes[i]))) ?? []);
             const written = placed.filter(({ target }) => hasTechnique(target.written));
             const found = written.filter(({ target }) => kept.some((note) => note.bar === target.bar && note.tick === target.written.tick && note.string === target.written.string)).length;
-            const bars = [...new Set(targets.map(({ bar }) => bar))];
-            const expression = mergeExpression(this.expression!, { track: this.track, source: this.source, notes: kept }, bars);
+            const measuredBars = [...new Set(targets.map(({ bar }) => bar))];
+            const expression = mergeExpression(this.expression!, { track: this.track, source: this.source, notes: kept }, measuredBars);
             if (countPoints(expression) > MAX_POINTS) throw new Error("There are too many measurements for one project.");
             if (kept.length) this.$emit("measured", expression);
-            const others = kept.filter(({ flags }) => flags.length).length;
+            const others = kept.filter((note) => differences(note).length).length;
+            const late = new Set(placed.filter((_, i) => shifts[i]).map(({ target }) => target.bar)).size;
+            this.summaries.measure = `${found} of ${written.length} measured`;
             this.results.push(
-                `${found} of ${written.length} notes with bends, vibrato or tremolo measured in ${clockText(secondsOf(ranges))}.${
+                `${found} of ${plural(written.length, "note")} with bends, vibrato or tremolo measured.${
                     found < written.length ? " The others are covered by other instruments or do not sound clearly." : ""
                 }`,
             );
+            if (kept.length) this.results.push(`Measured in ${barRuns(kept.map(({ bar }) => bar))}: the pitch line shows them there.`);
+            if (late) {
+                this.results.push(
+                    `${plural(late, "bar is", "bars are")} played earlier or later than written, and ${late === 1 ? "it was" : "they were"} measured where ${late === 1 ? "it sounds" : "they sound"}.`,
+                );
+            }
             if (others) this.results.push(`${others} ${others === 1 ? "is" : "are"} not played as the tab says. The pitch line shows how.`);
         },
     },
@@ -181,19 +479,76 @@ export default defineComponent({
 
 <template>
     <section class="listen-panel" aria-label="Listen to the recording">
-        <label class="form-check"><input type="checkbox" class="form-check-input" v-model="wantsMarks" :disabled="busy" /> Place the sync marks</label>
-        <label class="form-check" v-if="expression !== null">
-            <input type="checkbox" class="form-check-input" v-model="wantsPitch" :disabled="busy || !special" />
-            {{ special ? `Measure bends, vibrato and tremolo of ${score.tracks[track].name || "this track"} (${special} notes${estimate ? `, ${estimate}` : ""})` : "This track has no bends, vibrato or tremolo to measure" }}
-        </label>
-        <div class="actions">
-            <button type="button" class="btn btn-primary" v-if="!busy" :disabled="!wantsMarks && !(measures && sync)" @click="start()">Listen</button>
-            <button type="button" class="btn btn-secondary" v-else @click="stop()">Stop listening</button>
-            <button type="button" class="btn btn-secondary" v-if="!busy && hasDoubts" @click="start(true)">Listen to more</button>
-            <span role="status">{{ status }}</span>
+        <template v-if="!isRunning">
+            <label class="form-check"><input type="checkbox" class="form-check-input" v-model="wantsMarks" /> Place the sync marks</label>
+            <label class="form-check" v-if="expression !== null">
+                <input type="checkbox" class="form-check-input" v-model="wantsPitch" :disabled="!special" />
+                {{ special ? `Measure bends, vibrato and tremolo of ${score.tracks[track].name || "this track"} (${special} notes)` : "This track has no bends, vibrato or tremolo to measure" }}
+            </label>
+            <p v-if="measures && !map">Once the marks are placed, you choose which parts to measure.</p>
+        </template>
+
+        <ol class="steps" v-if="isRunning" aria-label="Steps">
+            <li v-for="(step, i) in steps" :key="step.key" :class="step.state" :aria-current="step.state === 'now' ? 'step' : undefined">
+                <span class="number" aria-hidden="true">{{ step.state === "done" ? "✓" : i + 1 }}</span>
+                <span class="label">
+                    {{ step.label }}
+                    <small v-if="step.state === 'done' && step.summary">{{ step.summary }}</small>
+                    <small v-else-if="step.state === 'next' && steps[i - 1]?.state === 'now'">Next</small>
+                </span>
+            </li>
+        </ol>
+
+        <div class="now" v-if="isRunning && phase !== 'choose'">
+            <progress :value="progress ?? undefined" max="1" :aria-label="detail || 'Working'"></progress>
+            <span role="status">{{ detail }}</span>
+            <button type="button" class="btn btn-primary btn-sm" v-if="needsShare" @click="answer(true)">Share the tab's audio</button>
         </div>
-        <p
-            v-if="isVideo && !busy && !results.length && !error">It plays only the parts it needs, at normal speed. The browser asks to share this tab with its audio. Nothing is recorded to a file or sent.</p>
+
+        <fieldset class="parts" v-if="parts.length && (phase === 'idle' || phase === 'choose')">
+            <legend>{{ phase === "choose" ? "The marks are placed. Choose what to measure:" : "Parts to measure" }}</legend>
+            <p class="track">In {{ trackName }}, the track you see. They are marked over the tab.</p>
+            <div class="quick">
+                <button type="button" class="btn btn-link btn-sm" @click='choose("suggested")'>Suggested</button>
+                <button type="button" class="btn btn-link btn-sm" @click='choose("all")'>All</button>
+                <button type="button" class="btn btn-link btn-sm" @click='choose("none")'>None</button>
+                <button type="button" class="btn btn-link btn-sm forget" v-if="measured.length && phase === 'idle'" @click="forget()">Delete all measured</button>
+            </div>
+            <ul>
+                <li v-for="(part, i) in parts" :key="part.key" :class="{ pointed: marked.focus === i }" @mouseenter="hovered = part.key" @mouseleave="hovered = null" @focusin="hovered = part.key"
+                    @focusout="hovered = null">
+                    <button type="button" class="btn btn-link btn-sm forget" v-if="part.measured && phase === 'idle'" :aria-label="`Delete what was measured in ${barsText(part.bars)}`"
+                        @click="forget(part)">
+                        Delete
+                    </button>
+                    <label class="form-check">
+                        <input type="checkbox" class="form-check-input" :value="part.key" v-model="chosen" />
+                        <span>Part {{ i + 1 }} · {{ barsText(part.bars) }}</span>
+                        <small>{{ partText(part) }}<template v-if="part.isKept && isVideo"> · heard before</template><template v-if="part.reason"> · {{ part.reason }}</template></small>
+                    </label>
+                </li>
+            </ul>
+        </fieldset>
+
+        <div class="actions">
+            <template v-if="!isRunning">
+                <button type="button" class="btn btn-primary" :disabled="!canStart" @click="start()">
+                    {{ !wantsMarks && measures && estimate ? `Listen (${estimate})` : "Listen" }}
+                </button>
+                <button type="button" class="btn btn-secondary" v-if="hasDoubts" @click="start(true)">Listen to more</button>
+            </template>
+            <template v-else-if="phase === 'choose'">
+                <button type="button" class="btn btn-primary" :disabled="!chosenParts.length" @click="answer(true)">
+                    Measure {{ plural(chosenParts.length, "part") }}{{ estimate ? ` (${estimate})` : "" }}
+                </button>
+                <button type="button" class="btn btn-secondary" @click="answer(false)">Not now</button>
+            </template>
+            <button type="button" class="btn btn-secondary" v-else @click="stop()">Stop listening</button>
+        </div>
+        <p v-if="isVideo && !isRunning && !results.length && !error">
+            It plays only the parts it needs, at normal speed, and the video is locked meanwhile. The browser asks to share this tab with its audio. What it hears stays in this browser, so it does not
+            have to play it again; you can free it in Settings. Nothing is sent.
+        </p>
         <p v-if="error" class="problem" role="alert">{{ error }}</p>
         <p v-for="result in results" :key="result">{{ result }}</p>
     </section>
@@ -210,6 +565,109 @@ export default defineComponent({
 .form-check {
     display: block;
     margin-bottom: 4px;
+}
+
+.steps {
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        padding: 2px 0;
+        color: var(--muted);
+
+        &.now {
+            color: inherit;
+            font-weight: 600;
+        }
+    }
+
+    .number {
+        flex: none;
+        width: 1.4em;
+        height: 1.4em;
+        border: 1px solid currentColor;
+        border-radius: 50%;
+        font-size: .75rem;
+        line-height: 1.3em;
+        text-align: center;
+    }
+
+    .now .number {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+    }
+
+    small {
+        display: block;
+        font-weight: normal;
+    }
+}
+
+.now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+
+    progress {
+        flex: 1 1 100%;
+        height: 6px;
+        accent-color: var(--accent);
+    }
+}
+
+.parts {
+    margin-top: 8px;
+
+    legend {
+        font-size: .9rem;
+        margin-bottom: 2px;
+    }
+
+    .quick {
+        display: flex;
+        gap: 4px;
+
+        .btn {
+            padding: 0 4px;
+        }
+    }
+
+    ul {
+        max-height: 220px;
+        overflow-y: auto;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    small {
+        display: block;
+        color: var(--muted);
+    }
+
+    .track {
+        margin: 0 0 4px;
+    }
+
+    li {
+        padding: 2px 4px;
+
+        &.pointed {
+            background: rgba(217, 164, 65, 0.16);
+        }
+    }
+
+    .forget {
+        float: right;
+        padding: 0 4px;
+        color: #ffc46b;
+    }
 }
 
 .actions {

@@ -2,7 +2,7 @@
 import { defineComponent, type PropType } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import type { BarMap, TickRange } from "../practice/bar-map.ts";
-import { centsAt, type Fact, factsOf, measuredLine, type MeasuredNote, measuredOf, type TrackExpression } from "../practice/expression.ts";
+import { barRuns, centsAt, type Fact, factsOf, measuredLine, type MeasuredNote, measuredOf, type TrackExpression } from "../practice/expression.ts";
 import { HeardTick } from "../practice/heard-tick.ts";
 import { writtenClock } from "../practice/media-map.ts";
 import { hasTechnique, type WrittenNote } from "../practice/score-notes.ts";
@@ -48,6 +48,16 @@ export default defineComponent({
     emits: ["close", "measure"],
     data() {
         return { facts: [] as (Fact & { active: boolean })[], bar: 0, hasMeasured: false };
+    },
+    computed: {
+        measuredBars(): number[] {
+            return [...new Set((this.expression?.notes ?? []).map(({ bar }) => bar))];
+        },
+        hint(): string {
+            if (!this.expression?.notes.length) return "As written. Measure a recording to see how it was played.";
+            if (this.measuredBars.includes(this.bar)) return "Dashed: as written. Solid colour: as played.";
+            return `As written: bar ${this.bar + 1} was not measured. Measured in ${barRuns(this.measuredBars)}.`;
+        },
     },
     watch: {
         track: "forget",
@@ -188,7 +198,10 @@ export default defineComponent({
                 }
                 context.strokeStyle = measured ? colors.accent : isSpecial ? colors.ink : colors.muted;
                 context.lineWidth = isSpecial ? 3 : 2;
+                // A note heard less clearly is drawn fainter
+                context.globalAlpha = measured ? 0.35 + 0.65 * measured.confidence : 1;
                 stroke(start, line, measured ? 0 : end);
+                context.globalAlpha = 1;
                 context.fillStyle = isSpecial ? colors.ink : colors.muted;
                 if (written.fret >= 0) context.fillText(String(written.fret), x(start) + 4, HEIGHT - 9);
             }
@@ -244,7 +257,7 @@ export default defineComponent({
                 <dt>{{ fact.name }}</dt>
                 <dd>{{ fact.text }}</dd>
             </div>
-            <p v-if="!hasMeasured">{{ expression ? "Dashed: as written. Solid colour: as played." : "As written. Measure a recording to see how it was played." }}</p>
+            <p v-if="!hasMeasured">{{ hint }}</p>
         </dl>
     </section>
 </template>

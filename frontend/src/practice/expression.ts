@@ -13,8 +13,8 @@ export const MAX_CURVE = 1500;
 export const MAX_MEASURED = 5000;
 /** All the curves of a project together, so that it fits in the manifest */
 export const MAX_POINTS = 60_000;
-/** Extra audio around the notes, in seconds */
-const MARGIN_S = 0.5;
+/** Extra audio around the notes, in seconds. A note that is played late or early is looked for in it. */
+const MARGIN_S = 1;
 /** Shorter pauses are cheaper to hear than to skip */
 const JOIN_S = 3;
 /** A vibrato softer than this is the hand */
@@ -23,6 +23,10 @@ const MIN_VIBRATO_CENTS = 8;
 const UNWRITTEN_CONFIDENCE = 0.9;
 /** Nobody bends this fast, in cents per millisecond: it is another note */
 const MAX_SPEED = 5;
+/** Shorter notes cannot tell whether there is a vibrato, in seconds: it needs a cycle and a half */
+const VIBRATO_S = 0.35;
+/** Bars in one part to choose */
+const PART_BARS = 4;
 
 /** A stretch in milliseconds from the start of the note */
 export type Span = [from: number, to: number];
@@ -80,10 +84,17 @@ export interface Range {
  * @param timeAt Milliseconds in the recording of a tick
  * @param duration Of the recording, in seconds
  */
-export function targetsOf(map: BarMap, notesOf: (bar: number) => WrittenNote[], timeAt: (tick: number) => number, duration: number, bars?: BarRange): { targets: Target[]; ranges: Range[] } {
+export function targetsOf(
+    map: BarMap,
+    notesOf: (bar: number) => WrittenNote[],
+    timeAt: (tick: number) => number,
+    duration: number,
+    bars?: BarRange,
+): { targets: Target[]; ranges: Range[]; bars: BarTargets[] } {
     const seen = new Set<number>();
     const targets: Target[] = [];
     const ranges: Range[] = [];
+    const each: BarTargets[] = [];
     for (const played of map.bars) {
         if (seen.has(played.index) || (bars && (played.index < bars.from || played.index > bars.to))) continue;
         const all = notesOf(played.index).map((written) => {
@@ -95,17 +106,89 @@ export function targetsOf(map: BarMap, notesOf: (bar: number) => WrittenNote[], 
         if (!special.length) continue;
         seen.add(played.index);
         const range = { from: Math.max(0, Math.min(...special.map(({ start }) => start)) - MARGIN_S), to: Math.min(duration, Math.max(...special.map(({ end }) => end)) + MARGIN_S) };
-        targets.push(...all.filter(({ start, end }) => start >= range.from && end <= range.to));
+        const inside = all.filter(({ start, end }) => start >= range.from && end <= range.to);
+        targets.push(...inside);
         ranges.push(range);
+        each.push({ bar: played.index, range, targets: inside });
     }
-    ranges.sort((a, b) => a.from - b.from);
+    return { targets: targets.sort((a, b) => a.start - b.start), ranges: joinRanges(ranges), bars: each.sort((a, b) => a.range.from - b.range.from) };
+}
+
+/** The notes of one written bar to measure, and what has to be heard for them */
+export interface BarTargets {
+    bar: number;
+    range: Range;
+    targets: Target[];
+}
+
+/** Short pauses are heard too: it is quicker than to play the video again. */
+export function joinRanges(ranges: Range[]): Range[] {
     const joined: Range[] = [];
-    for (const range of ranges) {
+    for (const range of [...ranges].sort((a, b) => a.from - b.from)) {
         const last = joined.at(-1);
         if (last && range.from - last.to < JOIN_S) last.to = Math.max(last.to, range.to);
         else joined.push({ ...range });
     }
-    return { targets: targets.sort((a, b) => a.start - b.start), ranges: joined };
+    return joined;
+}
+
+/** Some bars together that the musician can choose to measure or not */
+export interface Part {
+    /** Written bars, zero-based, in the order they are played */
+    bars: number[];
+    from: number;
+    to: number;
+    bends: number;
+    vibratos: number;
+    tremolos: number;
+    /** Measured before in this recording, out of the notes with techniques */
+    measured: number;
+    /** What is ticked at first */
+    isSuggested: boolean;
+    /** Why it is not, when it is not */
+    reason?: string;
+}
+
+/**
+ * The bars to measure in parts of a few bars that go one after another, with what is ticked at first: all
+ * that has not been measured yet, except where only short vibratos are written, which cannot be heard.
+ * @param measured Of this track and this recording
+ */
+export function partsOf(bars: BarTargets[], measured: MeasuredNote[] = []): Part[] {
+    const parts: Part[] = [];
+    let open: BarTargets[] = [];
+    const close = () => {
+        if (!open.length) return;
+        const special = open.flatMap(({ bar, targets }) => targets.filter(({ written }) => hasTechnique(written)).map((target) => ({ bar, target })));
+        const count = (has: (target: Target) => boolean) => special.filter(({ target }) => has(target)).length;
+        const done = special.filter(({ bar, target }) => measuredOf(measured, bar, target.written)).length;
+        const hearable = special.filter(({ target }) => target.written.bend || target.written.tremolo || target.end - target.start >= VIBRATO_S);
+        const reason = done === special.length ? "Measured before" : !hearable.length ? "Only short vibratos, too short to hear" : undefined;
+        parts.push({
+            bars: open.map(({ bar }) => bar),
+            from: Math.min(...open.map(({ range }) => range.from)),
+            to: Math.max(...open.map(({ range }) => range.to)),
+            bends: count(({ written }) => written.bend),
+            vibratos: count(({ written }) => written.vibrato),
+            tremolos: count(({ written }) => written.tremolo),
+            measured: done,
+            isSuggested: !reason,
+            reason,
+        });
+        open = [];
+    };
+    for (const item of bars) {
+        const last = open.at(-1);
+        if (last && (open.length >= PART_BARS || item.range.from - last.range.to >= JOIN_S || item.bar !== last.bar + 1)) close();
+        open.push(item);
+    }
+    close();
+    return parts;
+}
+
+/** The flags that say how it differs from the tab, and not how well it was heard */
+export function differences(note: Pick<MeasuredNote, "flags">): string[] {
+    return note.flags.filter((flag) => flag in FLAGS);
 }
 
 export function secondsOf(ranges: Range[]): number {
@@ -118,6 +201,20 @@ export function timeInPieces(pieces: { time: number; pcm: ArrayLike<number> }[],
     for (const { time: from, pcm } of pieces) {
         const seconds = pcm.length / sampleRate;
         if (time >= from && time <= from + seconds) return before + time - from;
+        before += seconds;
+    }
+    return null;
+}
+
+/**
+ * Where a note is in the heard ranges one after another, with the ends of its own range: a note can only be
+ * looked for inside the one it is in. Null when it was not heard whole.
+ */
+export function placeInPieces(pieces: { time: number; pcm: ArrayLike<number> }[], sampleRate: number, start: number, end: number): { start: number; end: number; from: number; to: number } | null {
+    let before = 0;
+    for (const { time, pcm } of pieces) {
+        const seconds = pcm.length / sampleRate;
+        if (start >= time && end <= time + seconds) return { start: before + start - time, end: before + end - time, from: before, to: before + seconds };
         before += seconds;
     }
     return null;
@@ -154,8 +251,10 @@ export function keep(target: Target, start: number, report: Report): MeasuredNot
         isKnown(from, to) && to - from > Math.abs(cents) * 0.8 / MAX_SPEED / 1000 ? [Math.round((from - report.start) * 1000), Math.round((to - report.start) * 1000)] : undefined;
     const every = Math.round(CURVE_MS / (hop * 1000));
     const curve: (number | null)[] = [];
+    // The median of each block, and not one point of it: a single wrong reading does not show
     for (let i = 0; i < report.curve.length && curve.length < MAX_CURVE; i += every) {
-        curve.push(Number.isNaN(report.curve[i]) ? null : Math.round(report.curve[i]));
+        const block = Array.from(report.curve.subarray(i, i + every)).filter((v) => !Number.isNaN(v)).sort((a, b) => a - b);
+        curve.push(block.length * 2 > every || (block.length && every === 1) ? Math.round(block[block.length >> 1]) : null);
     }
     const moves = Math.max(Math.abs(report.peakCents - report.startCents), Math.abs(report.peakCents - report.endCents)) >= 40;
     const note: MeasuredNote = {
@@ -170,7 +269,8 @@ export function keep(target: Target, start: number, report: Report): MeasuredNot
         peak: Math.round(report.peakCents),
         end: Math.round(report.endCents),
         confidence: Number(Math.min(1, report.confidence).toFixed(2)),
-        flags: report.flags.filter((flag) => flag !== "noAttack"),
+        // A short note has no time for a vibrato to show
+        flags: report.flags.filter((flag) => flag !== "noAttack" && !(flag === "vibratoMissing" && report.end - report.start < VIBRATO_S)),
     };
     if (moves) {
         note.bend = span(report.bendFrom, report.bendTo, report.peakCents - report.startCents);
@@ -201,6 +301,20 @@ export function mergeExpression(all: TrackExpression[], added: TrackExpression, 
 
 export function countPoints(all: { notes: { curve: unknown[] }[] }[]): number {
     return all.reduce((sum, { notes }) => sum + notes.reduce((part, { curve }) => part + curve.length, 0), 0);
+}
+
+/** Zero-based bars as people count them, in runs: "bars 6–9 and 18" */
+export function barRuns(bars: number[]): string {
+    const sorted = [...new Set(bars)].sort((a, b) => a - b);
+    const runs: string[] = [];
+    for (let i = 0; i < sorted.length;) {
+        let j = i;
+        while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+        runs.push(i === j ? `${sorted[i] + 1}` : `${sorted[i] + 1}–${sorted[j] + 1}`);
+        i = j + 1;
+    }
+    const list = runs.length > 1 ? `${runs.slice(0, -1).join(", ")} and ${runs.at(-1)}` : runs[0] ?? "";
+    return `${sorted.length === 1 ? "bar" : "bars"} ${list}`;
 }
 
 /** The measurement of a written note, if the score has not changed under it. */

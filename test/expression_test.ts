@@ -3,7 +3,24 @@ import { assert, assertAlmostEquals, assertEquals, assertThrows } from "jsr:@std
 import type { Report } from "../pitch-analyzer/pitch.ts";
 import { manifest } from "../frontend/src/library/gpc.ts";
 import { type BarMap, readBarMap } from "../frontend/src/practice/bar-map.ts";
-import { bestReport, centsAt, factsOf, keep, measuredLine, type MeasuredNote, measuredOf, mergeExpression, noteOf, secondsOf, targetsOf, timeInPieces } from "../frontend/src/practice/expression.ts";
+import {
+    barRuns,
+    bestReport,
+    centsAt,
+    differences,
+    factsOf,
+    keep,
+    measuredLine,
+    type MeasuredNote,
+    measuredOf,
+    mergeExpression,
+    noteOf,
+    partsOf,
+    placeInPieces,
+    secondsOf,
+    targetsOf,
+    timeInPieces,
+} from "../frontend/src/practice/expression.ts";
 import { readBeats, readEvents, readNotes } from "../frontend/src/practice/score-notes.ts";
 import { firstUnsureBar, followScore } from "../frontend/src/practice/score-change.ts";
 
@@ -52,8 +69,8 @@ Deno.test("only the bars with bends are heard, once each", () => {
     const { targets, ranges } = targetsOf(map, notes, (tick) => 10_000 + tick / 1.92, 90);
     // Bars 4 and 5 go together, and what repeats them is not heard again
     assertEquals(ranges.length, 2);
-    assertEquals([ranges[0].from, ranges[0].to], [16.5, 20.5]);
-    assert(secondsOf(ranges) < 8, `${secondsOf(ranges)}`);
+    assertEquals([ranges[0].from, ranges[0].to], [16, 21]);
+    assert(secondsOf(ranges) < 10, `${secondsOf(ranges)}`);
     assertEquals(targets.filter(({ written }) => written.bend).map(({ bar }) => bar), [3, 4, 20]);
     assertAlmostEquals(targets[0].pace, 1.92);
     assertEquals(targetsOf(map, notes, (tick) => tick / 1.92, 90, { from: 10, to: 29 }).ranges.length, 1);
@@ -64,6 +81,31 @@ Deno.test("only the bars with bends are heard, once each", () => {
 Deno.test("times in the heard pieces", () => {
     const pieces = [{ time: 10, pcm: new Float32Array(200) }, { time: 50, pcm: new Float32Array(100) }];
     assertEquals([10, 11.5, 50.5, 30, 52].map((time) => timeInPieces(pieces, 100, time)), [0, 1.5, 2.5, null, null]);
+    // A note is looked for only inside its own piece
+    const place = placeInPieces(pieces, 100, 50.2, 50.6)!;
+    [place.start, place.end, place.from, place.to].forEach((value, i) => assertAlmostEquals(value, [2.2, 2.6, 2, 3][i]));
+    assertEquals(placeInPieces(pieces, 100, 11.8, 50.1), null);
+});
+
+Deno.test("bars to measure come in parts to choose, with what is worth it ticked", () => {
+    // Bends in bars 3 to 8, apart in 20, and only a short vibrato in 25
+    const bars: string[] = Array.from({ length: 30 }, (_, i) => i >= 3 && i <= 8 || i === 20 ? "5.3.2 7.3{b (0 4)}.2" : i === 25 ? "5.3{v}.8 5.3.8 5.3.4 5.3.2" : "5.3.1");
+    const { score, map } = load(`${HEAD} ${bars.join(" | ")}`);
+    const notes = (bar: number) => readNotes(score.tracks[0], bar);
+    const found = targetsOf(map, notes, (tick) => 10_000 + tick / 1.92, 90);
+    const parts = partsOf(found.bars);
+    assertEquals(parts.map(({ bars }) => bars), [[3, 4, 5, 6], [7, 8], [20], [25]]);
+    assertEquals(parts.map(({ isSuggested }) => isSuggested), [true, true, true, false]);
+    assertEquals([parts[0].bends, parts[3].vibratos, parts[3].reason], [4, 1, "Only short vibratos, too short to hear"]);
+    // What was measured before is not suggested again
+    const before = notes(20).filter(({ bend }) => bend).map((written) => ({ ...measured(20), tick: written.tick, string: written.string, midi: written.midi }));
+    const again = partsOf(found.bars, before);
+    assertEquals([again[2].isSuggested, again[2].reason, again[2].measured], [false, "Measured before", 1]);
+});
+
+Deno.test("only differences with the tab are said, not how it was heard", () => {
+    assertEquals(differences({ flags: ["jumps", "bendHeight", "vibratoUnwritten"] }), ["bendHeight", "vibratoUnwritten"]);
+    assertEquals(differences({ flags: ["jumps"] }), []);
 });
 
 function report(changes: Partial<Report> = {}): Report {
@@ -97,7 +139,8 @@ Deno.test("a measured note is kept small, and says what the tab does not", () =>
     assertEquals(noteOf(target, 1, 2).bend, [0, 200, 200]);
     const note = keep(target, 1, report())!;
     assertEquals([note.bend, note.release, note.vibrato, note.tremolo], [[50, 250], [680, 830], { from: 380, hz: 5.6, cents: 24 }, undefined]);
-    assertEquals([note.late, note.flags, note.curve.length, note.curve[2]], [38, ["bendHeight"], 50, null]);
+    // One reading missing does not leave a hole: each point is the median of its block
+    assertEquals([note.late, note.flags, note.curve.length, note.curve[2]], [38, ["bendHeight"], 50, 60]);
     const facts = factsOf(note, target.written);
     assertEquals(facts.map(({ name, text }) => `${name}: ${text}`), [
         "Bend: +1.49 tones in 200 ms (6.0 tones/s)",
@@ -117,6 +160,9 @@ Deno.test("a measured note is kept small, and says what the tab does not", () =>
     assert(keep(plain, 1, report({ flags: ["bendUnwritten"] })));
     assertEquals(keep(plain, 1, report({ flags: ["bendUnwritten"], confidence: 0.75 })), null);
     assertEquals(keep(plain, 1, report({ flags: ["bendUnwritten"], peakCents: -200 })), null);
+    // A note too short for a vibrato does not miss it
+    assertEquals(keep(target, 1, report({ flags: ["vibratoMissing"], end: 1.3 }))!.flags, []);
+    assertEquals(keep(target, 1, report({ flags: ["vibratoMissing"] }))!.flags, ["vibratoMissing"]);
 });
 
 Deno.test("a side of the recording is only used when it is clearly better", () => {
@@ -180,4 +226,10 @@ Deno.test("another score keeps the measurements of the bars that are the same", 
     assertEquals(firstUnsureBar(change.before, change.after), 2);
     followScore(data, { before: [track(0, "Solo"), track(1, "Coro")], after: [track(0, "Nueva"), track(1, "Solo")] }, change);
     assertEquals(data.practice.expression.map(({ track, notes }) => [track, notes.map(({ bar }) => bar)]), [[1, [1]]]);
+});
+
+Deno.test("measured bars are told in runs, as people count them", () => {
+    assertEquals(barRuns([5]), "bar 6");
+    assertEquals(barRuns([17, 5, 6, 7, 8, 17]), "bars 6–9 and 18");
+    assertEquals(barRuns([0, 2, 3, 9]), "bars 1, 3–4 and 10");
 });

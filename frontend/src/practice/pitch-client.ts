@@ -19,13 +19,17 @@ export class PitchClient {
         this.worker.onerror = () => this.fail("The analyzer could not start.");
     }
 
-    findBeats(pieces: Piece[], sampleRate: number, events: Event[], beats: number[]): Promise<FoundBeat[]> {
-        return this.ask({ cmd: "sync", pieces: pieces.map(({ time, pcm }) => ({ time, pcm })), sampleRate, events, beats }) as Promise<FoundBeat[]>;
+    /** With the tuning of the recording in cents over the tab, NaN if it is not known */
+    findBeats(pieces: Piece[], sampleRate: number, events: Event[], beats: number[]): Promise<{ tuning: number; beats: FoundBeat[] }> {
+        return this.ask({ cmd: "sync", pieces: pieces.map(({ time, pcm }) => ({ time, pcm })), sampleRate, events, beats }) as Promise<{ tuning: number; beats: FoundBeat[] }>;
     }
 
-    /** One result for each version of the same audio */
-    analyze(pcm: Float32Array[], sampleRate: number, notes: Note[]): Promise<{ tuning: number; notes: Report[] }[]> {
-        return this.ask({ cmd: "analyze", pcm, sampleRate, notes }) as Promise<{ tuning: number; notes: Report[] }[]>;
+    /**
+     * One result for each version of the same audio
+     * @param tuning Cents over the tab. NaN to find it from the notes without techniques.
+     */
+    analyze(pcm: Float32Array[], sampleRate: number, notes: Note[], tuning = NaN): Promise<{ tuning: number; notes: Report[] }[]> {
+        return this.ask({ cmd: "analyze", pcm, sampleRate, notes, tuning }) as Promise<{ tuning: number; notes: Report[] }[]>;
     }
 
     close(): void {
