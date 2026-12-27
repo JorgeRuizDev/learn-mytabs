@@ -119,3 +119,18 @@ export function chordScore(): Uint8Array<ArrayBuffer> {
     );
     return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
 }
+
+/** MIDI of a quarter note after another at 120, for listening: neighbors are never the same. */
+export const LISTEN_NOTES = Array.from({ length: 64 }, (_, i) => [55, 60, 64, 52, 57, 62, 67, 50][(i * 3 + (i >> 3)) % 8]);
+
+export function listenScore(): Uint8Array<ArrayBuffer> {
+    // Strings from the first one, e4 b3 g3 d3 a2 e2
+    const frets: Record<number, string> = { 50: "0.4", 52: "2.4", 55: "0.3", 57: "2.3", 60: "1.2", 62: "3.2", 64: "0.1", 67: "3.1" };
+    const bars = Array.from({ length: 16 }, (_, bar) => LISTEN_NOTES.slice(bar * 4, bar * 4 + 4).map((midi) => `${frets[midi]}.4`).join(" "));
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(
+        ['\\title "Escucha"', '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)', `\\ts 4 4 \\tempo 120 ${bars.join(" | ")}`].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}
