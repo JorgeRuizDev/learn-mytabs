@@ -1,9 +1,11 @@
 /**
  * What happens to cues and strumming patterns when the score file is replaced (R52, R70).
  * Those that may have lost their place wait for the musician. They are never moved to another bar with the same number.
+ * What was measured in a recording can be measured again: what may have lost its place is dropped.
  */
 import type { model } from "@coderline/alphatab";
 import { type Cue, withCuePlacements } from "./cues.ts";
+import type { TrackExpression } from "./expression.ts";
 import { matchTracks, type MixerTrack } from "./mixer.ts";
 import type { StrumBook } from "./strum.ts";
 
@@ -41,7 +43,7 @@ export function firstUnsureBar(before: BarSignature[], after: BarSignature[]): n
 
 interface Anchored {
     cues: Cue[];
-    practice: { strum?: StrumBook };
+    practice: { strum?: StrumBook; expression?: TrackExpression[] };
 }
 
 /** @returns How many of them wait for a new place */
@@ -72,5 +74,10 @@ export function followScore(data: Anchored, tracks: { before: MixerTrack[]; afte
     if (data.practice.strum) {
         data.practice.strum = { ...data.practice.strum, assignments: data.practice.strum.assignments.map(place) };
     }
+    data.practice.expression = data.practice.expression?.flatMap((item) => {
+        const track = newIndex.get(item.track);
+        const notes = item.notes.filter(({ bar }) => bar < unsure);
+        return track === undefined || !notes.length ? [] : [{ ...item, track, notes }];
+    });
     return pending;
 }

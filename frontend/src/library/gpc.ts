@@ -3,6 +3,7 @@ import * as z from "zod";
 import { checkConfirmedSync, type StoredSync } from "../../../backend/sync-map.ts";
 import { maxTabBytes, supportedAudioFormatList, supportedFormatList } from "../../../backend/common.ts";
 import { leadUnits, MAX_CLICKS, MAX_CUES, usualClicks, withClicks } from "../practice/cues.ts";
+import { countPoints, MAX_CURVE, MAX_MEASURED, MAX_POINTS } from "../practice/expression.ts";
 import { FULL_VOLUME, MAX_INSTRUMENT } from "../practice/mixer.ts";
 import { MAX_PATTERNS, MAX_STEPS, stepCount, strokes } from "../practice/strum.ts";
 import { levels } from "./catalog.ts";
@@ -113,6 +114,34 @@ const strum = z.object({
         new Set(placed.map(({ track, bar }) => `${track}:${bar}`)).size === placed.length;
 }, "Invalid strumming patterns");
 
+const cents = z.int().min(-2400).max(2400);
+const milliseconds = z.int().min(0).max(60000);
+const span = z.tuple([milliseconds, milliseconds]).refine(([from, to]) => from < to);
+
+/** Bends, vibrato and tremolo as they were played in a recording. Only the notes where something was measured. */
+const expression = z.array(z.object({
+    track: z.int().min(0).max(1000),
+    source: z.string().min(1).max(540),
+    notes: z.array(z.object({
+        bar,
+        tick: z.int().min(0).max(1000000),
+        string: z.int().min(-1).max(16),
+        midi: z.int().min(0).max(140),
+        late: z.int().min(-100000).max(100000),
+        pace: z.number().positive().max(100),
+        curve: z.array(cents.nullable()).max(MAX_CURVE),
+        start: cents,
+        peak: cents,
+        end: cents,
+        bend: span.optional(),
+        release: span.optional(),
+        vibrato: z.object({ from: milliseconds, hz: z.number().positive().max(30), cents: z.int().min(0).max(600) }).optional(),
+        tremolo: z.object({ hz: z.number().positive().max(30), db: z.number().min(0).max(60) }).optional(),
+        confidence: z.number().min(0).max(1),
+        flags: z.array(z.string().max(32)).max(16),
+    })).max(MAX_MEASURED),
+})).max(64).refine((all) => new Set(all.map(({ track }) => track)).size === all.length && countPoints(all) <= MAX_POINTS, "Repeated tracks or too many measurements");
+
 const practice = z.object({
     isLooping: z.boolean().optional(),
     range: z.object({ from: bar, to: bar, start: z.int().positive().optional(), end: z.int().positive().optional() })
@@ -147,6 +176,7 @@ const practice = z.object({
         })),
     }).optional(),
     strum: strum.optional(),
+    expression: expression.optional(),
 });
 
 const track = z.object({

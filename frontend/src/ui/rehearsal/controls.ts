@@ -17,6 +17,7 @@ export type Command =
     | "mute"
     | "cues"
     | "strumming"
+    | "pitch"
     | "resize"
     | "stepBpm"
     | "bpm"
@@ -61,6 +62,7 @@ export interface ToolbarState {
     cues: boolean;
     cueCount: number;
     strumming: boolean;
+    pitch: boolean;
 }
 
 /** In semitones */

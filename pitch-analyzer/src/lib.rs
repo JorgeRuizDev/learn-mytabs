@@ -8,12 +8,14 @@
 #![allow(clippy::needless_range_loop)]
 
 mod math;
+mod sync;
 mod track;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 mod wobble;
 
 use math::log2;
+pub use sync::{scratch_size, sync, Beat, Event, Probe};
 use wobble::{Limits, Wobble};
 
 /// Seconds between two points of a curve.

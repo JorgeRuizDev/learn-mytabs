@@ -64,6 +64,8 @@ interface Exports {
     memory: WebAssembly.Memory;
     input(samples: number, notes: number): number;
     run(samples: number, notes: number, sampleRate: number, tuning: number): number;
+    sync_input(samples: number, probes: number, events: number, beats: number): number;
+    sync_run(samples: number, probes: number, events: number, beats: number, sampleRate: number): number;
 }
 
 /**
@@ -104,4 +106,63 @@ export async function analyze(module: WebAssembly.Module, pcm: Float32Array, sam
             };
         }),
     };
+}
+
+/** What the tab says that starts at a time, in seconds of the tab. */
+export interface Event {
+    start: number;
+    end: number;
+    /** Null for percussion */
+    midi: number | null;
+    weight: number;
+}
+
+/** A piece of a recording. */
+export interface Piece {
+    /** Where it starts in the recording, in seconds */
+    time: number;
+    pcm: Float32Array;
+}
+
+export interface FoundBeat {
+    /** Seconds in the recording, NaN when no piece has it */
+    time: number;
+    /** 0 to 1 */
+    confidence: number;
+}
+
+/**
+ * Finds beats of a tab in a few pieces of a recording.
+ * @param events In order
+ * @param beats Times in the tab, in order
+ * @returns The tuning, in cents over the tab, and one result for each beat
+ */
+export async function sync(module: WebAssembly.Module, pieces: Piece[], sampleRate: number, events: Event[], beats: number[]): Promise<{ tuning: number; beats: FoundBeat[] }> {
+    const wasm = (await WebAssembly.instantiate(module)).exports as unknown as Exports;
+    const samples = pieces.reduce((sum, { pcm }) => sum + pcm.length, 0);
+    const at = wasm.sync_input(samples, pieces.length, events.length, beats.length) >>> 0;
+    if (!at) {
+        throw new Error("Not enough memory for this audio");
+    }
+    const input = new Float32Array(wasm.memory.buffer, at, samples + pieces.length * 3 + events.length * 4 + beats.length);
+    let from = 0;
+    let next = samples;
+    for (const { time, pcm } of pieces) {
+        input.set(pcm, from);
+        input.set([time, from, pcm.length], next);
+        from += pcm.length;
+        next += 3;
+    }
+    for (const { start, end, midi, weight } of events) {
+        input.set([start, end, midi ?? -1, weight], next);
+        next += 4;
+    }
+    input.set(beats, next);
+
+    const out = wasm.sync_run(samples, pieces.length, events.length, beats.length, sampleRate) >>> 0;
+    if (!out) {
+        throw new Error("Not enough memory for this song");
+    }
+    const [tuning, ...found] = new Float32Array(wasm.memory.buffer, out, 1 + beats.length * 2);
+    return { tuning, beats: beats.map((_, i) => ({ time: found[2 * i], confidence: found[2 * i + 1] })) };
 }

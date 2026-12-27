@@ -45,6 +45,10 @@ import CueBanner from "../components/CueBanner.vue";
 import CuePanel from "../components/CuePanel.vue";
 import StrumEditor from "../components/StrumEditor.vue";
 import StrumGuide from "../components/StrumGuide.vue";
+import ListenPanel from "../components/ListenPanel.vue";
+import PitchGuide from "../components/PitchGuide.vue";
+import { hearFile, TabListener } from "../practice/listener.ts";
+import { readNotes } from "../practice/score-notes.ts";
 import { readAttacks, readFingering } from "../practice/strum-score.ts";
 import ExportDialog from "../components/ExportDialog.vue";
 import ListsDialog from "../components/ListsDialog.vue";
@@ -127,7 +131,9 @@ export default defineComponent({
         CuePanel,
         ExportDialog,
         FontAwesomeIcon,
+        ListenPanel,
         ListsDialog,
+        PitchGuide,
         RehearsalBar,
         SettingsPanel,
         StrumEditor,
@@ -198,6 +204,11 @@ export default defineComponent({
             audioLatency: getAudioLatency(),
             isFollowing: true,
             isStrumVisible: false,
+            isPitchVisible: false,
+            /** The video plays by parts to be listened to, and the score does not follow it */
+            isListening: false,
+            /** Times of the recording for the score, null without confirmed marks */
+            mediaMap: null,
             isExporting: false,
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
@@ -286,6 +297,16 @@ export default defineComponent({
             return this.editor?.draft.strum ?? this.tab.practice?.strum ?? { patterns: [], assignments: [] };
         },
 
+        /** Bends as played, by track. Null where they cannot be kept. */
+        expression() {
+            if (serverMode) return null;
+            return this.editor?.draft.expression ?? this.tab.practice?.expression ?? [];
+        },
+
+        isGuideShown() {
+            return this.isStrumVisible || this.isPitchVisible;
+        },
+
         toolbarState() {
             const track = this.tracks[this.selectedTrack];
             return {
@@ -317,6 +338,7 @@ export default defineComponent({
                 cues: !!this.tab.cues?.length && !this.mixer.isGuideMuted,
                 cueCount: this.tab.cues?.length ?? 0,
                 strumming: this.isStrumVisible,
+                pitch: this.isPitchVisible,
             };
         },
 
@@ -336,7 +358,7 @@ export default defineComponent({
 
         /** The video and the guide, side by side if they fit */
         hasWideCorner() {
-            return !this.editing && this.isVideo && this.isStrumVisible;
+            return !this.editing && this.isVideo && this.isGuideShown;
         },
 
         hasSyncOffset() {
@@ -1461,11 +1483,12 @@ export default defineComponent({
                 },
                 // Synth output lacks updatePosition during source switches
                 onTime: (ms) => {
+                    if (this.isListening) return;
                     this.api?.player?.output?.updatePosition?.(ms);
                     if (this.isPreviewing && this.previewEndMs !== null && ms >= this.previewEndMs) this.stopPreview();
                 },
                 onPlaying: () => {
-                    if (!this.api) {
+                    if (!this.api || this.isListening) {
                         return;
                     }
                     // Late answer to a start that was cancelled, or the video's own button
@@ -1487,13 +1510,15 @@ export default defineComponent({
                 },
                 onPaused: () => {
                     // Restarting with a count-in also pauses
-                    if (!this.isCountingIn) {
+                    if (!this.isCountingIn && !this.isListening) {
                         this.transport?.mediaPaused();
                         this.api?.pause();
                     }
                 },
                 onEnded: () => this.mediaEnded(),
-                onRate: () => this.checkMediaRate(),
+                onRate: () => {
+                    if (!this.isListening) this.checkMediaRate();
+                },
                 onProblem: (problem) => {
                     this.pause();
                     this.mediaProblem = problem;
@@ -1503,7 +1528,7 @@ export default defineComponent({
 
         /** The recording may end before the loop does. */
         mediaEnded() {
-            if (!this.api || !this.transport) {
+            if (!this.api || !this.transport || this.isListening) {
                 return;
             }
             if (this.isLooping && this.getCountInBars().lap === 0) {
@@ -1661,7 +1686,7 @@ export default defineComponent({
             } else if (!this.syncReason && problems.length > 0) {
                 this.syncReason = `${problems[0]}. ${media ? where : ""}`;
             }
-            this.mediaMap = this.syncReason ? null : new MediaMap(points, bars);
+            this.mediaMap = this.syncReason ? null : markRaw(new MediaMap(points, bars));
             this.cueTimeline = this.isVideo
                 ? videoCueTimeline(bars, this.mediaMap, points[0] ?? { tick: 0, ms: media.simpleSync ?? 0 })
                 : this.mediaMap;
@@ -1733,6 +1758,63 @@ export default defineComponent({
             clearTimeout(this._lateTimer);
             this._isLateNotice = false;
             this.clickNotice = "";
+        },
+
+        // --- Listening to a recording ---
+
+        /** To be heard by parts. A video plays them, and a file does not need to. */
+        async openEar(sampleRate) {
+            this.stopPreview();
+            this.pause();
+            if (!this.isVideo) return hearFile(this.$refs.audioPlayer.src, sampleRate);
+            const { handler } = this.youtubeSource;
+            return await TabListener.open({
+                duration: () => handler.backingTrackDuration / 1000,
+                read: () => this.youtubeSource.read(),
+                playFrom: (ms) => {
+                    handler.playbackRate = 1;
+                    handler.masterVolume = 1;
+                    handler.seekTo(ms);
+                    handler.play();
+                },
+                pause: () => handler.pause(),
+            }, sampleRate);
+        },
+
+        /** Meanwhile the only sound is the one of the video. */
+        setListening(isListening) {
+            if (isListening) {
+                this.isListening = this.isVideo;
+                this.mediaClick?.setEnabled(false);
+                return;
+            }
+            // The last pause takes a moment to arrive
+            setTimeout(() => {
+                this.isListening = false;
+                if (!this.api || !this.isVideo) return;
+                this.applyLevels();
+                if (this.editing) this.setVideoRate(this.videoRate);
+                else this.youtubeSource.handler.playbackRate = clampSpeed(this.speed) / 100;
+            }, 500);
+        },
+
+        foundMarks(marks) {
+            if (this.editing) {
+                this.draftMarks(marks);
+                this.$refs.syncEditor?.show(marks);
+            } else this.$refs.syncEditor?.replace(marks);
+        },
+
+        setExpression(expression) {
+            if (this.editing) this.editor.change({ expression });
+            else {
+                this.savePractice({ expression });
+                this.isPitchVisible = true;
+            }
+        },
+
+        notesOf(track, bar) {
+            return readNotes(this.api.score.tracks[track], bar);
         },
 
         currentMediaTime() {
@@ -2917,6 +2999,7 @@ export default defineComponent({
                 solo: () => this.toggleTrackMix("solo"),
                 mute: () => this.toggleTrackMix("mute"),
                 strumming: () => this.isStrumVisible = !this.isStrumVisible,
+                pitch: () => this.isPitchVisible = !this.isPitchVisible,
             };
             commands[command]();
         },
@@ -3072,7 +3155,7 @@ export default defineComponent({
 <template>
     <div
         class="main rehearsal"
-        :class='{ editing, light: setting.scoreColor === "light", "with-corner": isVideo || isStrumVisible, "corner-left": cornerSide === "left", "corner-wide": hasWideCorner }'
+        :class='{ editing, light: setting.scoreColor === "light", "with-corner": isVideo || isGuideShown, "corner-left": cornerSide === "left", "corner-wide": hasWideCorner }'
         :style="{ '--panel-size': panelHeight + '%', '--bar-height': `${barHeight}px`, '--dock-height': `${dockHeight}px` }"
     >
         <header ref="editorHeader" class="editor-header rehearsal-dark" :class="{ compact: compactHeader }" v-if="editing && editor">
@@ -3225,10 +3308,26 @@ export default defineComponent({
                     <span v-if="actualVideoRate && actualVideoRate !== videoRate" role="status" :title="`Playing at ×${actualVideoRate}`">×{{ actualVideoRate }}</span>
                 </div>
             </template>
-            <CornerDock v-show="!editing || (section === 'youtube' && isVideo)" :side="cornerSide" :empty="!hasMediaCorner && !isStrumVisible" :has-both="hasWideCorner" @height="dockHeight = $event"
+            <CornerDock v-show="!editing || (section === 'youtube' && isVideo)" :side="cornerSide" :empty="!hasMediaCorner && !isGuideShown" :has-both="hasWideCorner" @height="dockHeight = $event"
             @move='updateView("cornerSide", cornerSide === "right" ? "left" : "right")' @mousedown="keepFocus">
+                <div class="guides" v-if="!editing && isGuideShown && ready">
+                <PitchGuide
+                    v-if="isPitchVisible"
+                    :track="selectedTrack"
+                    :track-name="tracks[selectedTrack].name"
+                    :expression="expression?.find((item) => item.track === selectedTrack)"
+                    :get-map="getBarMap"
+                    :get-tick="currentTick"
+                    :get-rate="currentRate"
+                    :get-range="currentRange"
+                    :latency="audioLatency"
+                    :notes-of="notesOf"
+                    :can-measure="!serverMode && !!editableMedia"
+                    @measure='setPanel("sync")'
+                    @close="isPitchVisible = false"
+                />
                 <StrumGuide
-                    v-if="!editing && isStrumVisible && ready"
+                    v-if="isStrumVisible"
                     ref="strumGuide"
                     :book="strumBook"
                     :track="selectedTrack"
@@ -3243,6 +3342,7 @@ export default defineComponent({
                     @edit="editStrums()"
                     @close="isStrumVisible = false"
                 />
+                </div>
                 <!-- USE v-show, because youtube player is not vue  -->
                 <div v-show='isVideo || currentAudio.startsWith("audio-")' class="player-container">
                     <!-- Simple sync edit -->
@@ -3272,7 +3372,10 @@ export default defineComponent({
                             :media="youtube" direct :note="selectedNote" :selected-index="selectedMark" @select="selectedMark = $event"
                             :bars="getBarMap()" :first-bar="editorBar" :changed-bar="changedBar"
                             :is-previewing="isPreviewing" :media-time="currentMediaTime"
-                            @draft="draftMarks" @listen="listenToMark" @stop="stopPreview" @close="$router.push(`/tab/${tabID}`)" />
+                            @draft="draftMarks" @listen="listenToMark" @stop="stopPreview" @close="$router.push(`/tab/${tabID}`)" ref="syncEditor">
+                            <ListenPanel :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" is-video
+                                :expression="expression" :open="openEar" @marks="foundMarks" @measured="setExpression" @busy="setListening" />
+                        </SyncEditor>
                         <details class="video-tools" :open="!isVideo">
                             <summary>Manage videos</summary>
                             <form @submit.prevent="addVideo()">
@@ -3361,7 +3464,11 @@ export default defineComponent({
                 @stop="stopPreview"
                 @confirm="confirmMarks"
                 @close="closeSyncEditor"
-            />
+                ref="syncEditor"
+            >
+                <ListenPanel :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" :is-video="isVideo"
+                    :expression="expression" :open="openEar" @marks="foundMarks" @measured="setExpression" @busy="setListening" />
+            </SyncEditor>
 
             <TrackMixer
                 v-if="panel === 'track'"

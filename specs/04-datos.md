@@ -190,6 +190,7 @@ Implementado en la fase 6. Todo va en el mismo registro de la canción y en el m
 | Clip propio | `clips` y `files/` | Audio de hasta 10 MiB. Se guardan solo los que usa algún cue. |
 | Patrones | `practice.strum` | Patrones con métrica, subdivisión y golpes, y asignaciones por pista y compás. |
 | Nivel de guía | `practice.mix.cues` | De 0 a 100, 100 por defecto. |
+| Bends medidos | `practice.expression` | Por pista: grabación de origen y, por nota, compás, posición, cuerda, retraso, curva cada 20 ms en cents, bend, bajada, vibrato, trémolo, confianza y diferencias con lo escrito. Solo números, sin sonido. Al sustituir la partitura se quitan los de los compases que cambian. |
 | Copia para Guitar Pro | `exchange/score.gp` | Opcional. No se lee al abrir el proyecto. |
 | Modelo de voz | Caché del navegador | 63 MB por voz. Se descarga al pedirla y no viaja en el GPC. |
 

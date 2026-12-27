@@ -1,9 +1,9 @@
 //! Plain C interface. The module has no allocator: everything goes one after another from the start of
 //! the heap, and each call to `input` starts over.
 
-use crate::{analyze, buffer_sizes, Note, Report};
+use crate::{analyze, buffer_sizes, scratch_size, sync, Beat, Event, Note, Probe, Report};
 use core::arch::wasm32;
-use core::mem::size_of;
+use core::mem::{size_of, size_of_val};
 use core::slice::{from_raw_parts, from_raw_parts_mut};
 
 const PAGE: usize = 65536;
@@ -59,6 +59,52 @@ extern "C" fn run(samples: usize, notes: usize, sample_rate: f32, tuning: f32) -
         let scratch = from_raw_parts_mut(scratch_at as *mut f32, scratch_len);
         let (tuning, used) = analyze(pcm, sample_rate, notes, tuning, reports, curve, scratch);
         *(out_at as *mut [f32; 2]) = [tuning, used as f32];
+    }
+    out_at
+}
+
+/// Address for `samples` mono `f32` samples followed by the `Probe`s, the `Event`s and the times of the
+/// beats. 0 if they do not fit.
+#[no_mangle]
+extern "C" fn sync_input(samples: usize, probes: usize, events: usize, beats: usize) -> usize {
+    match sync_size(samples, probes, events, beats).and_then(|s| s.checked_add(heap())) {
+        Some(end) if reserve(end) => heap(),
+        _ => 0,
+    }
+}
+
+fn sync_size(samples: usize, probes: usize, events: usize, beats: usize) -> Option<usize> {
+    let lists = probes.checked_mul(size_of::<Probe>())?.checked_add(events.checked_mul(size_of::<Event>())?)?;
+    samples.checked_add(beats)?.checked_mul(4)?.checked_add(lists)
+}
+
+/// Finds the beats of what was written at `sync_input`, with the same sizes. Returns the address of the
+/// tuning followed by one `Beat` for each time. 0 if there is not enough memory.
+#[no_mangle]
+extern "C" fn sync_run(samples: usize, probes: usize, events: usize, beats: usize, sample_rate: f32) -> usize {
+    let probes_at = heap() + samples * 4;
+    let events_at = probes_at + probes * size_of::<Probe>();
+    let beats_at = events_at + events * size_of::<Event>();
+    let out_at = beats_at + beats * 4;
+    // SAFETY: `sync_input` reserved this memory, every bit pattern is a valid f32, and all is 4-aligned.
+    let (pcm, probes, events, beats) = unsafe {
+        (
+            from_raw_parts(heap() as *const f32, samples),
+            from_raw_parts(probes_at as *const Probe, probes),
+            from_raw_parts(events_at as *const Event, events),
+            from_raw_parts(beats_at as *const f32, beats),
+        )
+    };
+    let scratch_at = out_at + 4 + size_of_val(beats) * 2;
+    let scratch_len = scratch_size(sample_rate, probes, events, beats.len());
+    if !reserve(scratch_at + scratch_len * 4) {
+        return 0;
+    }
+    // SAFETY: just reserved, and none of the areas overlap.
+    unsafe {
+        let out = from_raw_parts_mut((out_at + 4) as *mut Beat, beats.len());
+        let scratch = from_raw_parts_mut(scratch_at as *mut f32, scratch_len);
+        *(out_at as *mut f32) = sync(pcm, sample_rate, probes, events, beats, out, scratch);
     }
     out_at
 }

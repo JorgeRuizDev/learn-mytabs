@@ -1,8 +1,9 @@
 # Pitch analyzer
 
-Measures how the notes of a tab were really played in a recording: bend curves, vibrato, tremolo and tuning. The tab says which note to look for and when; the audio says the rest.
+Finds the beats of a tab in a recording, and measures how the notes of a tab were really played in a recording: bend curves, vibrato, tremolo and tuning. The tab says which note to look for and when;
+the audio says the rest.
 
-Rust, no dependencies, no allocator. The WASM module is about 13 KB (6 KB gzipped).
+Rust, no dependencies, no allocator. The WASM module is about 31 KB (15 KB gzipped).
 
 ## Build and test
 
@@ -12,6 +13,9 @@ rustup target add wasm32-unknown-unknown
 cargo test             # synthetic sounds with known curves
 cargo wasm             # target/wasm32-unknown-unknown/release/pitch_analyzer.wasm
 deno test -A wasm_test.ts
+
+# After a change. The app uses this copy, so that building it does not need Rust.
+cp target/wasm32-unknown-unknown/release/pitch_analyzer.wasm ../frontend/src/practice/
 ```
 
 `cargo wasm` is an alias from `.cargo/config.toml`, so run it from this folder. The module uses WASM SIMD.
@@ -27,7 +31,8 @@ const { tuning, notes } = await analyze(module, pcm, sampleRate, [
 ]);
 ```
 
-`pcm` is mono. Run it in a worker: it blocks while it works.
+`pcm` is mono. `sync` finds the beats: give it one or more pieces of the recording, the notes of all the tracks and the times of the beats in the tab. Each beat comes with its time in the recording
+and a confidence, and those above 0.5 can be used. Run it in a worker: it blocks while it works.
 
 ## When the tab is wrong
 
@@ -44,6 +49,13 @@ Written bends are never used to measure, only to compare afterwards. All notes a
 | `jumps`                              | The pitch jumps: legato, a fretted slide, another player |
 | `noAttack`                           | Legato start, so the written time is used                |
 | `unreliable`                         | Do not use the measurements                              |
+
+## How it syncs
+
+Each instant of the recording and of the tab becomes a list of 12 numbers: how much of each note there is. The place, tempo and transposition where both lists look most alike come first. Then each
+beat moves a little to where the attacks are. Nothing is learned or random: the same input gives the same result.
+
+It needs harmony that changes. A long drone, or a video with another arrangement, gives low confidence and no beats.
 
 ## Limits
 

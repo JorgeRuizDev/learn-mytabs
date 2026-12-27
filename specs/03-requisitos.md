@@ -126,6 +126,8 @@ Las prioridades de esta sección corresponden a la ampliación solicitada. El so
 | R70 | Deseable | ✅ Hecho | Crear patrones reutilizables a mano, desde los pulsos o desde Guitar Pro. Editar, asignar y retirar por pista y compás. Conservar en el .gpc los patrones, incluso sin asignar, y sus asociaciones. | F26, F28 · petición propia |
 | R74 | Imprescindible | 🟡 Parcial | Señalar la posición con un cursor animado que avanza de forma continua: una barra rectangular que cubre la nota en la tablatura y una línea vertical en la guía de rasgueo. Mantener legible lo que cubre. | F04, F28 · petición propia |
 | R75 | Deseable | ✅ Hecho | Consultar la digitación de un acorde al pasar el ratón por él o pulsarlo sobre la tablatura, sin detener ni mover la reproducción. | F05 · petición propia |
+| R76 | Deseable | ✅ Hecho | Proponer las marcas de una grabación al escucharla. Oír solo las partes necesarias, y más si se tocó sin claqueta. Señalar los compases dudosos y dejar revisar y corregir. | F24 · petición propia |
+| R77 | Deseable | ✅ Hecho | Medir en la grabación los bends, el vibrato y el trémolo escritos, guardarlos en el .gpc y mostrarlos en una línea que avanza con la tablatura, con lo escrito al lado. | F24, F28 · petición propia |
 
 ## Requisitos no funcionales
 
@@ -143,7 +145,7 @@ Las prioridades de esta sección corresponden a la ampliación solicitada. El so
 | N10 | Imprescindible | ❌ Falta | Mantener captura y análisis locales. No guardar audio de micrófono ni enviarlo por red. Liberar entrada al detener, cerrar o desconectar. Separar explícitamente la conexión de vídeo y la escucha. | F20, F24 |
 | N11 | Imprescindible | ❌ Falta | Medir calidad aparte de rapidez. Meta sobre el conjunto controlado de CA-N11 de al menos 95 % de emparejamientos correctos y como máximo 2 % de falsos aciertos en controles negativos. Publicar cobertura. | F21–F22 · meta local |
 | N12 | Imprescindible | 🟡 Parcial | En tramos estables de vídeo con mapa validado, objetivo de desfase absoluto clic–pulso ≤ 60 ms en percentil 95. Identificar pérdida de sincronía y suspender eventos si el error estimado supera 100 ms. | F24–F25 · meta por validar |
-| N13 | Imprescindible | ✅ Hecho | No descargar, separar, modificar ni analizar la señal de YouTube. Mantener el reproductor visible y sin elementos encima. El vídeo solo aporta estado temporal al motor de ensayo. | F24 · T05–T06 |
+| N13 | Imprescindible | ✅ Hecho | No descargar, separar ni modificar la señal de YouTube. Analizarla solo cuando el músico lo pide y comparte la pestaña (R76, R77): por partes, a velocidad normal, en memoria y sin guardar ni enviar el sonido. Mantener el reproductor visible y sin elementos encima. El vídeo solo aporta estado temporal al motor de ensayo. | F24 · T05–T06 |
 | N14 | Imprescindible | 🟡 Parcial | Admitir uso web sin instalación, preparación sin conexión y gestión de falta de espacio. Validar en los motores Chromium, Firefox y WebKit, y confirmar el audio en equipos reales. | F26 · plan web |
 | N15 | Imprescindible | ✅ Hecho | Cargar biblioteca y buscador sin el editor, banco de sonidos, vídeo ni análisis pesado. Meta inicial ≤ 200 KiB de JS y CSS comprimidos en la ruta de biblioteca. | F01, F26 |
 | N16 | Imprescindible | ⚪ Sin medir | Con 16 pistas y 500 compases, objetivo de respuesta visual del mezclador ≤ 50 ms en percentil 95 y sin cortes detectados en el ensayo de CA-N16. | F10 · meta local |
