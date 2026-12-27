@@ -3,7 +3,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@^1.0.17";
 import { centsBetween, Detector, type Heard } from "../frontend/src/practice/listen-detect.ts";
 import { type Comparison, DEFAULT_MARGINS, type Leak, Matcher, type Target } from "../frontend/src/practice/listen-match.ts";
-import { babble, hzOf, noise, percentile, pluck, randomFrom, readWav, synthesize, SYNTH_RATE } from "./listen-sounds.ts";
+import { babble, hzOf, noise, percentile, pluck, randomFrom, readWav, SYNTH_RATE, synthesize } from "./listen-sounds.ts";
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const name = (midi: number) => NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
@@ -49,7 +49,10 @@ Deno.test("CA-N11 at least 190 of 200 notes of the synthesizer between 82 and 44
     const programs = [24, 25, 27, 29, 33];
     const all = await Promise.all(programs.map(async (program) => {
         const notes = Array.from({ length: 40 }, (_, i) => ({ at: i / 2, midi: 40 + Math.floor(random() * 30) }));
-        const samples = await synthesize(`\\tempo 120\n\\track "T"\n\\staff {score}\n\\instrument ${program}\n. r.1 | ${notes.map(({ midi }) => name(midi) + ".4").join(" ").replace(/((?:\S+ ){4})/g, "$1| ")}`, 23);
+        const samples = await synthesize(
+            `\\tempo 120\n\\track "T"\n\\staff {score}\n\\instrument ${program}\n. r.1 | ${notes.map(({ midi }) => name(midi) + ".4").join(" ").replace(/((?:\S+ ){4})/g, "$1| ")}`,
+            23,
+        );
         noise(samples, 0.0005, random);
         return { program, ...listen(samples, SYNTH_RATE, written(notes.map((note) => ({ ...note, at: note.at + 2 })))) };
     }));
@@ -64,11 +67,13 @@ Deno.test("CA-N11 at least 190 of 200 notes of the synthesizer between 82 and 44
     assert(percentile(delays, 0.95) <= 150);
 });
 
-for (const { what, low, high, gap, least } of [
-    { what: "a guitar", low: 40, high: 69, gap: 0.5, least: 95 },
-    { what: "a bass", low: 28, high: 40, gap: 0.5, least: 95 },
-    { what: "sixteenths at 120", low: 40, high: 69, gap: 0.125, least: 85 },
-]) {
+for (
+    const { what, low, high, gap, least } of [
+        { what: "a guitar", low: 40, high: 69, gap: 0.5, least: 95 },
+        { what: "a bass", low: 28, high: 40, gap: 0.5, least: 95 },
+        { what: "sixteenths at 120", low: 40, high: 69, gap: 0.125, least: 85 },
+    ]
+) {
     Deno.test(`CA-N11 at least ${least} of 100 plucked strings of ${what} are in time`, () => {
         const rate = 48000;
         const random = randomFrom(7);

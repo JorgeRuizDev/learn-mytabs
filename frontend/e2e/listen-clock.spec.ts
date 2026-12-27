@@ -67,7 +67,7 @@ async function record(page: Page, seconds: number): Promise<Taped> {
             if (a.performanceTime && b.performanceTime) {
                 outputs.push(a.contextTime! * 1000 - a.performanceTime - b.contextTime! * 1000 + b.performanceTime);
             }
-            const place = player.project(now);
+            const place = player.music.project(now);
             if (place) places.push({ now, ms: place.ms, speed: place.speed, lap: player.lap });
         }
         const blocks: { frame: number; parts: Float32Array[] }[] = [];
@@ -153,13 +153,21 @@ test("the place of the music is within 15 ms of its sound @timing", async ({ pag
         const { errors, expected } = errorsOf(taped);
         const size = errors.map(Math.abs);
         console.log(
-            `${what}: ${errors.length} of ${expected} notes, median ${part(errors, 0.5).toFixed(1)}, from ${Math.min(...errors).toFixed(1)} to ${Math.max(...errors).toFixed(1)}, p95 ${part(size, 0.95).toFixed(1)} ms; ` +
-                `clocks ${part(taped.offsets, 0.05).toFixed(1)} / ${part(taped.offsets, 0.5).toFixed(1)} / ${part(taped.offsets, 0.95).toFixed(1)}, output ${part(taped.outputs, 0.5).toFixed(1)}; errors ${errors.map((e) => e.toFixed(0)).join(" ")}`,
+            `${what}: ${errors.length} of ${expected} notes, median ${part(errors, 0.5).toFixed(1)}, from ${Math.min(...errors).toFixed(1)} to ${Math.max(...errors).toFixed(1)}, p95 ${
+                part(size, 0.95).toFixed(1)
+            } ms; ` +
+                `clocks ${part(taped.offsets, 0.05).toFixed(1)} / ${part(taped.offsets, 0.5).toFixed(1)} / ${part(taped.offsets, 0.95).toFixed(1)}, output ${
+                    part(taped.outputs, 0.5).toFixed(1)
+                }; errors ${errors.map((e) => e.toFixed(0)).join(" ")}`,
         );
         // Without the detector: where the music would have started, seen from its own sound
         const middle = part(taped.offsets, 0.5);
         const origins = taped.places.filter(({ lap }) => lap === 1).map(({ now, ms, speed }) => now - middle - ms / speed);
-        console.log(`Start of the music: from ${(Math.min(...origins) - part(origins, 0.5)).toFixed(1)} to ${(Math.max(...origins) - part(origins, 0.5)).toFixed(1)} ms, p5 ${(part(origins, 0.05) - part(origins, 0.5)).toFixed(1)}, p95 ${(part(origins, 0.95) - part(origins, 0.5)).toFixed(1)}`);
+        console.log(
+            `Start of the music: from ${(Math.min(...origins) - part(origins, 0.5)).toFixed(1)} to ${(Math.max(...origins) - part(origins, 0.5)).toFixed(1)} ms, p5 ${
+                (part(origins, 0.05) - part(origins, 0.5)).toFixed(1)
+            }, p95 ${(part(origins, 0.95) - part(origins, 0.5)).toFixed(1)}`,
+        );
         const each = taped.drift.filter((_, i) => i % 60 === 0);
         console.log(`shared ${each.map((d) => (d.shared - each[0].shared).toFixed(0)).join(" ")}\nsound ${each.map((d) => (d.sound - each[0].sound).toFixed(0)).join(" ")}`);
         expect(errors.length).toBeGreaterThan(expected * 0.9);

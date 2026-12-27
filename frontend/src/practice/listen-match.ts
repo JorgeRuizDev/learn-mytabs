@@ -12,6 +12,9 @@ const OTHER_NOTE_CENTS = 60;
 /** A pitch that has not come by now will not */
 const PITCH_WAIT_MS = 450;
 
+/** The usual corrections of the clock are smaller */
+const MOVED_MS = 20;
+
 export interface Margins {
     /** Both inclusive */
     ms: number;
@@ -44,6 +47,8 @@ export interface Target {
     noPitch?: Unjudged;
     /** It needs no attack of its own */
     noRhythm?: Unjudged;
+    /** Its technique can sound like more attacks: around it they are not extra ones */
+    isLoose?: boolean;
 }
 
 export type Verdict =
@@ -61,8 +66,8 @@ export interface Comparison {
 
 /** What the app plays that the microphone can hear. Null when it hears nothing of it, as with headphones. */
 export type Leak = null | {
-    /** MIDI pitches that the app may be playing at that time */
-    pitches(at: number): Set<number>;
+    /** MIDI pitches that the app may be playing at that time, or null when it can be anything, as with a recording */
+    pitches(at: number): Set<number> | null;
 };
 
 interface Attack {
@@ -86,6 +91,8 @@ export class Matcher {
     /** Open targets, in order */
     private slots: Slot[] = [];
     private free = new Map<number, Attack>();
+    /** Where loose targets were */
+    private loose: number[] = [];
     private gaps: { from: number; to: number }[] = [];
     private heardUntil = -Infinity;
 
@@ -100,9 +107,18 @@ export class Matcher {
         for (const target of targets) {
             const known = this.slots.find((slot) => slot.target.key === target.key);
             if (!known) {
+                if (target.isLoose) {
+                    this.loose.push(target.at);
+                }
                 this.slots.push({ target, timing: PENDING, pitch: PENDING, from: 0, to: 0, attack: null, isClosed: false });
             } else if (!known.attack && !known.isClosed) {
                 known.target = target;
+            } else if (known.attack && !known.isClosed && Math.abs(target.at - known.target.at) > MOVED_MS) {
+                // The music did not start when it was going to. Whoever followed the count was right, and the music too.
+                if (Math.abs(known.attack.at - target.at) < Math.abs(known.attack.at - known.target.at)) {
+                    known.target = target;
+                    this.judge(known);
+                }
             }
         }
         this.slots.sort((a, b) => a.target.at - b.target.at);
@@ -161,20 +177,35 @@ export class Matcher {
             if (at < Math.min(oldest, until - REACH_MS)) {
                 this.free.delete(id);
                 // With the app in the microphone nobody knows who played it
-                if (!this.leak && !this.isLost(at, at)) {
+                if (!this.leak && !this.isLost(at, at) && !this.loose.some((other) => Math.abs(other - at) <= 2 * REACH_MS)) {
                     this.onExtra(at);
                 }
             }
         }
         this.gaps = this.gaps.filter(({ to }) => to > until - 2000);
+        this.loose = this.loose.filter((at) => at > until - 2000);
     }
 
-    /** The music stopped or went elsewhere: what had no answer is forgotten. */
-    cancel(): void {
+    /**
+     * The music stopped or went elsewhere: what had no answer is forgotten, and never a miss.
+     * @param after With it, what had to be played before that time is still judged
+     */
+    cancel(after = -Infinity): void {
+        this.slots = this.slots.filter(({ attack, to, isClosed }) => isClosed || attack || to <= after);
+    }
+
+    /** Start from nothing. */
+    clear(): void {
         this.slots = [];
         this.free.clear();
         this.gaps = [];
+        this.loose = [];
         this.heardUntil = -Infinity;
+    }
+
+    private isSilentAt(at: number, midi: number): boolean {
+        const pitches = this.leak!.pitches(at);
+        return pitches !== null && !pitches.has(midi);
     }
 
     private isLost(from: number, to: number): boolean {
@@ -190,14 +221,10 @@ export class Matcher {
         } else if (attack) {
             const cents = attack.hz !== null && target.midi !== null ? centsBetween(attack.hz, 440 * 2 ** ((target.midi - 69) / 12)) : null;
             // The app cannot have played it: it has the pitch of the target, and the app has not
-            const isTheirs = !this.leak || (cents !== null && Math.abs(cents) <= OTHER_NOTE_CENTS && !this.leak.pitches(attack.at).has(target.midi!));
+            const isTheirs = !this.leak || (cents !== null && Math.abs(cents) <= OTHER_NOTE_CENTS && this.isSilentAt(attack.at, target.midi!));
             if (isTheirs) {
                 slot.timing = verdict(attack.at - target.at, this.margins.ms);
-                slot.pitch = target.midi === null
-                    ? { state: "unjudged", reason: target.noPitch ?? "unclear" }
-                    : cents === null
-                    ? PENDING
-                    : verdict(cents, this.margins.cents);
+                slot.pitch = target.midi === null ? { state: "unjudged", reason: target.noPitch ?? "unclear" } : cents === null ? PENDING : verdict(cents, this.margins.cents);
             } else if (target.midi === null || attack.hz !== null) {
                 slot.timing = { state: "unjudged", reason: "leak" };
                 slot.pitch = { state: "unjudged", reason: target.midi === null ? target.noPitch ?? "leak" : "leak" };

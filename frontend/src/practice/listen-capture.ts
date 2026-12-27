@@ -155,7 +155,12 @@ export class Capture {
         this.source?.disconnect();
         this.node?.port.postMessage({ isOver: true });
         this.worker?.terminate();
-        this.stream = this.source = this.node = this.worker = this.input = null;
+        this.stream =
+            this.source =
+            this.node =
+            this.worker =
+            this.input =
+                null;
     }
 
     private lose(): void {

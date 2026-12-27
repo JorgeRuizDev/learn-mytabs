@@ -177,9 +177,11 @@ export class MediaClick {
             this.rate = reading.rate;
         }
         if (reading.ms !== this.lastMs) {
+            // Where it waits before it starts tells nothing of when it does
+            const isAtRest = this.lastMs === null && !this.isExact;
             this.lastMs = reading.ms;
             this.lastMoveAt = now;
-            this.addSample({ at: now, origin: now - reading.ms / this.rate });
+            if (!isAtRest) this.addSample({ at: now, origin: now - reading.ms / this.rate });
         } else if (now - this.lastMoveAt > STALLED_MS[this.isExact ? "exact" : "stepped"]) {
             this.suspend("waiting", now);
             this.set("waiting");
