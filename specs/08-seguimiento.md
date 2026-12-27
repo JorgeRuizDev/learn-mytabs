@@ -6,7 +6,7 @@
 
 **Método** · Lectura del código para lo que no lleva fecha. Lo atribuido a alphaTab está por validar con la obra M.
 
-**Actualizado el 26 de diciembre de 2026** · Fases 0 a 3 implementadas en la rama `fase-1-ensayo-preciso` y fase 4 en `fase-4-grabaciones-y-video`. Fase 5 implementada sobre `develop` y fase 6 en `fase-6-cues-y-proyecto-portable`. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
+**Actualizado el 26 de diciembre de 2026** · Fases 0 a 3 implementadas en la rama `fase-1-ensayo-preciso` y fase 4 en `fase-4-grabaciones-y-video`. Fase 5 implementada sobre `develop` y fase 6 en `fase-6-cues-y-proyecto-portable`. Fase 7 implementada el 27 de diciembre de 2026, pendiente de probar con instrumentos reales. Los casos con fecha se ejecutaron en Chromium con la obra A, en el sintetizador de alphaTab salvo que se diga otra cosa. Faltan Firefox y WebKit.
 
 ## Fase 3 · Implementación y validación
 
@@ -95,6 +95,28 @@ Avisos con texto, tono y voz, exportación a Guitar Pro y guía de rasgueo. Solo
 **Pérdidas al exportar a .gp** · Se probó un archivo real de 82 compases y cinco pistas, guardado con Guitar Pro 8.1.3. Se conservan las notas, el tempo, los compases, las secciones, la letra y los nueve avisos. Los sonidos de Guitar Pro pasan a MIDI genérico, la mezcla vuelve a valores estándar y desaparecen los estilos y las vistas. El informe no lo avisa, porque compara solo lo que lee alphaTab. Se corrige en la [fase 6 ter](09-plan-fases.md#fase-6-ter).
 
 **Pendiente de aceptación** · CA-R61, CA-R62 y CA-R73, en la fase 6 ter. CA-R58 con cues sonando. Firefox y WebKit.
+
+## Fase 7 · Implementación y validación
+
+La app escucha el instrumento y dice, nota a nota, si llegó a tiempo y afinada. Solo en la biblioteca del navegador.
+
+| Archivo | Función |
+|---|---|
+| [listen-detect.ts](../frontend/src/practice/listen-detect.ts) y [listen-flux.ts](../frontend/src/practice/listen-flux.ts) | Ataque y altura, sin saber qué nota se espera. |
+| [listen-capture.ts](../frontend/src/practice/listen-capture.ts) y [listen-delay.ts](../frontend/src/practice/listen-delay.ts) | Entrada en el reloj de audio común y retardo del equipo. |
+| [music-clock.ts](../frontend/src/practice/music-clock.ts) | Posición, saltos y vueltas, compartidos con los cues. |
+| [listen-targets.ts](../frontend/src/practice/listen-targets.ts) y [listen-match.ts](../frontend/src/practice/listen-match.ts) | Lo que pide la partitura y su comparación con lo tocado. |
+| [listen-guide.ts](../frontend/src/practice/listen-guide.ts) y [listen-marks.ts](../frontend/src/practice/listen-marks.ts) | Unión de todo y marcas sobre la tablatura. |
+
+**Decisiones** · Sin medir el retardo no se evalúa nada. Con grabación o vídeo hacen falta marcas de sincronía confirmadas. Un hueco en la captura deja sus notas sin evaluar. Si la música arranca más tarde de lo previsto, cada ataque se compara con la hora prevista o la real, la que le favorezca. El resumen se borra al salir (Q30).
+
+**Reloj** · La posición proyectada y el sonido del sintetizador difieren 6,2 ms en el percentil 95, en 82 notas. El límite era 15 ms. En el arranque la música puede sonar hasta unos 130 ms después de lo previsto, y se corrige con la primera lectura.
+
+**Pruebas** · Deno para detección, objetivos, comparación y retardo. [listen.spec.ts](../frontend/e2e/listen.spec.ts) usa en Chromium un micrófono simulado cuyos ataques son conocidos: permiso denegado, desconexión, cambio de equipo, entrada, vueltas, pausa, altavoces y un vídeo simulado que arranca tarde y se detiene a mitad.
+
+**Defectos corregidos** · Tras 30 s sin clics, Chromium paraba el reloj de audio y los avisos y clics siguientes salían desplazados. Afectaba a las fases 4 y 6. La posición de reposo del reproductor contaba como su arranque y desviaba la proyección del primer segundo.
+
+**Pendiente de aceptación** · Guitarra y bajo reales, micrófono o interfaz y auriculares. CA-N09 con referencia externa. Firefox y WebKit.
 
 ## Cambios de ensayo pedidos el 26 de diciembre de 2026
 
@@ -227,19 +249,19 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R44 | ❌ Falta | — | Todo. |
-| R45 | ❌ Falta | — | Todo. |
+| R44 | 🟡 Parcial | Entrada, canal, nivel, silencio y saturación, con activación explícita. La app mide el retardo oyendo sus propios clics y lo guarda por pareja de entrada y salida, en este dispositivo. [ListenPanel.vue](../frontend/src/components/ListenPanel.vue). CA-R44 aprobado el 27-12-2026 con un micrófono simulado. | Repetirlo con un micrófono o interfaz reales. |
+| R45 | ✅ Hecho | Objetivos de cada pasada y vuelta con afinación, cejilla, transposición y swing, contrastados con el MIDI que genera alphaTab. La entrada no se evalúa. [listen-targets.ts](../frontend/src/practice/listen-targets.ts). CA-R45 aprobado el 27-12-2026. | — |
 | R46 | ❌ Falta | La separación de pistas por IA puede aportar partes aisladas. | Todo el análisis y la correspondencia. |
-| R47 | ❌ Falta | — | Todo. |
-| R48 | ❌ Falta | — | Todo. |
-| R49 | ❌ Falta | — | Todo. |
-| R50 | ❌ Falta | — | Todo. |
+| R47 | 🟡 Parcial | Compara con la partitura. | La grabación como guía, fase 8. |
+| R48 | 🟡 Parcial | Marca bajo cada nota, con ritmo y altura por separado y en palabras. Márgenes editables, de ±40 ms y ±25 cents al empezar. [listen-match.ts](../frontend/src/practice/listen-match.ts). CA-R48 aprobado el 27-12-2026 con sonido sintético. | Probar con guitarra y bajo reales. |
+| R49 | ✅ Hecho | Acordes, notas muertas y percusión: solo ritmo. Bends, slides, armónicos y notas que suenan sobre otras: solo ritmo. Ligados y notas de adorno: sin evaluar. Con altavoces, lo que coincide con lo que toca la app queda sin evaluar. CA-R49 aprobado el 27-12-2026. | Con una grabación por los altavoces no se evalúa nada, porque puede sonar cualquier nota. Hacen falta auriculares. |
+| R50 | 🟡 Parcial | Resumen por vuelta con cobertura, medianas, omisiones y extras, y por compás con enlace y bucle. En memoria. [LapSummary.vue](../frontend/src/components/LapSummary.vue). Cuentas de CA-R50 comprobadas el 27-12-2026. | Comparar vueltas con el mismo ámbito y guía, fase 8. |
 | R51 | ✅ Hecho | Panel de cues con edición, duplicado, escucha previa y deshacer. Marcas sobre la tablatura y banda opcional. [CuePanel.vue](../frontend/src/components/CuePanel.vue). | — |
 | R52 | ✅ Hecho | Antelación en pulsos, compases o segundos, pasadas y vueltas. Pausar, saltar o cambiar de velocidad cancela lo pendiente. Si los compases cambian al sustituir el archivo, el aviso queda pendiente. [cue-player.ts](../frontend/src/practice/cue-player.ts). | — |
 | R53 | 🟡 Parcial | Lee los textos con `[cue]` de la partitura abierta o de otro archivo, a elegir y sin duplicar. | Convertir secciones y textos ordinarios, fase 13. |
 | R54 | 🟡 Parcial | Varios vídeos por tablatura, reproductor oficial, marcas sobre la marcha, tramos de tempo variable y rechazo de tiempos no crecientes. Las marcas valen solo para el recorrido con el que se confirmaron. CA-R54 pasa con un reproductor simulado. | CA-R54 con el vídeo V real. Guardar por versión, cuando existan. |
 | R55 | 🟡 Parcial | Clic propio alineado con la posición y la velocidad reales. Se detiene en pausas, esperas y saltos y vuelve al alinearse. Muestra la velocidad que tiene el vídeo y explica bloqueo de inicio, vídeo no insertable y falta de conexión. CA-R55 pasa con un reproductor simulado. | CA-R55 con el vídeo V real. |
-| R56 | 🟡 Parcial | Entrada, vueltas y A–B con audio o vídeo. Antes de contar comprueba que la grabación está en su sitio, y avisa si arranca tarde. Un aviso previo a A suena durante la cuenta o al final de la vuelta anterior. | Micrófono, fase 7. |
+| R56 | 🟡 Parcial | Entrada, vueltas y A–B con audio o vídeo. Antes de contar comprueba que la grabación está en su sitio, y avisa si arranca tarde. La escucha descarta lo pendiente al pausar, saltar o esperar al vídeo, y no evalúa la entrada. Un aviso previo a A suena durante la cuenta o al final de la vuelta anterior. | CA-R56 completo con cues y micrófono a la vez, fase 8. |
 
 ### Mezcla y portabilidad
 
@@ -280,9 +302,9 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | N06 | 🟡 Parcial | El archivo musical no se altera al ensayar. Los ajustes van aparte. | Aplicarlo al guardar ediciones, cuando existan. |
 | N07 | 🟡 Parcial | Lista de extensiones y lectura previa en el navegador. | Verificar en el navegador los límites y la integridad de los archivos antes de retirar el servidor. |
 | N08 | 🟡 Parcial | Estilos para móvil y escala de partitura. | Comprobar zoom del 200 % y ventana estrecha. |
-| N09 | ❌ Falta | — | Depende de R44–R48. |
-| N10 | ❌ Falta | — | Depende de R44. |
-| N11 | ❌ Falta | — | Depende de R44–R48. |
+| N09 | 🟡 Parcial | Dentro del navegador, percentil 95 de 42 ms hasta la marca del ataque y de entre 130 y 142 ms hasta la altura, en varias pasadas de 60 notas (Chromium, 27-12-2026). | Sumar el retardo real de la entrada y medir 200 ataques con una referencia externa (CA-N09). Registro grave en pantalla. |
+| N10 | 🟡 Parcial | El sonido no sale de la página: ni red ni disco. Solo se guardan el retardo y los ajustes. La entrada se libera al detener, salir o desconectar. Comprobado el 27-12-2026 en Chromium. | Empezar sin red y mirar el indicador de uso con un micrófono real. |
+| N11 | 🟡 Parcial | 200 ataques del sintetizador entre 82 y 440 Hz: 199 emparejados. Guitarra y bajo sintéticos: 100 de 100 cada uno, sin ataques de más. 100 negativos: ningún falso acierto (27-12-2026). | Instrumentos reales. La prueba admite grabaciones etiquetadas en `data/listen/`. |
 | N12 | 🟡 Parcial | Suspende el clic si el error estimado supera 100 ms y registra cada tramo y su recuperación. En simulación, percentil 95 de 10 ms en 200 pulsos y recuperación tras un salto de 250 ms en menos de 1 s. | Medir con el vídeo V y una referencia externa. |
 | N13 | ✅ Hecho | Reproductor oficial de 356 × 200, sin nada encima a 1280, 600 y 390 píxeles de ancho. Se detiene al cambiar de fuente. Sin conexión, el resto del ensayo sigue. La separación por IA solo admite archivos subidos. Comprobado el 26-12-2026. | Repetir CA-N13 con cues y micrófono. |
 | N14 | 🟡 Parcial | Uso en pestaña. La biblioteca se reabre sin red. Pruebas configuradas para Chromium, Firefox y WebKit. | Preparar el ensayo sin conexión, instalación y gestión de cuota. |

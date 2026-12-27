@@ -178,7 +178,7 @@ Avisos hablados y guía de rasgueo por compás que viajan con el proyecto.
 
 ### Fase 7 · Escucha con micrófono
 
-Tocar y ver si la nota llegó a tiempo y afinada.
+**Implementada el 27-12-2026, sin cerrar.** Tocar y ver si la nota llegó a tiempo y afinada. Falta probarla con instrumentos y equipo reales: R44, R48, N09, N10 y N11 siguen abiertos. El detalle está en [08](08-seguimiento.md#fase-7--implementación-y-validación).
 
 - **Completa:** R44 micrófono y calibración, R45 objetivos de interpretación, R48 ritmo y afinación, R49 casos musicales, N09 latencia de escucha, N10 micrófono privado, N11 calidad de detección.
 - **Avanza:** R47, comparar con la partitura; R50, resumen por vuelta; R56, valoración coordinada con entrada y avisos.
@@ -255,7 +255,7 @@ Se eligen una a una al terminar. No es un bloque.
 | Fase 4 | Un vídeo propio en YouTube que se pueda insertar, con pulsos visibles. |
 | Fase 6 | Abrir los .gp exportados en Guitar Pro 8 y confirmar el resultado. |
 | Fase 6 ter | Un archivo propio de prueba guardado con Guitar Pro 8, con sonidos, mezcla y estilo cambiados. Abrir allí el resultado, compararlo con el original y anotar la versión exacta. |
-| Fase 7 | Probar con tu guitarra o bajo, tu micrófono o interfaz y auriculares. |
+| Cerrar la fase 7 | Probar con tu guitarra o bajo, tu micrófono o interfaz y auriculares. Unas grabaciones cortas de notas sueltas ayudan a medir la detección. |
 | Fase 9 | Resolver Q40 con el resultado de la prueba técnica. |
 
 ## Reparto por requisito
@@ -305,13 +305,13 @@ Se eligen una a una al terminar. No es un bloque.
 | R41 | Importación | Imprescindible | Parcial | — | 3 |
 | R42 | MusicXML, MIDI e impresión | Deseable | Falta | — | 13 |
 | R43 | WAV y MP3 | Futuro | Falta | — | 13 |
-| R44 | Micrófono y calibración | Imprescindible | Falta | — | 7 |
-| R45 | Objetivos de interpretación | Imprescindible | Falta | — | 7 |
+| R44 | Micrófono y calibración | Imprescindible | Parcial | — | 7 |
+| R45 | Objetivos de interpretación | Imprescindible | Hecho | — | 7 |
 | R46 | Análisis de grabación | Imprescindible | Falta | — | 8 |
-| R47 | Doble referencia | Imprescindible | Falta | 7 | 8 |
-| R48 | Ritmo y afinación | Imprescindible | Falta | — | 7 |
-| R49 | Casos musicales | Imprescindible | Falta | — | 7 |
-| R50 | Resumen por vuelta | Deseable | Falta | 7 | 8 |
+| R47 | Doble referencia | Imprescindible | Parcial | 7 | 8 |
+| R48 | Ritmo y afinación | Imprescindible | Parcial | — | 7 |
+| R49 | Casos musicales | Imprescindible | Hecho | — | 7 |
+| R50 | Resumen por vuelta | Deseable | Parcial | 7 | 8 |
 | R51 | Crear cues | Imprescindible | Hecho | — | 6 |
 | R52 | Programar cues | Imprescindible | Hecho | — | 6 |
 | R53 | Cues desde Guitar Pro | Deseable | Parcial | 6 | 13 |
@@ -345,9 +345,9 @@ Se eligen una a una al terminar. No es un bloque.
 | N06 | Tiempo exacto | Imprescindible | Parcial | — | 9 |
 | N07 | Archivos seguros | Imprescindible | Parcial | — | 3 |
 | N08 | Zoom y ventana estrecha | Deseable | Parcial | — | 3 |
-| N09 | Latencia de escucha | Imprescindible | Falta | — | 7 |
-| N10 | Micrófono privado | Imprescindible | Falta | — | 7 |
-| N11 | Calidad de detección | Imprescindible | Falta | — | 7 |
+| N09 | Latencia de escucha | Imprescindible | Parcial | — | 7 |
+| N10 | Micrófono privado | Imprescindible | Parcial | — | 7 |
+| N11 | Calidad de detección | Imprescindible | Parcial | — | 7 |
 | N12 | Sincronía con vídeo | Imprescindible | Parcial | — | 4 |
 | N13 | Uso correcto de YouTube | Imprescindible | Hecho | — | 4 |
 | N14 | Preparación sin conexión | Imprescindible | Parcial | — | 12 |

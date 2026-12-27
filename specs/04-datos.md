@@ -8,6 +8,10 @@ Una etiqueta, un estado accesible o un parámetro de navegación acredita única
 
 **Biblioteca del navegador.** IndexedDB almacena los archivos y los metadatos de cada canción, incluidos el nombre del arreglo, sus pistas con el nivel de cada una, el rango del bucle, la entrada y los cues. Las listas ordenadas y la papelera también se guardan ahí, sin sincronizarse. Supabase sincroniza las canciones elegidas con la cuenta del músico. El formato GPC v1 conserva el original, el audio y un manifiesto con las referencias de YouTube. La [fase 5 bis](09-plan-fases.md#fase-5-bis) retira el backend Deno.
 
+### Escucha (R44, N10)
+
+Dos claves de `localStorage`, que no se sincronizan ni viajan en el .gpc. `listen-equipment` guarda por pareja de entrada y salida el retardo en ms y si la entrada oye a la app. `listen-settings` guarda la entrada, el canal y los márgenes. El sonido y los resultados viven en memoria y se pierden al salir.
+
 ### Histórico del archivo (R71)
 
 Pendiente de implementar. Cada cambio confirmado del archivo añade una entrada inmutable, salvo su nota, con fecha, origen, entrada anterior, archivo y huella SHA-256. También guarda los cues, patrones y demás datos que dependían de los compases. Se conserva en IndexedDB y en Supabase, y sincronizar no lo borra. No hay purga automática. El modelo completo está en [06 bis](06b-historico-archivos.md#4-datos).

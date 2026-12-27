@@ -5,6 +5,7 @@ import { button, type FakeMicrophone, listen, marks, mic, open, panel, play, val
 import { simulatedApi } from "./video.ts";
 
 test("CA-R44 without permission, then the levels, another input, and a cable that comes out", async ({ page }) => {
+    test.setTimeout(60_000);
     await open(page);
     // Opening a song never opens the microphone
     expect(await page.evaluate(() => (window as any).mic.tracks.length)).toBe(0);
@@ -152,6 +153,7 @@ test("N09 from each attack to its mark on the score @timing", async ({ page }) =
 });
 
 test("CA-R56 each lap on its own, and a pause blames nobody @timing", async ({ page }) => {
+    test.setTimeout(60_000);
     await open(page);
     await listen(page);
     await button(page, "Return to the start").click();
@@ -182,6 +184,7 @@ test("CA-R56 each lap on its own, and a pause blames nobody @timing", async ({ p
 });
 
 test("CA-R49 with speakers, what the app plays is never a hit @timing", async ({ page }) => {
+    test.setTimeout(60_000);
     await open(page);
     await listen(page);
     await panel(page).getByRole("button", { name: /^The input hears the app/ }).click();

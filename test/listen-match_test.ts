@@ -22,8 +22,12 @@ function match(targets: Target[], played: Played[], { leak = null as Leak, gaps 
     const end = Math.max(...targets.map(({ at }) => at), ...played.map(({ at }) => at)) + 1000;
     for (let now = 0; now <= end; now += 10) {
         played.forEach(({ at, hz }, id) => {
-            if (at > now - 10 && at <= now) matcher.attack(id, at);
-            if (hz && at + 100 > now - 10 && at + 100 <= now) matcher.pitch(id, hz, true);
+            if (at > now - 10 && at <= now) {
+                matcher.attack(id, at);
+            }
+            if (hz && at + 100 > now - 10 && at + 100 <= now) {
+                matcher.pitch(id, hz, true);
+            }
         });
         matcher.settle(now);
     }

@@ -37,6 +37,7 @@ https://its-mytabs.kuma.pet/tab/1?audio=youtube-VuKSlOT__9s&track=2
 - Able to show the score view instead of tab view
 - Export the original score or a GPC project from the dashboard
 - Organize songs by folder and subfolder with independent practice settings
+- Listen to your guitar or bass and see under each note if it was early, late or out of tune, with a summary of each lap. The sound stays in your browser (browser library)
 - Find tabs by title, artist, arrangement, instrument, tuning or level, and collect them in favorites and ordered lists
 - Open the library without a connection after the first visit
 
