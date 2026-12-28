@@ -17,6 +17,7 @@ import {
     noteOf,
     partsOf,
     placeInPieces,
+    reconcileStrings,
     secondsOf,
     targetsOf,
     timeInPieces,
@@ -193,8 +194,20 @@ const measured = (bar: number, more: Partial<MeasuredNote> = {}): MeasuredNote =
 Deno.test("measuring again replaces the same bars of the same track", () => {
     const before = [{ track: 0, source: "youtube-a", notes: [measured(1), measured(5)] }, { track: 2, source: "youtube-a", notes: [measured(1)] }];
     const after = mergeExpression(before, { track: 0, source: "youtube-b", notes: [measured(5, { peak: 90 })] }, [5, 6]);
-    assertEquals(after.map(({ track, source, notes }) => [track, source, notes.map(({ bar, peak }) => [bar, peak])]), [[0, "youtube-b", [[1, 200], [5, 90]]], [2, "youtube-a", [[1, 200]]]]);
+    assertEquals(after.map(({ track, source, notes }) => [track, source, notes.map(({ bar, peak }) => [bar, peak])]), [[0, "youtube-b", [[5, 90]]], [2, "youtube-a", [[1, 200]]]]);
     assertEquals(mergeExpression(before, { track: 2, source: "x", notes: [] }, [1]).length, 1);
+});
+
+Deno.test("a repeated passage keeps independent durations and short estimates", () => {
+    const { map, notes } = study();
+    const all = targetsOf(map, notes, (tick) => tick / 1.92, 90, undefined, true);
+    assert(all.targets.some((t) => t.pass === 1 && !t.written.bend));
+    const a = measured(1, { pass: 0, durationMs: 440 });
+    const b = measured(1, { pass: 1, durationMs: 500, curve: [0, null, 20], estimated: [[0, 2]] });
+    const merged = mergeExpression([{ track: 0, source: "a", notes: [a, b] }], { track: 0, source: "a", notes: [] }, [1], new Set(["1:0"]));
+    assertEquals(merged[0].notes, [b]);
+    assertEquals(measuredLine(b)[1][1], 10);
+    assertEquals(b.curve[1], null);
 });
 
 Deno.test("a project keeps the measurements and refuses broken ones", () => {
@@ -211,6 +224,8 @@ Deno.test("a project keeps the measurements and refuses broken ones", () => {
     });
     const good = [{ track: 0, source: "youtube-M7lc1UVf-VE", notes: [measured(1)] }];
     assertEquals(manifest.parse(song(good)).practice.expression, good);
+    const v2 = [{ ...good[0], notes: [measured(1, { pass: 1, durationMs: 330, endUncertain: true, curve: [0, null, 20], estimated: [[0, 2]] })] }];
+    assertEquals(manifest.parse(song(v2)).practice.expression, v2);
     assertEquals(manifest.parse(song(undefined)).practice.expression, undefined);
     for (const notes of [[measured(-1)], [measured(1, { bend: [60, 10] })], [measured(1, { curve: Array(1501).fill(0) })], Array(50).fill(measured(1, { curve: Array(1500).fill(0) }))]) {
         assertThrows(() => manifest.parse(song([{ ...good[0], notes }])));
@@ -232,4 +247,24 @@ Deno.test("measured bars are told in runs, as people count them", () => {
     assertEquals(barRuns([5]), "bar 6");
     assertEquals(barRuns([17, 5, 6, 7, 8, 17]), "bars 6–9 and 18");
     assertEquals(barRuns([0, 2, 3, 9]), "bars 1, 3–4 and 10");
+});
+
+Deno.test("the next block caps only the previous string, on the elapsed recording clock", () => {
+    const a = measured(1, { durationMs: 600, late: -20, pace: 2, curve: Array(30).fill(200) });
+    const chord = { ...a, string: 2 };
+    const next = measured(2, { durationMs: 250, late: 10, pace: 1 });
+    reconcileStrings([{ time: 19.75, measured: a }, { time: 19.75, measured: chord }, { time: 20, measured: next }]);
+    assertEquals([a.durationMs, a.endUncertain, a.curve.length], [270, true, 14]);
+    assertEquals([chord.durationMs, next.durationMs], [600, 250]);
+    const collision = measured(3, { durationMs: 200, late: 0 });
+    reconcileStrings([{ time: 20, measured: collision }, { time: 20, measured: next }]);
+    assertEquals(collision.flags, ["uncertain"]);
+});
+
+Deno.test("a shared contour cannot assert a discrepancy for one string", () => {
+    const { map, notes } = study();
+    const [target] = targetsOf(map, notes, (tick) => tick / 1.92, 90).targets;
+    const kept = keep(target, 1, report({ sharedPitch: true, confidence: 0.9, flags: ["bendMissing"] }), true)!;
+    assertEquals(kept.flags, ["unison"]);
+    assertEquals(differences(kept), []);
 });

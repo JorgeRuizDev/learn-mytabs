@@ -102,6 +102,7 @@ library.add([
     faTrash,
     faComment,
     faGuitar,
+    faWaveSquare,
     faUser,
 ]);
 

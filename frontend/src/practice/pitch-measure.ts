@@ -6,7 +6,7 @@
  * a gap where the guitar is covered for a moment does not throw the whole note away.
  */
 import type { Flag, Note, Report } from "../../../pitch-analyzer/pitch.ts";
-import { EARLY_S, follow, type Followed, HOP_S, loudness, Spectrogram, type Wanted } from "./pitch-track.ts";
+import { calibrate, EARLY_S, follow, type Followed, HOP_S, Spectrogram, type Wanted } from "./pitch-track.ts";
 
 const LONGEST = 30;
 const MIN_BEND = 40;
@@ -18,7 +18,7 @@ const CHANGE = 6;
 const GAP = 8;
 /** A note is trusted with a pitch in this share of it, and harmonics this clear */
 const MIN_VOICED = 0.6;
-const MIN_SALIENCE = 0.85;
+const MIN_SALIENCE = 0.67;
 /** Fewer plain notes cannot tell the tuning */
 const MIN_TUNING_NOTES = 5;
 
@@ -26,8 +26,8 @@ const finite = (v: number) => !Number.isNaN(v);
 
 function median(values: number[]): number {
     if (!values.length) return NaN;
-    const sorted = [...values].sort((a, b) => a - b);
-    return sorted[sorted.length >> 1];
+    values.sort((a, b) => a - b);
+    return values[values.length >> 1];
 }
 
 /** Median of the first voiced points */
@@ -38,12 +38,6 @@ function settle(values: Iterable<number>): number {
         if (found.length === 8) break;
     }
     return median(found);
-}
-
-function isJump(curve: Float32Array, i: number): boolean {
-    const before = settle(curve.slice(Math.max(0, i - 4), i));
-    const after = settle(curve.slice(i, Math.min(curve.length, i + 4)));
-    return Math.abs(curve[i] - curve[i - 1]) > JUMP && Math.abs(after - before) > JUMP;
 }
 
 /** Short pieces apart from the rest: an echo, or another instrument louder for a moment */
@@ -201,10 +195,9 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
     // Where it really starts and ends: where the pitch changes, or a note is picked
     const slack = Math.min(EARLY_S, duration / 2.5);
     const loudest = level.reduce((m, v) => Math.max(m, v), 1e-9);
-    const around = (i: number, from: number, to: number) => settle(Array.from({ length: Math.max(0, to - from) }, (_, k) => cents[from + k]));
     const change = (i: number, picks: boolean) => {
-        const before = around(i, Math.max(0, i - CHANGE), i);
-        const after = around(i, i, Math.min(n, i + CHANGE));
+        const before = settle(cents.subarray(Math.max(0, i - CHANGE), i));
+        const after = settle(cents.subarray(i, i + CHANGE));
         const step = finite(before) && finite(after) ? Math.abs(after - before) : !finite(before) && finite(after) ? 60 : 0;
         const rise = (level[Math.min(n - 1, i + CHANGE)] - level[Math.max(0, i - CHANGE)]) / loudest;
         return Math.min(1, step / 100) + (picks ? 4 * Math.max(0, rise) : 0);
@@ -233,7 +226,7 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
         last = i;
     }
     if (begin >= 0) runs.push([begin, last + 1]);
-    const written: [number, number] = [index(note.start), n];
+    const written: [number, number] = [index(note.start), index(note.end)];
     const overlap = ([a, b]: [number, number]) => Math.max(0, Math.min(b, written[1]) - Math.max(a, written[0]));
     const nothing: [number, number] = [0, 0];
     const run = runs.reduce((x, y) => (overlap(y) > overlap(x) ? y : x), nothing);
@@ -248,6 +241,26 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
     // Other pitches in a good part of the written length: it is not one note
     const others = runs.filter((r) => r !== run && r[1] - r[0] >= 12).reduce((sum, r) => sum + overlap(r), 0);
     const isMixed = others > 0.25 * (written[1] - written[0]);
+    // A later attack can mask the tail. Require a continuous pitch to extend the note.
+    const expectedEnd = written[1];
+    // A re-plucked string can retain its pitch while its level dips at the attack.
+    if (to > expectedEnd && from < expectedEnd) {
+        const stop = Math.min(to - CHANGE, expectedEnd + CHANGE);
+        for (let i = Math.max(from + CHANGE, expectedEnd - CHANGE); i < stop; i++) {
+            if (level[i] < 0.8 * Math.min(level[i - CHANGE], level[i + CHANGE])) {
+                to = i;
+                break;
+            }
+        }
+    }
+    if (to > expectedEnd && from < expectedEnd) {
+        for (let i = expectedEnd; i < to; i++) {
+            if (Math.abs(cents[i] - cents[i - 1]) > 45 || !finite(cents[i])) {
+                to = i;
+                break;
+            }
+        }
+    }
     const length = to - from;
     out.start = t0 + from * HOP_S;
     out.end = t0 + to * HOP_S;
@@ -259,8 +272,13 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
     const flags = new Set<Flag>();
     if (!hasAttack) flags.add("noAttack");
     if (isMixed) flags.add("jumps");
-    const voiced = curve.filter(finite).length / length;
-    out.confidence = Math.min(1, voiced * Math.min(1, followed.salience)) ** 0.5;
+    let voicedPoints = 0;
+    for (let i = 0; i < length; i++) if (finite(curve[i])) voicedPoints++;
+    const voiced = voicedPoints / length;
+    const distance = Math.abs(settle(curve) - (note.bend?.[0] ?? 0));
+    const uncertain = followed.ambiguity > 0.5 || (!hasAttack && distance > 90) || (distance > 140 && !note.bend);
+    out.confidence = Math.sqrt(voiced * Math.min(1, followed.salience)) * (1 - 0.45 * followed.ambiguity);
+    if (uncertain) out.confidence = Math.min(out.confidence, 0.65);
     if (followed.voiced < MIN_VOICED || followed.salience < MIN_SALIENCE || voiced < MIN_VOICED) {
         out.flags = [...flags, "unreliable"];
         return out;
@@ -277,11 +295,16 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
     }
 
     // The attack itself is out of tune
-    const start = settle(trend.slice(2));
-    const end = settle([...trend].reverse());
+    const start = settle(trend.subarray(2));
+    const lastPoints: number[] = [];
+    for (let i = length - 1; i >= 0 && lastPoints.length < 8; i--) {
+        if (finite(trend[i])) lastPoints.push(trend[i]);
+    }
+    const end = median(lastPoints);
     let peak = 0;
     for (let i = 1; i < length; i++) if (!finite(trend[peak]) || Math.abs(trend[i]) > Math.abs(trend[peak])) peak = i;
-    const top = settle(trend.slice(Math.max(0, Math.min(peak - 4, length - 9)), Math.max(0, Math.min(peak - 4, length - 9)) + 9));
+    const peakStart = Math.max(0, Math.min(peak - 4, length - 9));
+    const top = settle(trend.subarray(peakStart, peakStart + 9));
     const bends = Math.abs(top - start) >= MIN_BEND;
     const releases = Math.abs(top - end) >= MIN_BEND;
     [out.startCents, out.peakCents, out.endCents] = [start, top, end];
@@ -321,7 +344,7 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
         [out.releaseFrom, out.releaseTo] = [time(hi), time(lo)];
     }
 
-    const decibels = level.slice(from, to).map((v) => 20 * Math.log10(Math.max(v, 1e-9)));
+    const decibels = level.subarray(from, to).map((v) => 20 * Math.log10(Math.max(v, 1e-9)));
     const tremolo = Wobble.find(decibels, { minSwing: 2, maxSwing: 40, minHalf: 2, maxHalf: 40, minCycle: 9 });
     if (tremolo) {
         out.tremoloHz = 1 / (tremolo.cycle * HOP_S);
@@ -348,11 +371,17 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
     if (note.vibrato && !vibrato) flags.add("vibratoMissing");
     if (!note.vibrato && vibrato) flags.add("vibratoUnwritten");
     if (note.tremolo && !finite(out.tremoloHz)) flags.add("tremoloMissing");
+    // A competing steady pitch outside the written gesture is weak evidence for a missing bend.
+    if (flags.has("otherPitch") && flags.has("bendMissing")) {
+        out.confidence = Math.min(out.confidence, 0.55);
+        flags.add("unreliable");
+    }
+    if (uncertain && (isMixed || !hasAttack || distance > 140)) flags.add("unreliable");
     out.flags = [...flags];
     return out;
 }
 
-const wanted = (note: Note, tuning: number): Wanted => ({ start: note.start, end: note.end, midi: note.midi + tuning / 100 });
+const wanted = (note: Note, tuning: number): Wanted => ({ start: note.start, end: note.end, midi: note.midi + tuning / 100, bend: note.bend });
 
 /** What one audio needs between calls: its spectra, and how loud its notes usually are */
 export class Measurer {
@@ -367,29 +396,53 @@ export class Measurer {
         return this.spectrum.pcm.length / this.spectrum.sampleRate;
     }
 
-    /** The usual loudness is taken from the first notes asked for, so that later tries are compared the same way */
-    private referenceOf(notes: Note[], tuning: number): number {
-        this.reference ??= median(notes.map((note) => loudness(this.spectrum, wanted(note, tuning))).filter((v) => v > 0)) || 1e-9;
-        return this.reference;
+    releaseFrames(): void {
+        this.spectrum.clear();
     }
 
     /** @param tuning Cents over the tab, NaN to find it from the plain notes */
-    analyze(notes: Note[], tuning = NaN): { tuning: number; notes: Report[] } {
+    analyze(notes: Note[], tuning = NaN, tails = false): { tuning: number; notes: Report[] } {
         const at = Number.isNaN(tuning) ? this.findTuning(notes) : tuning;
-        const reference = this.referenceOf(notes, at);
-        return { tuning: at, notes: notes.map((note) => measure(note, follow(this.spectrum, wanted(note, at), reference), this.duration)) };
+        const targets = notes.map((note) => {
+            if (!this.valid(note)) return undefined;
+            const target = wanted(note, at);
+            if (tails) target.tail = Math.min(0.5, Math.max(0, this.duration - note.end));
+            return target;
+        });
+        const initial = this.reference === null ? calibrate(this.spectrum, targets.slice(0, 48).filter((target) => target !== undefined)) : undefined;
+        if (initial) this.reference = initial.reference;
+        const reference = this.reference!;
+        let line = 0;
+        const reports = notes.map((note, i) => {
+            const target = targets[i];
+            if (!target) return EMPTY();
+            const followed = initial?.lines[line++] ?? follow(this.spectrum, target, reference);
+            const report = measure(note, followed, this.duration);
+            if (tails) {
+                report.endUncertain = report.end >= note.end + target.tail! - HOP_S || report.flags.includes("jumps");
+                report.startUncertain = report.flags.includes("noAttack");
+            }
+            return report;
+        });
+        return { tuning: at, notes: reports };
+    }
+
+    private valid(note: Note): boolean {
+        return note.end > note.start && note.end - note.start <= LONGEST && note.end <= this.duration + EARLY_S;
     }
 
     /** Median pitch of the plain notes, which ignores the few written wrong */
     private findTuning(notes: Note[]): number {
-        const plain = notes.filter((note) => !note.vibrato && !note.tremolo && !note.bend?.some(Boolean) && note.end - note.start >= 0.15).slice(0, 48);
-        const reference = this.referenceOf(notes, 0);
+        const valid = notes.filter((note) => this.valid(note));
+        const plain = valid.filter((note) => !note.vibrato && !note.tremolo && !note.bend?.some(Boolean) && note.end - note.start >= 0.15).slice(0, 48);
+        this.reference = null;
+        if (plain.length < MIN_TUNING_NOTES) return 0;
+        const { reference } = calibrate(this.spectrum, valid.slice(0, 48).map((note) => wanted(note, 0)), false);
         const found = plain.flatMap((note) => {
             const report = measure(note, follow(this.spectrum, wanted(note, 0), reference), this.duration);
             return report.flags.some((flag) => flag === "unreliable" || flag === "jumps" || flag === "bendUnwritten") ? [] : [report.startCents];
         });
         // The loudness was taken in the tuning of the tab: it is taken again in the one found
-        this.reference = null;
         return found.length < MIN_TUNING_NOTES ? 0 : median(found);
     }
 }

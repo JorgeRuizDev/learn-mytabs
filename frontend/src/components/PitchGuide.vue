@@ -10,10 +10,10 @@ import { hasTechnique, type WrittenNote } from "../practice/score-notes.ts";
 /** What is seen at once, in milliseconds at the written tempo, and the part of it that already went by */
 const WINDOW_MS = 4000;
 const PAST = 0.3;
-const HEIGHT = 132;
+const HEIGHT = 180;
 const TOP = 10;
 /** For the frets */
-const BOTTOM = 20;
+const BOTTOM = 64;
 const LEFT = 30;
 /** In cents. The highest and lowest points of the track can ask for more. */
 const HIGHEST = 220;
@@ -47,7 +47,7 @@ export default defineComponent({
     },
     emits: ["close", "measure"],
     data() {
-        return { facts: [] as (Fact & { active: boolean })[], bar: 0, hasMeasured: false };
+        return { durationText: "", facts: [] as (Fact & { active: boolean })[], bar: 0, hasMeasured: false };
     },
     computed: {
         measuredBars(): number[] {
@@ -55,7 +55,7 @@ export default defineComponent({
         },
         hint(): string {
             if (!this.expression?.notes.length) return "As written. Measure a recording to see how it was played.";
-            if (this.measuredBars.includes(this.bar)) return "Dashed: as written. Solid colour: as played.";
+            if (this.measuredBars.includes(this.bar)) return "Grey shows the tab. Colour shows the recording. Dots mark estimates.";
             return `As written: bar ${this.bar + 1} was not measured. Measured in ${barRuns(this.measuredBars)}.`;
         },
     },
@@ -94,14 +94,17 @@ export default defineComponent({
         forget() {
             this.shown.clear();
         },
-        notes(bar: number): Shown[] {
-            let notes = this.shown.get(bar);
+        notes(position: number): Shown[] {
+            const map = this.getMap();
+            const bar = map.bars[position].index;
+            const pass = map.placeOf(map.bars[position].start)!.pass;
+            let notes = this.shown.get(position);
             if (!notes) {
                 notes = this.notesOf(this.track, bar).map((written) => {
-                    const measured = measuredOf(this.expression?.notes ?? [], bar, written);
+                    const measured = measuredOf(this.expression?.notes ?? [], bar, written, pass);
                     return { written, measured, line: measured ? measuredLine(measured) : written.line };
                 });
-                this.shown.set(bar, notes);
+                this.shown.set(position, notes);
             }
             return notes;
         },
@@ -124,22 +127,18 @@ export default defineComponent({
             // Notes tied from the bars before are still seen
             const position = map.positionAt(tick);
             const visible: (Shown & { start: number })[] = [];
-            for (let i = Math.max(0, position - 3); i < map.bars.length && x(map.bars[i].start) < width; i++) {
-                const { index, start } = map.bars[i];
-                for (const note of this.notes(index)) {
-                    if (x(start + note.written.tick + note.written.ticks) > LEFT) visible.push({ ...note, start: start + note.written.tick });
+            for (let i = 0; i < map.bars.length && x(map.bars[i].start) < width + scale * 1000; i++) {
+                const { start } = map.bars[i];
+                for (const note of this.notes(i)) {
+                    const at = start + note.written.tick;
+                    const last = Math.max(note.written.ticks, note.line.at(-1)?.[0] ?? 0);
+                    if (x(at + last) > LEFT) visible.push({ ...note, start: at });
                 }
             }
-            let [low, high] = [LOWEST, HIGHEST];
-            for (const { line } of visible) {
-                for (const [, cents] of line) {
-                    if (cents !== null) [low, high] = [Math.min(low, cents - 30), Math.max(high, cents + 30)];
-                }
-            }
-            // The scale moves little by little
-            this.low = this.low === undefined ? low : this.low + (low - this.low) * 0.15;
-            this.high = this.high === undefined ? high : this.high + (high - this.high) * 0.15;
-            const y = (cents: number) => TOP + ((this.high - cents) / (this.high - this.low)) * (HEIGHT - TOP - BOTTOM);
+            // Keep the scale fixed while the phrase scrolls.
+            const low = Math.min(LOWEST - 40, ...visible.map((n) => Math.min(...n.line.map(([, c]) => c ?? 0)) - 20));
+            const high = Math.max(HIGHEST + 80, ...visible.map((n) => Math.max(...n.line.map(([, c]) => c ?? 0)) + 20));
+            const y = (cents: number) => TOP + ((high - cents) / (high - low)) * (HEIGHT - TOP - BOTTOM);
 
             const { colors } = this;
             context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
@@ -148,7 +147,7 @@ export default defineComponent({
             context.textBaseline = "middle";
             context.textAlign = "right";
             context.lineWidth = 1;
-            for (const cents of LINES.filter((value) => value > this.low && value < this.high)) {
+            for (const cents of LINES.filter((value) => value > low && value < high)) {
                 context.strokeStyle = cents ? colors.line : colors.muted;
                 context.fillStyle = colors.muted;
                 context.beginPath();
@@ -189,7 +188,7 @@ export default defineComponent({
             for (const { written, measured, line, start } of visible) {
                 const end = written.ticks;
                 const isSpecial = hasTechnique(written) || !!measured;
-                if (measured && written.bend) {
+                if (measured) {
                     context.strokeStyle = colors.muted;
                     context.lineWidth = 1.5;
                     context.setLineDash([4, 4]);
@@ -200,22 +199,64 @@ export default defineComponent({
                 context.lineWidth = isSpecial ? 3 : 2;
                 // A note heard less clearly is drawn fainter
                 context.globalAlpha = measured ? 0.35 + 0.65 * measured.confidence : 1;
-                stroke(start, line, measured ? 0 : end);
+                if (measured?.estimated?.length) {
+                    const raw = line.map(([at, value], i): [number, number | null] => [at, measured.curve[i] === null ? null : value]);
+                    stroke(start, raw, 0);
+                    context.globalAlpha = 0.45;
+                    context.setLineDash([2, 3]);
+                    for (const [a, b] of measured.estimated) stroke(start, line.slice(a, b + 1), 0);
+                    context.setLineDash([]);
+                } else stroke(start, line, measured ? 0 : end);
                 context.globalAlpha = 1;
-                context.fillStyle = isSpecial ? colors.ink : colors.muted;
-                if (written.fret >= 0) context.fillText(String(written.fret), x(start) + 4, HEIGHT - 9);
             }
-
-            const playing = visible.filter(({ start, written }) => tick >= start && tick < start + written.ticks);
-            const present = playing.find(({ measured }) => measured) ?? playing.find(({ written }) => hasTechnique(written)) ?? playing[0];
+            const intervals = visible.map((note) => {
+                const { measured, start, written } = note;
+                const from = start + (measured?.late ?? 0);
+                const to = measured ? start + (note.line.at(-1)?.[0] ?? 0) : start + written.ticks;
+                return { ...note, from, to };
+            });
+            const rows: number[] = [];
+            for (const item of intervals) {
+                const { start, written, measured, from, to } = item;
+                const left = Math.min(start, from);
+                const right = Math.max(start + written.ticks, to);
+                let row = rows.findIndex((last) => last <= left);
+                if (row === -1) row = rows.length;
+                rows[row] = right;
+                const baseline = HEIGHT - BOTTOM + 7 + row * 9;
+                if (baseline > HEIGHT - 4) continue;
+                context.fillStyle = colors.muted;
+                context.globalAlpha = 0.55;
+                context.fillRect(x(start), baseline, Math.max(1, x(start + written.ticks) - x(start)), 2);
+                context.globalAlpha = 1;
+                if (measured) {
+                    context.fillStyle = colors.accent;
+                    context.globalAlpha = measured.flags.includes("uncertain") ? 0.45 : tick >= from && tick < to ? 1 : 0.7;
+                    context.fillRect(x(from), baseline + 3, Math.max(1, x(to) - x(from)), 4);
+                    if (measured.endUncertain) {
+                        context.clearRect(x(to) - 2, baseline + 3, 2, 4);
+                        context.fillRect(x(to), baseline + 3, 1, 4);
+                    }
+                    context.globalAlpha = 1;
+                }
+                if (written.fret >= 0 && x(right) - x(left) > 14) {
+                    context.fillStyle = colors.ink;
+                    context.fillText(String(written.fret), x(left) + 7, baseline - 1);
+                }
+            }
+            const playing = intervals.filter((item) => tick >= item.from && tick < item.to);
+            const present = playing.find(({ measured, written }) => measured && hasTechnique(written)) ?? playing.find(({ measured }) => measured) ?? playing.find(({ written }) =>
+                hasTechnique(written)
+            ) ?? playing[0];
             context.strokeStyle = colors.cursor;
             context.lineWidth = 2;
             context.beginPath();
             context.moveTo(x(tick), 0);
-            context.lineTo(x(tick), HEIGHT - BOTTOM);
+            context.lineTo(x(tick), HEIGHT);
             context.stroke();
-            const cents = present ? centsAt(present.line, tick - present.start) : null;
-            if (cents !== null) {
+            for (const item of playing) {
+                const cents = centsAt(item.line, tick - item.start);
+                if (cents === null) continue;
                 context.fillStyle = colors.cursor;
                 context.beginPath();
                 context.arc(x(tick), y(cents), 5, 0, 7);
@@ -223,6 +264,27 @@ export default defineComponent({
             }
             context.restore();
             this.say(present, present ? tick - present.start : 0, map.bars[position].index);
+            const active = playing.filter((item) => item.measured?.durationMs);
+            const durations = active.map((item) => {
+                const note = item.measured!;
+                const writtenMs = Math.round(clock(item.start + item.written.ticks) - clock(item.start));
+                const uncertain = note.endUncertain || note.startUncertain || note.flags.includes("uncertain");
+                return `${item.written.fret} · ${writtenMs} → ${note.durationMs} ms${uncertain ? " ?" : ""}`;
+            });
+            if (active.some((n) => n.measured!.flags.includes("unison"))) durations.push("Shared pitch");
+            // A chord is one attack. Report sustain only across a later attack
+            // on a different string, with enough independent measured sound.
+            const clear = active.filter((n) => !n.measured!.flags.includes("uncertain"));
+            const pairs = clear.flatMap((a) =>
+                clear.filter((b) => b.start > a.start && a.written.string !== b.written.string).map((b) => {
+                    const ms = Math.round((Math.min(a.to, b.to) - Math.max(a.from, b.from)) / b.measured!.pace);
+                    const unsure = a.measured!.endUncertain || b.measured!.startUncertain;
+                    return { ms, unsure };
+                })
+            );
+            const overlap = pairs.filter(({ ms }) => ms >= 20).sort((a, b) => Number(a.unsure) - Number(b.unsure) || b.ms - a.ms)[0];
+            if (overlap) durations.push(overlap.unsure ? "Overlap ?" : `Overlap ${overlap.ms} ms`);
+            this.durationText = durations.join(" / ");
         },
         /** The texts only change with the note, or when something starts or ends in it. */
         say(present: Shown | undefined, tick: number, bar: number) {
@@ -232,7 +294,7 @@ export default defineComponent({
                 const ms = (tick - late) / pace;
                 facts = factsOf(present.measured, present.written).map((fact) => ({ ...fact, active: ms >= fact.from && ms <= fact.to }));
             }
-            const said = JSON.stringify([bar, facts]);
+            const said = JSON.stringify([bar, facts, !!present?.measured]);
             if (said === this.said) return;
             this.said = said;
             this.bar = bar;
@@ -248,16 +310,17 @@ export default defineComponent({
         <div class="header">
             <strong>Pitch</strong>
             <span class="place" :title="trackName">Bar {{ bar + 1 }} · {{ trackName }}</span>
-            <button type="button" class="btn btn-secondary btn-sm" v-if="canMeasure && !expression" @click="$emit('measure')">Measure…</button>
+            <button type="button" class="btn btn-secondary btn-sm" v-if="canMeasure" @click="$emit('measure')">Measure…</button>
             <button type="button" class="close" aria-label="Close the pitch line" title="Close" @click="$emit('close')"><font-awesome-icon icon="xmark" /></button>
         </div>
         <canvas ref="canvas" role="img" aria-label="Pitch of each note in tones over its fret"></canvas>
+        <div class="duration">{{ durationText || "Written · Played" }}</div>
         <dl class="facts">
             <div v-for="fact in facts" :key="fact.name" :class="{ active: fact.active }">
                 <dt>{{ fact.name }}</dt>
                 <dd>{{ fact.text }}</dd>
             </div>
-            <p v-if="!hasMeasured">{{ hint }}</p>
+            <p v-if="!hasMeasured || !facts.length">{{ hint }}</p>
         </dl>
     </section>
 </template>
@@ -271,6 +334,11 @@ export default defineComponent({
     color: var(--ink);
 }
 
+.duration {
+    font-size: .75rem;
+    color: var(--muted);
+    min-height: 1.2em;
+}
 .header {
     display: flex;
     align-items: center;
@@ -303,7 +371,7 @@ export default defineComponent({
 canvas {
     display: block;
     width: 100%;
-    height: 132px;
+    height: 180px;
 }
 
 // Room for four, so that the line does not jump at each note

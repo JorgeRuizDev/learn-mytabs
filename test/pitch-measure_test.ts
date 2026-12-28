@@ -26,13 +26,17 @@ function record(notes: Played[], seconds: number, pad: number[] = [], padLevel =
             const s = k / RATE;
             phase = (phase + (440 * 2 ** ((midi - 69 + cents(s) / 100) / 12)) / RATE) % 1;
             let wave = 0;
-            for (let h = 1; h <= 6; h++) wave += Math.sin(2 * Math.PI * h * phase) / h;
+            for (let h = 1; h <= 6; h++) {
+                wave += Math.sin(2 * Math.PI * h * phase) / h;
+            }
             pcm[at + k] += level * wave * Math.min(1, s / 0.004) * Math.exp(-0.8 * s) * Math.min(1, (length - s) / 0.01);
         }
     }
     for (let i = 0; i < pcm.length; i++) {
         const s = i / RATE;
-        for (const midi of pad) pcm[i] += padLevel * Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * s);
+        for (const midi of pad) {
+            pcm[i] += padLevel * Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * s);
+        }
         // Brushes on a snare
         pcm[i] += 0.01 * (random() - 0.5);
     }
@@ -138,4 +142,54 @@ Deno.test("the next note played early does not bend the end of this one", () => 
     const { notes } = new Measurer(record(played, 4), RATE).analyze(written, 0);
     assertAlmostEquals(notes[0].endCents, 0, 15);
     assert(!notes[0].flags.some((flag) => flag.startsWith("bend")), notes[0].flags.join());
+});
+
+Deno.test("a sustained second guitar cannot replace the bend", () => {
+    const lead = { start: 1, length: 1, midi: 69, cents: bendUp(200), level: 0.15 };
+    const other = { start: 0.7, length: 1.55, midi: 72, level: 0.3 };
+    const note: Note = { start: 1, end: 2, midi: 69, bend: [0, 200, 200] };
+    const [report] = new Measurer(record([lead, other], 3), RATE).analyze([note], 0, true).notes;
+    assertAlmostEquals(report.peakCents, 200, 20);
+    assert(!report.flags.includes("unreliable"));
+    const [simultaneous] = new Measurer(record([lead, { ...other, start: 1 }], 3), RATE).analyze([note], 0, true).notes;
+    assert(simultaneous.flags.includes("unreliable") || Math.abs(simultaneous.peakCents - 200) < 20);
+});
+
+Deno.test("sustain across a new attack is distinct from a rest or a clean transition", async () => {
+    const { measurePhrase } = await import("../frontend/src/practice/pitch-phrase.ts");
+    const notes = [{ start: 1, end: 1.5, midi: 69 }, { start: 1.5, end: 2, midi: 72 }];
+    for (const length of [0.4, 0.5, 0.6]) {
+        const pcm = record([{ start: 1, length, midi: 69 }, { start: 1.5, length: 0.5, midi: 72 }], 3);
+        const { reports: [a, b] } = await measurePhrase([pcm], RATE, notes, [0, 1], 0);
+        assertAlmostEquals(a.end - b.start, length - 0.5, 0.025);
+        assert(!a.endUncertain && !b.startUncertain);
+    }
+});
+
+Deno.test("a doubled attack keeps a single shared gesture in either string order", async () => {
+    const { measurePhrase } = await import("../frontend/src/practice/pitch-phrase.ts");
+    const plain = { start: 1, end: 1.6, midi: 64, string: 3 };
+    const gesture = { ...plain, string: 2, vibrato: true };
+    const pcm = record([{ ...plain, length: 0.6, cents: vibrato }], 3);
+    for (const notes of [[plain, gesture], [gesture, plain]]) {
+        const { reports, shifts } = await measurePhrase([pcm], RATE, notes, [0, 0], 0);
+        const lead = reports[notes.indexOf(gesture)];
+        assertEquals(shifts[0], shifts[1]);
+        assert(lead.confidence >= 0.7 && lead.sharedPitch);
+        assertAlmostEquals(lead.vibratoHz, 5.5, 0.5);
+        assert(reports[notes.indexOf(plain)].confidence < 0.7);
+    }
+});
+
+Deno.test("successive attacks on one string end the tail, even across a bar line", async () => {
+    const { measurePhrase } = await import("../frontend/src/practice/pitch-phrase.ts");
+    for (const midi of [69, 72]) {
+        const notes = [{ start: 1, end: 1.5, midi: 69, string: 2 }, { start: 1.5, end: 2, midi, string: 2 }];
+        const pcm = record([{ start: 1, length: 0.6, midi: 69 }, { start: 1.5, length: 0.5, midi }], 3);
+        const { reports: [a, b] } = await measurePhrase([pcm], RATE, notes, [0, 1], 0);
+        assert(!a.flags.includes("unreliable") && !b.flags.includes("unreliable"));
+        assert(a.confidence >= 0.7 && b.confidence >= 0.7);
+        assertAlmostEquals(a.end, b.start, 0.01);
+        assertAlmostEquals(a.curve.length * 0.005, a.end - a.start, 0.001);
+    }
 });

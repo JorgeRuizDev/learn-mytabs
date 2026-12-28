@@ -2,7 +2,7 @@
  * What was heard of a video, kept in this browser so that it does not have to be played again: to listen to
  * more, to measure other bars, or to measure again after a change in the tab.
  *
- * Pieces are kept as they were captured, in 16 bits. A minute in stereo takes about 10 MB.
+ * The cache stores 16-bit samples, using lossless compression where available.
  */
 import type { StereoPiece } from "./listener.ts";
 
@@ -36,10 +36,43 @@ function toBytes(channels: Float32Array[]): ArrayBuffer {
     return out.buffer;
 }
 
-function fromBytes(buffer: ArrayBuffer, count: number): Float32Array[] {
+/** Store differences between consecutive samples, with the high bytes together.
+ * Int16 wrapping is reversible, even across a full-scale jump. */
+async function encode(buffer: ArrayBuffer): Promise<Response> {
+    const raw = () => new Response(buffer, { headers: { "Content-Type": "application/octet-stream" } });
+    if (typeof CompressionStream === "undefined" || typeof DecompressionStream === "undefined") return raw();
+    const samples = new Int16Array(buffer);
+    const delta = new Uint8Array(buffer.byteLength);
+    let previous = 0;
+    for (let i = 0; i < samples.length; i++) {
+        const difference = samples[i] - previous;
+        delta[i] = difference >> 8;
+        delta[samples.length + i] = difference;
+        previous = samples[i];
+    }
+    const compressed = await new Response(new Blob([delta]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+    if (compressed.byteLength >= buffer.byteLength) return raw();
+    return new Response(compressed, { headers: { "X-Heard-Format": "delta-gzip", "X-Heard-Bytes": String(compressed.byteLength) } });
+}
+
+async function decode(response: Response): Promise<ArrayBuffer> {
+    if (response.headers.get("X-Heard-Format") !== "delta-gzip") return response.arrayBuffer();
+    const delta = new Uint8Array(await new Response(response.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    const samples = new Int16Array(delta.length / 2);
+    let previous = 0;
+    for (let i = 0; i < samples.length; i++) {
+        previous = samples[i] = previous + (delta[i] << 8) + delta[samples.length + i];
+    }
+    return samples.buffer;
+}
+
+function fromBytes(buffer: ArrayBuffer, count: number, first: number, length: number): Float32Array[] {
     const all = new Int16Array(buffer);
-    const length = all.length / count;
-    return Array.from({ length: count }, (_, c) => Float32Array.from(all.subarray(c * length, (c + 1) * length), (x) => x / 32767));
+    const size = all.length / count;
+    return Array.from({ length: count }, (_, c) => {
+        const start = c * size + first;
+        return Float32Array.from(all.subarray(start, Math.min((c + 1) * size, start + length)), (x) => x / 32767);
+    });
 }
 
 /** The same as the listener gives: the mix, and both sides when they differ */
@@ -81,8 +114,8 @@ export class HeardStore {
             return null;
         }
         const count = Number(stored.url.at(-1));
-        const first = Math.round((from - stored.time) * this.rate);
-        const channels = fromBytes(await response.arrayBuffer(), count).map((data) => data.slice(first, first + Math.round(seconds * this.rate)));
+        const first = Math.max(0, Math.round((from - stored.time) * this.rate));
+        const channels = fromBytes(await decode(response), count, first, Math.round(seconds * this.rate));
         return pieceOf(from, channels);
     }
 
@@ -91,10 +124,14 @@ export class HeardStore {
         if (!isAvailable() || !pcm.length) return;
         const channels = sides.length ? sides : [pcm];
         const seconds = pcm.length / this.rate;
+        if (this.has(time, seconds)) return;
         const url = urlOf(this.source, this.rate, time, seconds, channels.length);
         try {
-            await (await caches.open(CACHE)).put(url, new Response(toBytes(channels), { headers: { "Content-Type": "application/octet-stream" } }));
-            this.stored.push(read(url)!);
+            // The caller can transfer the PCM to the worker as soon as put yields.
+            const bytes = toBytes(channels);
+            const cache = await caches.open(CACHE);
+            await cache.put(url, await encode(bytes));
+            if (!this.stored.some((item) => item.url === url)) this.stored.push(read(url)!);
         } catch (error) {
             console.warn("What was heard is not kept", error);
         }
@@ -103,11 +140,17 @@ export class HeardStore {
 
 export async function heardBytes(): Promise<number> {
     if (!isAvailable() || !await caches.has(CACHE)) return 0;
-    // The address says the size, and the pieces do not have to be read
-    return (await (await caches.open(CACHE)).keys()).reduce((sum, { url }) => {
+    const cache = await caches.open(CACHE);
+    let total = 0;
+    for (const { url } of await cache.keys()) {
         const stored = read(url);
-        return sum + (stored ? Math.round(stored.seconds * stored.rate) * Number(url.at(-1)) * 2 : 0);
-    }, 0);
+        if (!stored) continue;
+        const response = await cache.match(url);
+        if (!response) continue;
+        total += Number(response.headers.get("X-Heard-Bytes")) || Math.round(stored.seconds * stored.rate) * Number(url.at(-1)) * 2;
+        await response.body?.cancel();
+    }
+    return total;
 }
 
 export async function clearHeard(): Promise<void> {

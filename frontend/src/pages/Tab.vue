@@ -3351,7 +3351,7 @@ export default defineComponent({
                         v-if="isPitchVisible"
                         :track="selectedTrack"
                         :track-name="tracks[selectedTrack].name"
-                        :expression="expression?.find((item) => item.track === selectedTrack)"
+                        :expression="expression?.find((item) => item.track === selectedTrack && (!editableMedia || item.source === currentAudio))"
                         :get-map="getBarMap"
                         :get-tick="currentTick"
                         :get-rate="currentRate"
@@ -3414,7 +3414,7 @@ export default defineComponent({
                             :bars="getBarMap()" :first-bar="editorBar" :changed-bar="changedBar"
                             :is-previewing="isPreviewing" :media-time="currentMediaTime"
                             @draft="draftMarks" @listen="listenToMark" @stop="stopPreview" @close="$router.push(`/tab/${tabID}`)" ref="syncEditor">
-                            <ListenPanel :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" is-video
+                            <ListenPanel :get-range="currentRange" :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" is-video
                                 :expression="expression" :open="openEar" :get-duration="videoDuration" @marks="foundMarks" @measured="setExpression" @busy="setListening" @parts="showParts"
                                 @forget="forgetExpression" ref="listenPanel" />
                         </SyncEditor>
@@ -3508,7 +3508,7 @@ export default defineComponent({
                 @close="closeSyncEditor"
                 ref="syncEditor"
             >
-                <ListenPanel :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" :is-video="isVideo"
+                <ListenPanel :get-range="currentRange" :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" :is-video="isVideo"
                     :expression="expression" :open="openEar" :get-duration="videoDuration" @marks="foundMarks" @measured="setExpression" @busy="setListening" @parts="showParts"
                     @forget="forgetExpression" ref="listenPanel" />
             </SyncEditor>

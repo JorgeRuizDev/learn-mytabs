@@ -2,7 +2,7 @@
 import { assert, assertAlmostEquals, assertEquals, assertRejects } from "jsr:@std/assert@^1.0.17";
 import { formatRoute, resolveMarks } from "../backend/sync-map.ts";
 import type { FoundBeat, Piece } from "../pitch-analyzer/pitch.ts";
-import { autoSync } from "../frontend/src/practice/auto-sync.ts";
+import { autoSync, marksOf } from "../frontend/src/practice/auto-sync.ts";
 import { BarMap, routeOf } from "../frontend/src/practice/bar-map.ts";
 import { MediaMap } from "../frontend/src/practice/media-map.ts";
 import { joinChunks, Origin } from "../frontend/src/practice/listener.ts";
@@ -116,4 +116,54 @@ Deno.test("sound captured in chunks says when it was heard, and is refused if a 
     assertEquals([channels[0].length, channels[0][15]], [70, 110]);
     assertEquals(joinChunks([...good, chunk(260)]), null);
     assertEquals(joinChunks([]), null);
+});
+
+Deno.test("a false match at a later refrain cannot reverse the clock or hide the following bars", () => {
+    const map = straight(90);
+    const beats = readBeats(map);
+    const stretch = (first: number, count: number, offset = 0) => ({
+        beats: beats.slice(first, first + count).map(({ time }, i) => ({ index: first + i, tab: time, time: time + offset })),
+        pace: 1,
+    });
+    const marks = marksOf(beats, [stretch(0, 40), stretch(300, 16, -130), stretch(60, 16), stretch(74, 16), stretch(140, 16), stretch(300, 20)], 180);
+    assertEquals(resolveMarks(marks, routeOf(map)).problems, []);
+    assertEquals(marks.at(-1)!.bar, 89);
+    assert(worst(map, marks, (time) => time) < 0.001);
+});
+
+Deno.test("a local match at an earlier repeat is revisited with all the captured audio", async () => {
+    const map = straight(60);
+    const beats = readBeats(map);
+    const heard = [0, 20, 40, 60, 80, 100].map((time, i) => ({
+        piece: { time, pcm: new Float32Array(20 * RATE) },
+        stretch: {
+            pace: 1,
+            beats: Array.from({ length: 40 }, (_, k) => {
+                const index = (i === 5 ? 2 : i) * 40 + k;
+                return { index, tab: beats[index].time, time: time + k / 2 };
+            }),
+        },
+    }));
+    let searches = 0;
+    const result = await autoSync(
+        beats,
+        {
+            duration: 120,
+            listen: () => {
+                throw Error("already heard");
+            },
+        },
+        RATE,
+        async (pieces) => {
+            searches++;
+            assertEquals(pieces.length, 6);
+            return beats.map(({ time }) => ({ time, confidence: 1 }));
+        },
+        undefined,
+        heard,
+    );
+    assertEquals(searches, 1);
+    assertEquals(result.doubtful, []);
+    assertEquals(result.marks.at(-1)!.bar, 59);
+    assert(worst(map, result.marks, (time) => time) < 0.001);
 });

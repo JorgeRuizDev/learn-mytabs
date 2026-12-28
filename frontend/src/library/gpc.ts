@@ -98,7 +98,8 @@ const strum = z.object({
             division: z.int().min(1).max(192),
             strokes: z.array(z.enum(strokes)).min(1).max(MAX_STEPS),
             accents: z.array(z.int().min(0).max(MAX_STEPS - 1)).max(MAX_STEPS).optional(),
-        }).refine((pattern) => pattern.strokes.length === stepCount(pattern) &&
+        }).refine((pattern) =>
+            pattern.strokes.length === stepCount(pattern) &&
             (pattern.accents?.every((i) => i < pattern.strokes.length && pattern.strokes[i] !== "none") ?? true), "The pattern does not fill its bar"),
     ).max(MAX_PATTERNS),
     assignments: z.array(z.object({
@@ -122,24 +123,31 @@ const span = z.tuple([milliseconds, milliseconds]).refine(([from, to]) => from <
 const expression = z.array(z.object({
     track: z.int().min(0).max(1000),
     source: z.string().min(1).max(540),
-    notes: z.array(z.object({
-        bar,
-        tick: z.int().min(0).max(1000000),
-        string: z.int().min(-1).max(16),
-        midi: z.int().min(0).max(140),
-        late: z.int().min(-100000).max(100000),
-        pace: z.number().positive().max(100),
-        curve: z.array(cents.nullable()).max(MAX_CURVE),
-        start: cents,
-        peak: cents,
-        end: cents,
-        bend: span.optional(),
-        release: span.optional(),
-        vibrato: z.object({ from: milliseconds, hz: z.number().positive().max(30), cents: z.int().min(0).max(600) }).optional(),
-        tremolo: z.object({ hz: z.number().positive().max(30), db: z.number().min(0).max(60) }).optional(),
-        confidence: z.number().min(0).max(1),
-        flags: z.array(z.string().max(32)).max(16),
-    })).max(MAX_MEASURED),
+    notes: z.array(
+        z.object({
+            bar,
+            tick: z.int().min(0).max(1000000),
+            string: z.int().min(-1).max(16),
+            midi: z.int().min(0).max(140),
+            late: z.int().min(-100000).max(100000),
+            pace: z.number().positive().max(100),
+            pass: z.int().min(0).max(10000).optional(),
+            durationMs: z.int().positive().max(31000).optional(),
+            startUncertain: z.boolean().optional(),
+            endUncertain: z.boolean().optional(),
+            estimated: z.array(span).max(MAX_CURVE).optional(),
+            curve: z.array(cents.nullable()).max(MAX_CURVE),
+            start: cents,
+            peak: cents,
+            end: cents,
+            bend: span.optional(),
+            release: span.optional(),
+            vibrato: z.object({ from: milliseconds, hz: z.number().positive().max(30), cents: z.int().min(0).max(600) }).optional(),
+            tremolo: z.object({ hz: z.number().positive().max(30), db: z.number().min(0).max(60) }).optional(),
+            confidence: z.number().min(0).max(1),
+            flags: z.array(z.string().max(32)).max(16),
+        }).refine((n) => !n.estimated?.some(([a, b]) => b >= n.curve.length || b - a > 4 || n.curve[a] === null || n.curve[b] === null)),
+    ).max(MAX_MEASURED),
 })).max(64).refine((all) => new Set(all.map(({ track }) => track)).size === all.length && countPoints(all) <= MAX_POINTS, "Repeated tracks or too many measurements");
 
 const practice = z.object({

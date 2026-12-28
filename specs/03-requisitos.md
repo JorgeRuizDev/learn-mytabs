@@ -127,7 +127,7 @@ Las prioridades de esta sección corresponden a la ampliación solicitada. El so
 | R74 | Imprescindible | 🟡 Parcial | Señalar la posición con un cursor animado que avanza de forma continua: una barra rectangular que cubre la nota en la tablatura y una línea vertical en la guía de rasgueo. Mantener legible lo que cubre. | F04, F28 · petición propia |
 | R75 | Deseable | ✅ Hecho | Consultar la digitación de un acorde al pasar el ratón por él o pulsarlo sobre la tablatura, sin detener ni mover la reproducción. | F05 · petición propia |
 | R76 | Deseable | ✅ Hecho | Proponer las marcas de una grabación al escucharla. Oír solo las partes necesarias, y más si se tocó sin claqueta. Señalar los compases dudosos y dejar revisar y corregir. | F24 · petición propia |
-| R77 | Deseable | ✅ Hecho | Medir en la grabación los bends, el vibrato y el trémolo escritos, guardarlos en el .gpc y mostrarlos en una línea que avanza con la tablatura, con lo escrito al lado. | F24, F28 · petición propia |
+| R77 | Deseable | ✅ Hecho | Medir altura, duración, solapes, bends, vibrato y trémolo por fragmento o pista completa. Guardar las medidas en el .gpc y mostrar la interpretación junto a la tablatura, con los tramos estimados identificados. | F24, F28 · petición propia |
 
 ## Requisitos no funcionales
 

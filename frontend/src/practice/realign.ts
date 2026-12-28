@@ -26,10 +26,10 @@ const NEAR = 2;
 export function fitness(report: Report): number {
     if (report.flags.includes("unreliable") || !Number.isFinite(report.confidence)) return 0;
     let fit = report.confidence;
-    // A wrong place hears another note, a jump to the next one, or the end of a bend before it. A tab can be
-    // wrong too, but not in every note of a bar.
-    const costs: Partial<Record<Report["flags"][number], number>> = { otherPitch: 0.3, jumps: 0.6, bendMissing: 0.6, bendUnwritten: 0.5, bendShape: 0.7, noAttack: 0.6 };
-    for (const flag of report.flags) fit *= costs[flag] ?? 1;
+    // Match the attack and the note, allowing the gesture to differ from the tab.
+    if (report.flags.includes("noAttack")) fit *= 0.45;
+    if (report.flags.includes("jumps")) fit *= 0.65;
+    if (report.flags.includes("otherPitch")) fit *= 0.4;
     return fit;
 }
 
@@ -50,42 +50,37 @@ export interface Placed {
 export async function realign(placed: Placed[], analyze: (notes: Note[]) => Promise<Report[]>, first?: Report[]): Promise<number[]> {
     if (!placed.length) return [];
     const base = first ?? await analyze(placed.map(({ note }) => note));
-    const groups = [...new Set(placed.map(({ group }) => group))];
-    const members = groups.map((group) => placed.flatMap((item, i) => item.group === group ? [i] : []));
+    const byGroup = new Map<number, number[]>();
+    placed.forEach(({ group }, i) => {
+        const list = byGroup.get(group);
+        if (list) list.push(i);
+        else byGroup.set(group, [i]);
+    });
+    const groups = [...byGroup.keys()];
+    const members = [...byGroup.values()];
     const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
     const steps = Array.from({ length: 2 * STEPS + 1 }, (_, i) => i - STEPS);
 
     // How well each bar sounds at each step. Null where it falls out of its piece.
     const scores: (number | null)[][] = members.map((list) => steps.map((step) => step === 0 ? mean(list.map((i) => fitness(base[i]))) : null));
     /** What each note sounds like at each step */
-    const heard = placed.map((): Map<number, Report> => new Map());
-    base.forEach((report, i) => heard[i].set(0, report));
+    const heard = placed.map(() => new Map<number, number>());
+    base.forEach((report, i) => heard[i].set(0, fitness(report)));
     const moved = (i: number, step: number): Note | null => {
         const { note, from, to } = placed[i];
         const shift = step * STEP_S;
         return note.start + shift >= from && note.end + shift <= to ? { ...note, start: note.start + shift, end: note.end + shift } : null;
     };
-    const tried: { group: number; step: number; index: number; note: Note }[] = [];
-    members.forEach((list, g) => {
-        if (scores[g][STEPS]! >= GOOD) return;
+    for (const [g, list] of members.entries()) {
+        if (scores[g][STEPS]! >= GOOD) continue;
         for (const step of steps) {
             if (!step) continue;
             const notes = list.map((i) => moved(i, step));
             if (notes.some((note) => !note)) continue;
-            notes.forEach((note, k) => tried.push({ group: g, step, index: list[k], note: note! }));
-        }
-    });
-    if (tried.length) {
-        const reports = await analyze(tried.map(({ note }) => note));
-        const sums = new Map<string, number[]>();
-        tried.forEach(({ group, step, index }, k) => {
-            heard[index].set(step, reports[k]);
-            const key = `${group} ${step}`;
-            sums.set(key, [...sums.get(key) ?? [], fitness(reports[k])]);
-        });
-        for (const [key, values] of sums) {
-            const [group, step] = key.split(" ").map(Number);
-            scores[group][step + STEPS] = mean(values);
+            // Only the score survives a trial. Release the curves before the next shift.
+            const values = (await analyze(notes as Note[])).map(fitness);
+            values.forEach((value, k) => heard[list[k]].set(step, value));
+            scores[g][step + STEPS] = mean(values);
         }
     }
 
@@ -108,6 +103,9 @@ export async function realign(placed: Placed[], analyze: (notes: Note[]) => Prom
             let previous = -1;
             if (g) {
                 best[g - 1].forEach((before, p) => {
+                    const last = placed[members[g - 1].at(-1)!].note.start;
+                    const next = placed[members[g][0]].note.start;
+                    if (last < next && last + steps[p] * STEP_S >= next + steps[s] * STEP_S) return;
                     const total = before - (isNext ? TURN * Math.abs(s - p) : 0);
                     if (total > value) [value, previous] = [total, p];
                 });
@@ -127,7 +125,12 @@ export async function realign(placed: Placed[], analyze: (notes: Note[]) => Prom
 
     // A phrase can be late from the middle of a bar: each note that still sounds wrong looks a bit around
     const near = (i: number) => [-NEAR, ...Array.from({ length: 2 * NEAR }, (_, k) => k - NEAR + 1)].map((d) => placedAt[i] + d).filter((step) => Math.abs(step) <= STEPS);
-    const unsure = placed.flatMap((_, i) => fitness(heard[i].get(placedAt[i])!) < GOOD ? [i] : []);
+    // Chord members share the bar shift. Searching separately can turn one
+    // attack into several or move a string to the next repetition.
+    const unsure = placed.flatMap(({ note }, i) => {
+        if (placed[i - 1]?.note.start === note.start || placed[i + 1]?.note.start === note.start) return [];
+        return heard[i].get(placedAt[i])! < GOOD ? [i] : [];
+    });
     const missing = unsure.flatMap((i) =>
         near(i).flatMap((step) => {
             const note = heard[i].has(step) ? null : moved(i, step);
@@ -136,18 +139,18 @@ export async function realign(placed: Placed[], analyze: (notes: Note[]) => Prom
     );
     if (missing.length) {
         const reports = await analyze(missing.map(({ note }) => note));
-        missing.forEach(({ index, step }, k) => heard[index].set(step, reports[k]));
+        missing.forEach(({ index, step }, k) => heard[index].set(step, fitness(reports[k])));
     }
     for (const i of unsure) {
         const own = placedAt[i];
-        const worthOf = (step: number) => fitness(heard[i].get(step)!) - AWAY * Math.abs(step - own);
+        const worthOf = (step: number) => heard[i].get(step)! - AWAY * Math.abs(step - own);
         let pick = own;
         for (const step of near(i)) {
             if (!heard[i].has(step)) continue;
             // Notes keep their order
             const start = placed[i].note.start + step * STEP_S;
-            const isInOrder = (i === 0 || placed[i - 1].group !== placed[i].group || start > placed[i - 1].note.start + placedAt[i - 1] * STEP_S) &&
-                (i === placed.length - 1 || placed[i + 1].group !== placed[i].group || start < placed[i + 1].note.start + placedAt[i + 1] * STEP_S);
+            const isInOrder = (i === 0 || start > placed[i - 1].note.start + placedAt[i - 1] * STEP_S) &&
+                (i === placed.length - 1 || start < placed[i + 1].note.start + placedAt[i + 1] * STEP_S);
             if (isInOrder && worthOf(step) > worthOf(pick) + (pick === own ? BETTER : 0)) pick = step;
         }
         placedAt[i] = pick;

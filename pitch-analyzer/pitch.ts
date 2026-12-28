@@ -6,6 +6,8 @@ export interface Note {
     end: number;
     /** Fretted note, before any bend. */
     midi: number;
+    /** Optional string identity for resolving successive attacks in a phrase. */
+    string?: number;
     /** Written bend in cents: first, farthest and last point. */
     bend?: [start: number, peak: number, end: number];
     vibrato?: boolean;
@@ -51,6 +53,11 @@ const fieldNames = [
 /** Times in seconds, pitches in cents over the written note. NaN when not found. */
 export type Report = Record<typeof fieldNames[number], number> & {
     flags: Flag[];
+    /** A boundary can be obscured by another instrument or the edge of a recording. */
+    startUncertain?: boolean;
+    endUncertain?: boolean;
+    /** One observed contour for multiple strings at the same attack. */
+    sharedPitch?: boolean;
     /** Cents, one point every `hop` seconds from `start`. NaN where there is no clear pitch. */
     curve: Float32Array;
 };

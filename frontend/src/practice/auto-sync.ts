@@ -63,12 +63,13 @@ function fit(points: { tab: number; time: number }[]): { pace: number; at: (tab:
 }
 
 /** Null when the tab was not recognized in the piece */
-function stretchOf(beats: TabBeat[], found: FoundBeat[], { time, pcm }: Piece, sampleRate: number): Stretch | null {
+function stretchOf(beats: TabBeat[], found: FoundBeat[], { time, pcm }: Piece, sampleRate: number, minimum = MIN_BEATS): Stretch | null {
     const inside = beats.flatMap((beat, index) => {
         const { time: at, confidence } = found[index];
         return confidence >= SURE && at >= time && at < time + pcm.length / sampleRate ? [{ index, tab: beat.time, time: at }] : [];
     });
-    return inside.length >= MIN_BEATS ? { beats: inside, pace: fit(inside).pace } : null;
+    if (inside.length < minimum || inside.some((p, i) => i > 0 && p.time <= inside[i - 1].time)) return null;
+    return { beats: inside, pace: fit(inside).pace };
 }
 
 /** What has been heard. With it, listening can go on later. */
@@ -124,7 +125,7 @@ function nextPiece(stretches: Stretch[], pieces: Piece[], sampleRate: number, du
     for (const { from, to } of gaps) {
         // Outside of what is known, the far end says the most
         const places = from >= after
-            ? [to - wanted - 2, (from + to - wanted) / 2]
+            ? [to - wanted - 2, (from + to - wanted) / 2, from + (to - from) * 0.75 - wanted / 2, from + (to - from) * 0.25 - wanted / 2]
             : to <= before
             ? [from, (from + to - wanted) / 2]
             : [0.5, 0.25, 0.75].map((part) => from + (to - from) * part - wanted / 2);
@@ -134,16 +135,42 @@ function nextPiece(stretches: Stretch[], pieces: Piece[], sampleRate: number, du
     return null;
 }
 
+/** Keep the best supported sequence of pieces. A repeated riff can match a
+ * different passage. Overlapping recordings can share a few boundary beats. */
+function ordered(stretches: Stretch[]): Stretch[] {
+    const paths: { score: number; chain: Stretch[] }[] = [];
+    for (const stretch of stretches) {
+        let best = { score: stretch.beats.length, chain: [stretch] };
+        for (const path of paths) {
+            const last = path.chain.at(-1)!.beats.at(-1)!;
+            const beats = stretch.beats.filter((b) => b.index > last.index && b.time > last.time);
+            if (beats.length < Math.min(MIN_BEATS, stretch.beats.length) || path.score + beats.length <= best.score) continue;
+            best = { score: path.score + beats.length, chain: [...path.chain, { beats, pace: fit(beats).pace }] };
+        }
+        paths.push(best);
+    }
+    return paths.sort((a, b) => b.score - a.score)[0]?.chain ?? [];
+}
+
 /** The fewest marks that tell the time of every known bar. */
 export function marksOf(beats: TabBeat[], stretches: Stretch[], duration: number): SyncMark[] {
-    const known = stretches.flatMap(({ beats: list }) =>
+    return simplify(beats, ordered(stretches), duration);
+}
+
+function simplify(beats: TabBeat[], stretches: Stretch[], duration: number): SyncMark[] {
+    const candidates = stretches.flatMap(({ beats: list }) =>
         list.flatMap(({ index, tab }, i) => {
             if (!beats[index].isFirst) return [];
             // Neighbors correct the error of a single beat
             const near = list.slice(Math.max(0, i - AROUND), i + AROUND + 1);
             return [{ index, tab, time: near.length > 3 ? fit(near).at(tab) : list[i].time }];
         })
-    ).filter(({ time }, i, all) => i === 0 || time > all[i - 1].time);
+    );
+    const known: typeof candidates = [];
+    for (const point of candidates) {
+        if (point.time < 0 || point.time > duration || Math.round(point.time * 1000) <= Math.round((known.at(-1)?.time ?? -1) * 1000)) continue;
+        known.push(point);
+    }
     if (!known.length) return [];
 
     // The metronome has no clicks outside the marks: they go from end to end of the tab when the recording does
@@ -151,8 +178,8 @@ export function marksOf(beats: TabBeat[], stretches: Stretch[], duration: number
     const lastIndex = beats.findLastIndex(({ isFirst }) => isFirst);
     const opening = fit(stretches[0].beats).at(firstBar.time);
     const closing = fit(stretches.at(-1)!.beats).at(beats[lastIndex].time);
-    if (known[0].index > 0 && opening >= 0 && opening < known[0].time) known.unshift({ index: 0, tab: firstBar.time, time: opening });
-    if (known.at(-1)!.index < lastIndex && closing <= duration && closing > known.at(-1)!.time) known.push({ index: lastIndex, tab: beats[lastIndex].time, time: closing });
+    if (known[0].index > 0 && opening >= 0 && opening <= known[0].time - 0.001) known.unshift({ index: 0, tab: firstBar.time, time: opening });
+    if (known.at(-1)!.index < lastIndex && closing <= duration && closing >= known.at(-1)!.time + 0.001) known.push({ index: lastIndex, tab: beats[lastIndex].time, time: closing });
 
     const kept = new Set([0, known.length - 1]);
     const split = (from: number, to: number) => {
@@ -220,9 +247,37 @@ export async function autoSync(
             item.stretch = stretchOf(beats, found, item.piece, sampleRate);
         }
     }
-    const marks = stretches().length ? marksOf(beats, stretches(), listener.duration) : [];
+    // A local search may have placed an earlier recording at a later repeat.
+    // Reconcile conflicting positions with all the audio already captured.
+    let matched = stretches();
+    if (matched.some((s, i) => i > 0 && s.beats[0].index <= matched[i - 1].beats.at(-1)!.index)) {
+        const found = await find(heard.map(({ piece }) => piece));
+        const joint = heard.map(({ piece }) => stretchOf(beats, found, piece, sampleRate, AROUND));
+        // A short run can extend a neighboring passage, but cannot anchor one
+        // on its own. Check each beat against the neighbor's local clock.
+        const supported = joint.flatMap((s, i) => {
+            if (!s) return [];
+            if (s.beats.length >= MIN_BEATS) return [s];
+            const agrees = [joint[i - 1], joint[i + 1]].some((neighbor) => {
+                if (!neighbor || neighbor.beats.length < MIN_BEATS) return false;
+                const clock = fit(neighbor.beats);
+                // Allow 2% drift across the gap, never more than a third of a beat.
+                const beat = (s.beats.at(-1)!.time - s.beats[0].time) / (s.beats.at(-1)!.index - s.beats[0].index);
+                return s.beats.every((b) => {
+                    const gap = Math.max(0, neighbor.beats[0].time - b.time, b.time - neighbor.beats.at(-1)!.time);
+                    return Math.abs(clock.at(b.tab) - b.time) < Math.min(beat / 3, GOOD_ERROR_S + 0.02 * gap);
+                });
+            });
+            return agrees ? [s] : [];
+        });
+        if (supported.length >= 2) {
+            matched = supported;
+        }
+    }
+    const consistent = ordered(matched);
+    const marks = simplify(beats, consistent, listener.duration);
     if (marks.length < 2) {
         throw new Error("The song was not recognized. Check that it is the same version as the tab, or place the marks by hand.");
     }
-    return { marks, doubtful: doubtfulBars(beats, stretches(), listener.duration), heard: seconds() };
+    return { marks, doubtful: doubtfulBars(beats, consistent, listener.duration), heard: seconds() };
 }

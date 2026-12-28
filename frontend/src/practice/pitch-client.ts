@@ -11,7 +11,9 @@ export class PitchClient {
 
     constructor() {
         this.worker.onmessage = ({ data }) => {
-            const { resolve, reject } = this.waiting.get(data.id)!;
+            const pending = this.waiting.get(data.id);
+            if (!pending) return;
+            const { resolve, reject } = pending;
             this.waiting.delete(data.id);
             if (data.error) reject(new Error(data.error));
             else resolve(data.result);
@@ -24,12 +26,8 @@ export class PitchClient {
         return this.ask({ cmd: "sync", pieces: pieces.map(({ time, pcm }) => ({ time, pcm })), sampleRate, events, beats }) as Promise<{ tuning: number; beats: FoundBeat[] }>;
     }
 
-    /**
-     * One result for each version of the same audio
-     * @param tuning Cents over the tab. NaN to find it from the notes without techniques.
-     */
-    analyze(pcm: Float32Array[], sampleRate: number, notes: Note[], tuning = NaN): Promise<{ tuning: number; notes: Report[] }[]> {
-        return this.ask({ cmd: "analyze", pcm, sampleRate, notes, tuning }) as Promise<{ tuning: number; notes: Report[] }[]>;
+    analyze(pcm: Float32Array[], sampleRate: number, notes: Note[], groups: number[], tuning: number): Promise<{ reports: Report[]; shifts: number[] }> {
+        return this.ask({ cmd: "analyze", pcm, sampleRate, notes, groups, tuning }) as Promise<{ reports: Report[]; shifts: number[] }>;
     }
 
     close(): void {
@@ -46,7 +44,12 @@ export class PitchClient {
         const id = ++this.last;
         return new Promise((resolve, reject) => {
             this.waiting.set(id, { resolve, reject });
-            this.worker.postMessage({ ...request, id });
+            try {
+                this.worker.postMessage({ ...request, id }, request.cmd === "analyze" ? request.pcm.map((channel) => channel.buffer as ArrayBuffer) : []);
+            } catch (error) {
+                this.waiting.delete(id);
+                reject(error);
+            }
         });
     }
 }

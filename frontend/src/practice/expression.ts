@@ -33,6 +33,11 @@ export type Span = [from: number, to: number];
 
 /** Pitches in cents over the fret. */
 export interface MeasuredNote {
+    pass?: number;
+    durationMs?: number;
+    startUncertain?: boolean;
+    endUncertain?: boolean;
+    estimated?: Span[];
     /** Written bar, zero-based, and ticks from its start */
     bar: number;
     tick: number;
@@ -67,6 +72,8 @@ export interface TrackExpression {
 
 /** A note to look for, with its place in the recording in seconds */
 export interface Target {
+    pass?: number;
+    position?: number;
     bar: number;
     written: WrittenNote;
     start: number;
@@ -90,26 +97,34 @@ export function targetsOf(
     timeAt: (tick: number) => number,
     duration: number,
     bars?: BarRange,
+    complete = false,
 ): { targets: Target[]; ranges: Range[]; bars: BarTargets[] } {
     const seen = new Set<number>();
     const targets: Target[] = [];
     const ranges: Range[] = [];
     const each: BarTargets[] = [];
-    for (const played of map.bars) {
-        if (seen.has(played.index) || (bars && (played.index < bars.from || played.index > bars.to))) continue;
+    for (const [position, played] of map.bars.entries()) {
+        if ((!complete && seen.has(played.index)) || (bars && (played.index < bars.from || played.index > bars.to))) continue;
         const all = notesOf(played.index).map((written) => {
             const start = played.start + written.tick;
             const [from, to] = [timeAt(start) / 1000, timeAt(start + written.ticks) / 1000];
-            return { bar: played.index, written, start: from, end: to, pace: written.ticks / Math.max(1, (to - from) * 1000) };
+            return {
+                bar: played.index,
+                ...(complete ? { pass: map.placeOf(played.start)!.pass, position } : {}),
+                written,
+                start: from,
+                end: to,
+                pace: written.ticks / Math.max(1, (to - from) * 1000),
+            };
         }).filter(({ start, end }) => start >= 0 && end > start && end <= duration);
-        const special = all.filter(({ written }) => hasTechnique(written));
+        const special = complete ? all : all.filter(({ written }) => hasTechnique(written));
         if (!special.length) continue;
         seen.add(played.index);
         const range = { from: Math.max(0, Math.min(...special.map(({ start }) => start)) - MARGIN_S), to: Math.min(duration, Math.max(...special.map(({ end }) => end)) + MARGIN_S) };
         const inside = all.filter(({ start, end }) => start >= range.from && end <= range.to);
         targets.push(...inside);
         ranges.push(range);
-        each.push({ bar: played.index, range, targets: inside });
+        each.push({ bar: played.index, position, range, targets: inside });
     }
     return { targets: targets.sort((a, b) => a.start - b.start), ranges: joinRanges(ranges), bars: each.sort((a, b) => a.range.from - b.range.from) };
 }
@@ -117,6 +132,7 @@ export function targetsOf(
 /** The notes of one written bar to measure, and what has to be heard for them */
 export interface BarTargets {
     bar: number;
+    position?: number;
     range: Range;
     targets: Target[];
 }
@@ -136,6 +152,7 @@ export function joinRanges(ranges: Range[]): Range[] {
 export interface Part {
     /** Written bars, zero-based, in the order they are played */
     bars: number[];
+    positions: number[];
     from: number;
     to: number;
     bends: number;
@@ -161,17 +178,30 @@ export function partsOf(bars: BarTargets[], measured: MeasuredNote[] = []): Part
         if (!open.length) return;
         const special = open.flatMap(({ bar, targets }) => targets.filter(({ written }) => hasTechnique(written)).map((target) => ({ bar, target })));
         const count = (has: (target: Target) => boolean) => special.filter(({ target }) => has(target)).length;
-        const done = special.filter(({ bar, target }) => measuredOf(measured, bar, target.written)).length;
+        const all = open.flatMap(({ targets }) => targets);
+        const reliable = (target: Target) => {
+            const note = measuredOf(measured, target.bar, target.written, target.pass);
+            return note && !note.flags.includes("uncertain");
+        };
+        const done = special.filter(({ target }) => reliable(target)).length;
+        const countMeasured = all.filter(reliable).length;
         const hearable = special.filter(({ target }) => target.written.bend || target.written.tremolo || target.end - target.start >= VIBRATO_S);
-        const reason = done === special.length ? "Measured before" : !hearable.length ? "Only short vibratos, too short to hear" : undefined;
+        const reason = !special.length
+            ? (countMeasured === all.length ? "Measured before" : "Plain notes")
+            : done === special.length
+            ? "Measured before"
+            : !hearable.length
+            ? "Only short vibratos, too short to hear"
+            : undefined;
         parts.push({
             bars: open.map(({ bar }) => bar),
+            positions: open.map(({ position, bar }) => position ?? bar),
             from: Math.min(...open.map(({ range }) => range.from)),
             to: Math.max(...open.map(({ range }) => range.to)),
             bends: count(({ written }) => written.bend),
             vibratos: count(({ written }) => written.vibrato),
             tremolos: count(({ written }) => written.tremolo),
-            measured: done,
+            measured: special.length ? done : countMeasured,
             isSuggested: !reason,
             reason,
         });
@@ -179,7 +209,11 @@ export function partsOf(bars: BarTargets[], measured: MeasuredNote[] = []): Part
     };
     for (const item of bars) {
         const last = open.at(-1);
-        if (last && (open.length >= PART_BARS || item.range.from - last.range.to >= JOIN_S || item.bar !== last.bar + 1)) close();
+        if (
+            last &&
+            (last.targets.some((t) => hasTechnique(t.written)) !== item.targets.some((t) => hasTechnique(t.written)) || open.length >= PART_BARS || item.range.from - last.range.to >= JOIN_S ||
+                item.bar !== last.bar + 1)
+        ) close();
         open.push(item);
     }
     close();
@@ -223,7 +257,7 @@ export function placeInPieces(pieces: { time: number; pcm: ArrayLike<number> }[]
 export function noteOf({ written }: Target, start: number, end: number): Note {
     const cents = written.line.map(([, value]) => value);
     const peak = cents.reduce((most, value) => Math.abs(value) > Math.abs(most) ? value : most, 0);
-    return { start, end, midi: written.midi, bend: written.bend ? [cents[0], peak, cents.at(-1)!] : undefined, vibrato: written.vibrato, tremolo: written.tremolo };
+    return { start, end, midi: written.midi, string: written.string, bend: written.bend ? [cents[0], peak, cents.at(-1)!] : undefined, vibrato: written.vibrato, tremolo: written.tremolo };
 }
 
 const isKnown = (...values: number[]) => values.every(Number.isFinite);
@@ -238,11 +272,11 @@ export function bestReport(reports: Report[]): Report {
 }
 
 /** What is kept of a note. Null when it cannot be trusted, or it is just a steady note as written. */
-export function keep(target: Target, start: number, report: Report): MeasuredNote | null {
+export function keep(target: Target, start: number, report: Report, complete = false): MeasuredNote | null {
     if (report.flags.includes("unreliable") || !isKnown(report.start, report.startCents, report.peakCents, report.endCents)) return null;
     const { written } = target;
     const has = (flag: Report["flags"][number]) => report.flags.includes(flag);
-    if (!hasTechnique(written)) {
+    if (!complete && !hasTechnique(written)) {
         // Without a whammy bar, a string only bends up
         const isBent = has("bendUnwritten") && report.peakCents > report.startCents - 20 && report.endCents > -50;
         if (report.confidence < UNWRITTEN_CONFIDENCE || (has("bendUnwritten") ? !isBent : !has("vibratoUnwritten"))) return null;
@@ -272,6 +306,20 @@ export function keep(target: Target, start: number, report: Report): MeasuredNot
         // A short note has no time for a vibrato to show
         flags: report.flags.filter((flag) => flag !== "noAttack" && !(flag === "vibratoMissing" && report.end - report.start < VIBRATO_S)),
     };
+    if (complete) {
+        note.pass = target.pass ?? 0;
+        note.durationMs = Math.max(1, Math.round((report.end - report.start) * 1000));
+        if (report.startUncertain) note.startUncertain = true;
+        if (report.endUncertain) note.endUncertain = true;
+        if (report.confidence < 0.7) {
+            note.flags = ["uncertain"];
+            if (report.sharedPitch) note.flags.push("unison");
+            return note;
+        }
+        // The contour is audible, but a discrepancy cannot be attributed to either string.
+        if (report.sharedPitch) note.flags = ["unison"];
+        if (!moves && !hasTechnique(written) && !has("vibratoUnwritten") && curve.every((c) => c !== null && Math.abs(c - note.start) < 15)) note.curve = [];
+    }
     if (moves) {
         note.bend = span(report.bendFrom, report.bendTo, report.peakCents - report.startCents);
         note.release = span(report.releaseFrom, report.releaseTo, report.peakCents - report.endCents);
@@ -290,11 +338,55 @@ export function keep(target: Target, start: number, report: Report): MeasuredNot
     return note;
 }
 
+/** Final attacks are known only after all blocks have returned. Work backwards
+ * in score order, using the recording clock (seconds) even across tempo changes. */
+export function reconcileStrings(rows: { time: number; measured?: MeasuredNote | null }[]): void {
+    const next = new Map<number, number>();
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const { time, measured: n } = rows[i];
+        if (!n?.durationMs || n.flags.includes("uncertain")) continue;
+        const start = time * 1000 + n.late / n.pace;
+        const stop = next.get(n.string);
+        const length = stop === undefined ? n.durationMs : Math.floor(stop - start);
+        if (length < n.durationMs) {
+            // Two attacks too close to resolve, or a gesture attributed to the
+            // next pluck. Keep the tentative curve without claiming a difference.
+            if (length < 60 || (n.bend?.[1] ?? 0) > length || (n.release?.[1] ?? 0) > length || (n.vibrato?.from ?? 0) >= length) {
+                n.confidence = Math.min(n.confidence, 0.55);
+                n.flags = ["uncertain"];
+                continue;
+            }
+            n.durationMs = length;
+            n.endUncertain = true;
+            n.curve = n.curve.slice(0, Math.ceil(length / CURVE_MS));
+            n.end = n.curve.findLast((c) => c !== null) ?? n.start;
+        }
+        next.set(n.string, start);
+    }
+}
+
+/** Bridge only short holes with compatible endpoints. Leave the raw samples null for statistics. */
+export function estimateGaps(note: MeasuredNote): void {
+    const spans: Span[] = [];
+    const { curve } = note;
+    for (let i = 1; i < curve.length; i++) {
+        if (curve[i] !== null || curve[i - 1] === null) continue;
+        let j = i;
+        while (j < curve.length && curve[j] === null) j++;
+        if (j < curve.length && j - i <= 3 && Math.abs(curve[j]! - curve[i - 1]!) < 55) spans.push([i - 1, j]);
+        i = j;
+    }
+    if (spans.length) note.estimated = spans;
+}
+
 /** Puts new measurements in the place of the old ones of the same bars. */
-export function mergeExpression(all: TrackExpression[], added: TrackExpression, bars: number[]): TrackExpression[] {
+export function mergeExpression(all: TrackExpression[], added: TrackExpression, bars: number[], passes?: Set<string>): TrackExpression[] {
     const replaced = new Set(bars);
     const before = all.find(({ track }) => track === added.track);
-    const notes = [...(before?.notes ?? []).filter(({ bar }) => !replaced.has(bar)), ...added.notes].sort((a, b) => a.bar - b.bar || a.tick - b.tick || a.string - b.string);
+    const notes = [...(before?.source === added.source ? before.notes : []).filter(({ bar, pass }) => !replaced.has(bar) || (passes && !passes.has(`${bar}:${pass ?? 0}`))), ...added.notes].sort((
+        a,
+        b,
+    ) => a.bar - b.bar || a.tick - b.tick || a.string - b.string);
     const others = all.filter((item) => item !== before);
     return notes.length ? [...others, { ...added, notes }].sort((a, b) => a.track - b.track) : others;
 }
@@ -318,13 +410,23 @@ export function barRuns(bars: number[]): string {
 }
 
 /** The measurement of a written note, if the score has not changed under it. */
-export function measuredOf(notes: MeasuredNote[], bar: number, written: WrittenNote): MeasuredNote | undefined {
-    return notes.find((note) => note.bar === bar && note.string === written.string && note.midi === written.midi && Math.abs(note.tick - written.tick) < 2);
+export function measuredOf(notes: MeasuredNote[], bar: number, written: WrittenNote, pass = 0): MeasuredNote | undefined {
+    return notes.find((note) => note.bar === bar && (note.pass ?? 0) === pass && note.string === written.string && note.midi === written.midi && Math.abs(note.tick - written.tick) < 2);
 }
 
 /** Ticks from the written start, and cents. Null where there is no clear pitch. */
 export function measuredLine(note: MeasuredNote): [tick: number, cents: number | null][] {
-    return note.curve.map((cents, i) => [note.late + i * CURVE_MS * note.pace, cents]);
+    const end = note.late + (note.durationMs ?? note.curve.length * CURVE_MS) * note.pace;
+    if (!note.curve.length) return note.durationMs ? [[note.late, note.start], [end, note.end]] : [];
+    const line: [number, number | null][] = note.curve.map((cents, i) => [note.late + i * CURVE_MS * note.pace, cents]);
+    for (const [a, b] of note.estimated ?? []) {
+        const first = note.curve[a];
+        const last = note.curve[b];
+        if (first === null || last === null || last === undefined || first === undefined) continue;
+        for (let i = a + 1; i < b; i++) line[i][1] = first + (last - first) * (i - a) / (b - a);
+    }
+    if (note.durationMs && line.at(-1)![0] < end) line.push([end, line.at(-1)![1]]);
+    return line;
 }
 
 /** Cents of a line at a tick. Written lines go straight from point to point. */
@@ -334,6 +436,7 @@ export function centsAt(line: (LinePoint | [number, number | null])[], tick: num
     if (next === 0) return line[0][1];
     if (next < 0) return line.at(-1)![1];
     const [[a, from], [b, to]] = [line[next - 1], line[next]];
+    if (tick === b) return to;
     return from === null || to === null ? null : from + ((to - from) * (tick - a)) / Math.max(1e-6, b - a);
 }
 
@@ -365,7 +468,8 @@ const FLAGS: Record<string, (note: MeasuredNote, written: WrittenNote) => string
 /** What to say of a measured note. */
 export function factsOf(note: MeasuredNote, written: WrittenNote): Fact[] {
     const facts: Fact[] = [];
-    const length = note.curve.length * CURVE_MS;
+    const length = note.durationMs ?? note.curve.length * CURVE_MS;
+    if (note.flags.includes("uncertain")) return [];
     if (note.bend) {
         const [from, to] = note.bend;
         facts.push({
@@ -374,13 +478,13 @@ export function factsOf(note: MeasuredNote, written: WrittenNote): Fact[] {
             from,
             to: note.release?.[0] ?? Math.max(to, length),
         });
-    } else if (Math.abs(note.start) >= 40) {
+    } else if (Math.abs(note.start) >= 40 && !note.flags.includes("otherPitch")) {
         facts.push({ name: "Bend", text: `${note.start < 0 ? "−" : "+"}${tones(note.start)} from the start`, from: 0, to: note.release?.[0] ?? length });
     }
     if (note.release) facts.push({ name: "Release", text: `${tones(note.peak - note.end)} in ${speed(note.peak - note.end, note.release)}`, from: note.release[0], to: note.release[1] });
     if (note.vibrato) facts.push({ name: "Vibrato", text: `${note.vibrato.hz} per second, ±${note.vibrato.cents} cents`, from: note.vibrato.from, to: length });
     if (note.tremolo) facts.push({ name: "Tremolo", text: `${note.tremolo.hz} per second, ±${note.tremolo.db} dB`, from: 0, to: length });
     const others = note.flags.flatMap((flag) => FLAGS[flag]?.(note, written) ?? []);
-    if (others.length) facts.push({ name: "Tab", text: others.join("; "), from: 0, to: length });
+    if (others.length) facts.push({ name: "Tab", text: others.join(" · "), from: 0, to: length });
     return facts;
 }

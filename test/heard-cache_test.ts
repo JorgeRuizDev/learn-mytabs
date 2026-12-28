@@ -26,16 +26,34 @@ Deno.test("a piece heard before is given again, also a part of it, and can be cl
     assertEquals((await HeardStore.open("youtube-other", RATE)).ranges, []);
     assertEquals((await HeardStore.open("youtube-abc", 2000)).ranges, []);
 
-    assertEquals(await heardBytes(), 4000 * 2 * 2);
+    const bytes = await heardBytes();
+    assert(bytes > 0 && bytes <= 4000 * 2 * 2);
+    if (typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined") assert(bytes < 4000 * 2 * 2);
     await clearHeard();
     assertEquals(await heardBytes(), 0);
     assertEquals((await HeardStore.open("youtube-abc", RATE)).ranges, []);
 });
 
+Deno.test("the cache reads old PCM and preserves samples across full-scale jumps", async () => {
+    await clearHeard();
+    const cache = await caches.open("mytabs-heard");
+    const origin = typeof location === "undefined" ? "http://heard.local" : location.origin;
+    await cache.put(`${origin}/heard/audio-old/1000/0-2-1`, new Response(new Int16Array([-32767, 32767])));
+    const legacy = await HeardStore.open("audio-old", RATE);
+    assertEquals((await legacy.get(0, 0.002))!.pcm, new Float32Array([-1, 1]));
+    const pcm = Float32Array.from({ length: 1000 }, (_, i) => i % 2 ? 1 : -1);
+    await legacy.put({ time: 1, pcm, sides: [] });
+    assertEquals((await legacy.get(1, 1))!.pcm, pcm);
+    await clearHeard();
+});
+
 Deno.test("a mono piece stays mono", async () => {
     await clearHeard();
     const store = await HeardStore.open("audio-1", RATE);
-    await store.put({ time: 0, pcm: new Float32Array(500).fill(0.25), sides: [] });
+    const pcm = new Float32Array(500).fill(0.25);
+    const saving = store.put({ time: 0, pcm, sides: [] });
+    structuredClone(pcm, { transfer: [pcm.buffer] });
+    await saving;
     const piece = (await store.get(0, 0.5))!;
     assertEquals(piece.sides, []);
     assertAlmostEquals(piece.pcm[0], 0.25, 1e-4);

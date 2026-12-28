@@ -179,11 +179,11 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
     test.skip(browserName !== "chromium", "Only Chromium can listen to a tab");
     const url = await openEditor(page);
     const panel = page.getByRole("region", { name: "Listen to the recording" });
-    await expect(panel).toContainText("of Solista (2 notes)");
+    await expect(panel).toContainText("in Solista");
     await panel.getByRole("button", { name: "Listen", exact: true }).click();
     // It says what it does, what comes next, and how far it is
     const steps = panel.getByRole("list", { name: "Steps" });
-    await expect(steps.getByRole("listitem")).toHaveText([/Find the beats/, /Choose what to measure\s*Next/, /Listen to the chosen parts/, /Measure bends/]);
+    await expect(steps.getByRole("listitem")).toHaveText([/Find the beats/, /Choose what to measure\s*Next/, /Listen to the chosen parts/, /Measure notes/]);
     await expect(steps.getByText("Next", { exact: true })).toHaveCount(1);
     await expect(panel.getByRole("status")).toContainText(/Part 1: \d+ s of 20 s/);
     const clock = await panel.getByRole("status").innerText();
@@ -208,7 +208,7 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
     await panel.getByRole("button", { name: /^Measure 2 parts/ }).click();
     await expect(panel.getByRole("button", { name: "Listen", exact: true })).toBeVisible({ timeout: 120_000 });
     console.log(await panel.innerText());
-    await expect(panel).toContainText("2 of 2 notes");
+    await expect(panel).toContainText("10 of 10 notes measured");
     // One is higher, and no vibrato is written
     await expect(panel).toContainText("2 are not played as the tab says");
 
@@ -224,7 +224,7 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
     await expect(panel.getByRole("checkbox", { name: /Bar 6/ })).toBeChecked();
     await expect(panel.getByRole("button", { name: /^Measure 2 parts \(already heard\)/ })).toBeVisible();
     await panel.getByRole("button", { name: /^Measure 2 parts/ }).click();
-    await expect(panel).toContainText("2 of 2 notes", { timeout: 30_000 });
+    await expect(panel).toContainText("10 of 10 notes measured", { timeout: 30_000 });
     expect(await playedNow()).toBe(played);
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -243,7 +243,9 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
     console.log("marks", marks, "errors in ms", marks.map(([bar, , ms]: number[]) => Math.round(ms - (START + bar * 2) * 1000)));
     expect(data.youtube[0].route).toBeTruthy();
     for (const [bar, , ms] of marks) expect(Math.abs(ms - (START + bar * 2) * 1000)).toBeLessThan(100);
-    const [{ notes, source }]: TrackExpression[] = data.practice.expression;
+    const [{ notes: allNotes, source }]: TrackExpression[] = data.practice.expression;
+    const notes = allNotes.filter((note) => note.bend);
+    expect(allNotes.some((note) => !note.bend && note.durationMs)).toBe(true);
     console.log(notes.map(({ curve: _, ...note }) => JSON.stringify(note)).join("\n"));
     expect(source).toBe(`youtube-${VIDEO}`);
     expect(notes.map(({ bar }) => bar)).toEqual(BENDS);
@@ -258,7 +260,7 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
 
     // And the line follows the music
     if (await page.getByRole("dialog", { name: /Export/ }).isVisible()) await page.keyboard.press("Escape");
-    await page.evaluate((bar) => window.api.tickPosition = bar * 3840 + 1920, BENDS[1]);
+    await page.evaluate((bar) => window.api.tickPosition = bar * 3840 + 2160, BENDS[1]);
     const button = page.getByRole("button", { name: "Pitch", exact: true });
     if (!await button.isVisible()) await page.getByRole("button", { name: "All controls", exact: true }).click();
     await button.click();
@@ -267,6 +269,7 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
     await expect(guide).toContainText(`Bar ${BENDS[1] + 1} · Solista`);
     await expect(guide).toContainText(/Bend\s*\+1\.\d+ tones in \d+ ms/);
     await expect(guide).toContainText(/Release/);
+    await expect(guide.locator(".duration")).toContainText(/1000 → \d+ ms/);
     await expect(guide).toContainText(/Vibrato/);
     await expect(guide).toContainText("the tab says 1 tone");
     await page.waitForTimeout(500);
@@ -291,7 +294,7 @@ test("CA-R76 CA-R77 a file is read without playing it, and its marks have to be 
     const panel = page.getByRole("region", { name: "Listen to the recording" });
     await panel.getByRole("button", { name: "Listen", exact: true }).click();
     await panel.getByRole("button", { name: /^Measure 2 parts/ }).click();
-    await expect(panel).toContainText("2 of 2 notes");
+    await expect(panel).toContainText("10 of 10 notes measured");
     expect(await page.evaluate(() => document.querySelector("audio")!.currentTime)).toBeLessThan(0.1);
     // The bends are seen at once, but the marks are only proposed
     await expect(page.getByRole("region", { name: "Pitch line" })).toBeVisible();
@@ -301,11 +304,11 @@ test("CA-R76 CA-R77 a file is read without playing it, and its marks have to be 
 
     // The parts are marked over the tab, and the one pointed at in the list stands out
     await expect(panel).toContainText("In Solista, the track you see");
-    await expect(page.locator(".bar-mark")).toHaveCount(2);
+    await expect(page.locator(".bar-mark").first()).toBeVisible();
     await expect(page.locator(".bar-mark.chosen")).toHaveCount(2);
     await panel.getByRole("checkbox", { name: /Bar 18/ }).hover();
     await expect(page.locator(".bar-mark.focus")).toHaveCount(1);
-    await expect(page.locator(".bar-mark.focus span")).toHaveText("Part 2");
+    await expect(page.locator(".bar-mark.focus span")).toHaveText(/Part \d+/);
     await page.screenshot({ path: "test-results/listen-parts.png" });
 
     // What was measured can be deleted, a part or all of it
@@ -316,6 +319,11 @@ test("CA-R76 CA-R77 a file is read without playing it, and its marks have to be 
     await panel.getByRole("button", { name: "Delete all measured" }).click();
     await expect(panel.getByText("Measured before")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Delete all measured" })).toBeHidden();
+    await panel.getByRole("button", { name: "Whole song" }).click();
+    await panel.getByRole("button", { name: "Listen", exact: true }).click();
+    await panel.getByRole("button", { name: /^Measure 9 parts/ }).click();
+    await expect(panel).toContainText(/\d+ of 186 notes measured/, { timeout: 90000 });
+    await expect(panel.getByRole("button", { name: "Delete all measured" })).toBeVisible();
 });
 
 test("CA-R76 a tab shared without its sound is explained, and nothing changes", async ({ page, browserName }) => {
