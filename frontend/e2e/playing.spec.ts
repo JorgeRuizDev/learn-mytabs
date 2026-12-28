@@ -4,6 +4,29 @@ import { extendLoopTo } from "./helpers.ts";
 import { button, type FakeMicrophone, listen, marks, mic, open, panel, play, value } from "./microphone.ts";
 import { simulatedApi } from "./video.ts";
 
+test("R44 a part of the app that does not load is said, and tried again without a reload", { annotation: { type: "expect-errors" } }, async ({ page }) => {
+    await open(page);
+    // page.route does not see the files of a worklet
+    await page.evaluate(() => {
+        const { addModule } = AudioWorklet.prototype;
+        const asked: string[] = (window as any).asked = [];
+        AudioWorklet.prototype.addModule = function (url) {
+            if (!String(url).includes("listen-worklet")) return addModule.call(this, url);
+            asked.push(String(url));
+            return addModule.call(this, asked.length === 1 ? "http://127.0.0.1:1/listen-worklet.js" : url);
+        };
+    });
+    await button(page, "Listen").click();
+    await expect(panel(page).getByRole("alert")).toContainText("could not be loaded");
+    expect(await page.evaluate(() => (window as any).mic.tracks.every((track: MediaStreamTrack) => track.readyState === "ended"))).toBe(true);
+    await panel(page).getByRole("button", { name: /^Listen to my instrument/ }).click();
+    await expect(panel(page)).toContainText("No signal");
+    await expect(panel(page).getByRole("alert")).toHaveCount(0);
+    // The browser would not ask again for the same address
+    const asked: string[] = await page.evaluate(() => (window as any).asked);
+    expect(new Set(asked).size).toBe(2);
+});
+
 test("CA-R44 without permission, then the levels, another input, and a cable that comes out", async ({ page }) => {
     test.setTimeout(60_000);
     await open(page);

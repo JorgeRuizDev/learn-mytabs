@@ -53,6 +53,23 @@ export async function outputName(): Promise<string> {
 }
 
 const loaded = new WeakMap<BaseAudioContext, Promise<void>>();
+let failures = 0;
+
+/** Once per context. The browser remembers a file that failed, so the next try needs another address. */
+async function loadWorklet(context: BaseAudioContext): Promise<void> {
+    const loading = loaded.get(context) ?? context.audioWorklet.addModule(failures ? `${workletUrl}?try=${failures}` : workletUrl);
+    loaded.set(context, loading);
+    try {
+        await loading;
+    } catch (error) {
+        if (loaded.get(context) === loading) {
+            loaded.delete(context);
+            failures++;
+        }
+        console.error(error);
+        throw new ListenError("A part of the app could not be loaded. Check that its server is running and turn Listen on again. If it goes on, reload the page.");
+    }
+}
 
 export class Capture {
     /** Of the input in use */
@@ -101,10 +118,7 @@ export class Capture {
             if (!context) {
                 throw new ListenError("The browser gives no sound to this page.");
             }
-            if (!loaded.has(context)) {
-                loaded.set(context, context.audioWorklet.addModule(workletUrl));
-            }
-            await loaded.get(context);
+            await loadWorklet(context);
             if (run !== this.run) {
                 return false;
             }
