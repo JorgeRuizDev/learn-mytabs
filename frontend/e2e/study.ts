@@ -63,6 +63,21 @@ export function sungScore(): Uint8Array<ArrayBuffer> {
     return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
 }
 
+/** Sections that start on muted notes and harmonics, whose texts go over the same beat. */
+export function mutedScore(): Uint8Array<ArrayBuffer> {
+    const settings = new Settings();
+    const muted = Array(8).fill("3.6{pm}.8").join(" ");
+    const score = importer.ScoreLoader.loadAlphaTex(
+        [
+            '\\title "Apagada"',
+            '\\track "Guitarra" {instrument 30} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)',
+            Array.from({ length: 12 }, (_, i) => `${i % 4 ? "" : '\\section "Instrumental" '}${i % 4 === 2 ? "3.6{pm ph 12}.4 3.6.4 3.6.4 3.6.4" : muted}`).join(" | "),
+        ].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}
+
 /** Score A of specs/05: 4/4 at 120 and, from bar 5, 3/4 at 90. The guitar rests in bar 3. */
 export function scoreA(): Uint8Array<ArrayBuffer> {
     const four = "3.3.4 3.3.4 3.3.4 3.3.4";

@@ -17,7 +17,7 @@ import { readPreview } from "../practice/preview.ts";
 import { BarMap, loopLabel, readBarMap, routeOf } from "../practice/bar-map.ts";
 import { setupBeatCursor } from "../practice/beat-cursor.ts";
 import { setupStringNames } from "../practice/string-names.ts";
-import { readTextChords, separateChordNames, setupChordMarks } from "../practice/chord-marks.ts";
+import { readTextChords, separateTexts, setupChordMarks } from "../practice/chord-marks.ts";
 import { prepareLyrics, setupLyrics } from "../practice/lyrics.ts";
 import { CueGuide } from "../practice/cue-guide.ts";
 import { expandCues } from "../practice/cues.ts";
@@ -2306,8 +2306,9 @@ export default defineComponent({
                         // Room between the notes, and between the lines of text over them
                         stretchForce: 1.5,
                         effectBandPaddingBottom: 4,
-                        systemPaddingTop: 8,
-                        systemPaddingBottom: 6,
+                        // Between one line of bars and the next
+                        systemPaddingTop: 14,
+                        systemPaddingBottom: 10,
                     },
                 });
 
@@ -2318,7 +2319,7 @@ export default defineComponent({
                 this.applyPaper();
                 setupBeatCursor(this.api);
                 setupStringNames(alphaTab.Environment, alphaTab.model.Font.withFamilyList(['"Archivo Variable"', "Arial"], 13, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
-                separateChordNames(alphaTab.Environment, alphaTab.NotationElement.EffectChordNames);
+                separateTexts(alphaTab);
                 setupChordMarks(this.$refs.bassTabContainer, this.api, alphaTab.NotationElement.EffectChordNames, {
                     press: this.toggleChord,
                     enter: (chord) => this.isOpenChord(chord) || this.showChord(chord),

@@ -84,14 +84,25 @@ export function findChords(api: alphaTab.AlphaTabApi, chordNames: number): Found
 }
 
 /**
- * alphaTab puts what starts on the same beat in one line, so a chord was written
- * over the name of its section. A line of its own prevents it.
+ * alphaTab puts in one line what starts on the beat where something else ends, so a
+ * chord or a "P.M." was written over the name of its section. What has words gets a
+ * line of its own.
  */
-export function separateChordNames(Environment: unknown, chordNames: number): void {
-    const { defaultRenderers = [] } = Environment as { defaultRenderers?: { effectBands: { effect: { notationElement: number } }[] }[] };
+export function separateTexts(library: object): void {
+    const { Environment, NotationElement: names } = library as Pick<typeof alphaTab, "NotationElement"> & { Environment?: unknown };
+    const elements = [
+        names.EffectChordNames,
+        names.EffectMarker,
+        names.EffectPalmMute,
+        names.EffectHarmonics,
+        names.EffectPickSlide,
+        names.EffectOttavia,
+        names.EffectFreeTime,
+    ];
+    const { defaultRenderers = [] } = (Environment ?? {}) as { defaultRenderers?: { effectBands: { effect: { notationElement: number } }[] }[] };
     for (const { effectBands } of defaultRenderers) {
         for (const { effect } of effectBands ?? []) {
-            if (effect.notationElement === chordNames) {
+            if (elements.includes(effect.notationElement)) {
                 Object.defineProperty(effect, "canShareBand", { value: false, configurable: true });
             }
         }
