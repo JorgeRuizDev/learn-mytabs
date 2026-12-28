@@ -4,7 +4,7 @@ import type { Section } from "../practice/gpc-editor.ts";
 
 const props = defineProps<{ section: Section }>();
 const dialog = ref<HTMLDialogElement>();
-const title = computed(() => ({ youtube: "YouTube", cues: "Cues", strumming: "Strumming" })[props.section]);
+const title = computed(() => ({ youtube: "YouTube", cues: "Cues", pitch: "Pitch", strumming: "Strumming" })[props.section]);
 </script>
 
 <template>
@@ -21,6 +21,12 @@ const title = computed(() => ({ youtube: "YouTube", cues: "Cues", strumming: "St
             <p><strong>Add a mark.</strong> Find a moment in the video, select a note and press Mark now. For a repeated bar, check the pass.</p>
             <p><strong>Fine-tune a mark.</strong> Select its row or radio button. Use − for an earlier video time and + for a later one. The note stays in place. Listen to mark starts one played bar earlier.</p>
             <p><strong>Navigate.</strong> Double-click a bar to play from there. The three buttons on either side of the speed selector jump 0.5, 1 or 3 seconds, starting from the centre.</p>
+        </template>
+        <template v-else-if="section === 'pitch'">
+            <p><strong>Choose a note.</strong> Click a note with a dot in the score, or use ‹ and ›. Green was heard clearly, amber should be checked, blue was edited. Next to check jumps to the next amber one.</p>
+            <p><strong>Correct it.</strong> Grey is what was heard and green is what is kept and shown while rehearsing. Drag a point, or select it and use the arrows. Double-click the line to add a point, and press Delete to remove one.</p>
+            <p><strong>Clean up.</strong> It throws away wrong octaves and lonely readings, finds the bend, the release and the vibrato again, and draws a smooth curve without jumps. Clean up all does it for every note of the track that was not edited by hand.</p>
+            <p><strong>Listen.</strong> Hear the shape plays the green curve alone. Play the bar plays the recording from that bar.</p>
         </template>
         <template v-else>
             <p><strong>Select bars.</strong> Click a bar, Ctrl-click or ⌘-click to add or remove one, or Shift-click for a range. On touchscreens, turn on Select multiple and tap each bar.</p>

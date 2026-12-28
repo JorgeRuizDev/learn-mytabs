@@ -38,14 +38,48 @@ export default defineComponent({
         findCues: { type: Function as PropType<(file?: File) => Promise<(CueCandidate & { isLost: boolean })[]>>, required: true },
         /** Changes when the times do, to show them again */
         version: { type: String, required: true },
+        /** A cue clicked on the score */
+        focus: { type: Object as PropType<{ id: string; at: number } | null>, default: null },
     },
-    emits: ["change", "installed", "close"],
+    emits: ["change", "installed", "close", "selected"],
     data() {
-        return { leadUnits, voices, selected: "", newLabel: "", installing: null as number | null, notice: "",
+        return {
+            leadUnits,
+            voices,
+            selected: this.focus?.id ?? "",
+            newLabel: "",
+            installing: null as number | null,
+            notice: "",
+            dismissed: false,
             /** Texts found in a score, null when not importing */
-            found: null as (CueCandidate & { isLost: boolean; isChosen: boolean })[] | null };
+            found: null as (CueCandidate & { isLost: boolean; isChosen: boolean })[] | null,
+        };
+    },
+    watch: {
+        focus(focus: { id: string } | null) {
+            if (focus) this.selected = focus.id;
+            this.dismissed = false;
+        },
+        selected: {
+            immediate: true,
+            handler(id: string) {
+                this.$emit("selected", id);
+            },
+        },
+        // Another bar on the score: a new cue there, unless the open one is in it
+        selectedBars(bars: number[]) {
+            this.dismissed = false;
+            if (this.cue && !bars.some((bar) => this.assigned.some((place) => place.bar === bar))) this.selected = "";
+        },
     },
     computed: {
+        /** Cues that could also go in the selected bars */
+        reusable(): Cue[] {
+            return this.sorted.filter((cue) => cuePlacements(cue).some(({ bar }) => !this.selectedBars.includes(bar))).slice(0, 6);
+        },
+        isHere(): boolean {
+            return !!this.cue && this.assigned.some((place) => place.bar === this.cursorBar);
+        },
         sorted(): Cue[] {
             return sortCues(this.cues);
         },
@@ -198,6 +232,11 @@ export default defineComponent({
             const copy = { ...JSON.parse(JSON.stringify(cue)), id: crypto.randomUUID(), source: undefined };
             this.selected = copy.id;
             this.$emit("change", this.cues.toSpliced(this.cues.indexOf(cue) + 1, 0, copy));
+        },
+        /** An existing cue in the selected bars too */
+        reuse(cue: Cue) {
+            this.selected = cue.id;
+            this.assignBars();
         },
         remove(cue: Cue) {
             this.$emit("change", this.cues.filter(({ id }) => id !== cue.id));
@@ -392,6 +431,46 @@ export default defineComponent({
             </li>
         </ul>
         <p class="hint" role="status" v-if="notice">{{ notice }}</p>
+
+        <!-- Under the selected bar on the score -->
+        <Teleport v-if="selectedBars.length && !dismissed" defer to="#score-popover">
+            <div class="score-popover rehearsal-dark" role="dialog" :aria-label="isHere ? `Cue ${cue!.label}` : 'New cue'" @keydown.esc="dismissed = true">
+                <div class="pop-header">
+                    <strong>{{ isHere ? `Cue · bar ${cursorBar + 1}` : selectedBars.length === 1 ? `Bar ${cursorBar + 1}` : `${selectedBars.length} bars` }}</strong>
+                    <button type="button" class="btn-close btn-close-white" aria-label="Close" @click="dismissed = true"></button>
+                </div>
+                <template v-if="isHere && cue">
+                    <label class="pop-field">Text<TextField class="form-control form-control-sm" maxlength="512" :value="cue.label" @commit="$event && update({ label: $event })" /></label>
+                    <div class="pop-row">
+                        <label class="pop-field">Clicks before<select class="form-select form-select-sm" :value="cue.clicks" @change="setClicks(Number(valueOf($event)))">
+                            <option v-for="count in clickChoices" :key="count" :value="count">{{ count || "None" }}</option>
+                        </select></label>
+                        <label class="choice"><input type="checkbox" class="form-check-input" :checked="cue.voice" @change="update({ voice: isChecked($event) })" /> Say it aloud</label>
+                    </div>
+                    <p class="pop-hint" role="status" v-if="summary || problem">{{ problem || summary }}</p>
+                    <div class="pop-actions">
+                        <button type="button" class="btn btn-sm btn-primary" @click="hear(cue)">Listen</button>
+                        <button type="button" class="btn btn-sm btn-secondary" v-if="availableBars.length"
+                            @click="assignBars()">Use in {{ availableBars.length === 1 ? `bar ${availableBars[0] + 1}` : `${availableBars.length} bars` }}</button>
+                        <button type="button" class="btn btn-sm btn-secondary danger"
+                            @click="assigned.length > 1 ? unassign(cursorBar) : remove(cue)">{{ assigned.length > 1 ? `Remove from bar ${cursorBar + 1}` : "Delete" }}</button>
+                    </div>
+                    <p class="pop-hint">More options in the Cues panel.</p>
+                </template>
+                <template v-else>
+                    <form class="pop-new" @submit.prevent="add()">
+                        <input class="form-control form-control-sm" aria-label="What comes" placeholder="What comes, such as Chorus" maxlength="512" required v-model.trim="newLabel" />
+                        <button class="btn btn-sm btn-primary" :disabled="!newLabel">Add</button>
+                    </form>
+                    <template v-if="reusable.length">
+                        <p class="pop-hint">Or use one that is already here:</p>
+                        <div class="pop-chips">
+                            <button v-for="item in reusable" :key="item.id" type="button" class="chip" @click="reuse(item)">+ {{ item.label }}</button>
+                        </div>
+                    </template>
+                </template>
+            </div>
+        </Teleport>
         <div class="footer">
             <button type="button" class="btn btn-sm btn-link" @click="find()">Import from score…</button>
         </div>
@@ -399,6 +478,88 @@ export default defineComponent({
 </template>
 
 <style scoped lang="scss">
+.score-popover {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translateX(-50%);
+    width: 300px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+    font-size: .9rem;
+    .pop-header {
+        display: flex;
+        align-items: center;
+
+
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .pop-field {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        flex: 1;
+        font-size: .8rem;
+        color: var(--muted);
+    }
+    .pop-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        .choice {
+            padding-bottom: 6px;
+            white-space: nowrap;
+        }
+    }
+    .pop-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        .btn {
+            min-height: 34px;
+        }
+    }
+    .pop-new {
+        display: flex;
+        gap: 6px;
+        .btn {
+            min-height: 34px;
+        }
+    }
+    .pop-hint {
+        margin: 0;
+        font-size: .78rem;
+        color: var(--muted);
+    }
+    .pop-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .chip {
+        min-height: 30px;
+        padding: 0 10px;
+        border: 1px solid #c2410c;
+        border-radius: 15px;
+        background: transparent;
+        color: #f5b38a;
+        font-size: .8rem;
+    }
+    .danger {
+        color: #f0a08c;
+    }
+}
+
 .cue-panel {
     padding: 0 16px 16px;
     color: var(--ink);
@@ -499,7 +660,6 @@ small,
     padding: 12px;
     border-radius: 3px;
     background: var(--raised);
-
 }
 
 dialog {

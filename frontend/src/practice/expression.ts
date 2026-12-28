@@ -55,7 +55,10 @@ export interface MeasuredNote {
     end: number;
     bend?: Span;
     release?: Span;
-    vibrato?: { from: number; hz: number; cents: number };
+    /** `to` only when it was drawn by hand */
+    vibrato?: { from: number; to?: number; hz: number; cents: number };
+    /** Milliseconds and cents of a shape drawn by hand. The curve is made from them. */
+    keys?: [ms: number, cents: number][];
     tremolo?: { hz: number; db: number };
     /** 0 to 1 */
     confidence: number;

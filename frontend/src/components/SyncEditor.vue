@@ -12,6 +12,8 @@ export default defineComponent({
     components: { NumberField },
     props: {
         direct: { type: Boolean, default: false },
+        /** The selected mark was chosen on the score: its actions open there */
+        pinned: { type: Boolean, default: false },
         selectedIndex: { type: Number, default: 0 },
         note: { type: Object as PropType<{ bar: number; position: number } | null>, default: null },
         media: { type: Object as PropType<StoredSync & { simpleSync: number }>, required: true },
@@ -24,12 +26,12 @@ export default defineComponent({
         /** Where the recording is, in milliseconds */
         mediaTime: { type: Function as PropType<() => number>, required: true },
     },
-    emits: ["preview", "stop", "confirm", "close", "draft", "listen", "select"],
+    emits: ["preview", "stop", "confirm", "close", "draft", "listen", "select", "play", "unpin"],
     data() {
         // A new video has a zero offset, but no user mark at 00:00.
         const marks = this.media.syncMethod === "advanced" ? parseMarks(this.media.advancedSync).marks :
             this.direct && !this.media.simpleSync ? [] : [{ bar: 0, pass: 0, position: 0, ms: this.media.simpleSync }];
-        return { marks, next: { bar: this.firstBar, pass: 0, position: 0 }, hasListened: false, needsPass: false, videoOffsets, listening: -1 };
+        return { marks, next: { bar: this.firstBar, pass: 0, position: 0 }, hasListened: false, needsPass: false, videoOffsets, listening: -1, dismissed: false };
     },
     computed: {
         activeIndex(): number {
@@ -50,9 +52,17 @@ export default defineComponent({
         },
     },
     watch: {
+        // A new selection opens its actions again
+        pinned() {
+            this.dismissed = false;
+        },
+        selectedIndex() {
+            this.dismissed = false;
+        },
         note: {
             immediate: true,
             handler(note: { bar: number; position: number } | null) {
+                this.dismissed = false;
                 if (!note) return;
                 const { bar, position } = note;
                 const ms = this.mediaTime();
@@ -128,6 +138,9 @@ export default defineComponent({
             const selected = this.activeIndex - Number(index < this.activeIndex);
             this.$emit("select", Math.min(selected, Math.max(0, this.marks.length - 1)));
             this.changed();
+        },
+        timeOf(ms: number) {
+            return `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(3).padStart(6, "0")}`;
         },
         shift(ms: number) {
             this.marks = this.marks.map((mark) => ({ ...mark, ms: mark.ms + ms }));
@@ -225,12 +238,41 @@ export default defineComponent({
             </tbody>
         </table>
 
-        <Teleport v-if="direct && selectedMark" to="#mark-adjustments">
-            <div class="offsets" role="group" :aria-label="`Video adjustment for mark ${activeIndex + 1} in milliseconds`">
-                <span>Mark {{ activeIndex + 1 }} · Bar {{ selectedMark.bar + 1 }} · Video {{ selectedMark.ms }} ms</span>
-                <button v-for="ms in videoOffsets" :key="ms" type="button" class="btn btn-secondary"
-                    :aria-label="`Video ${ms < 0 ? 'earlier' : 'later'} by ${Math.abs(ms)} ms for mark ${activeIndex + 1}`"
-                    @click="nudge(ms)">{{ ms < 0 ? "−" : "+" }}{{ Math.abs(ms) }}</button>
+        <!-- The actions of the selection, under it on the score -->
+        <Teleport v-if="direct && !dismissed && (pinned ? selectedMark : note)" defer to="#score-popover">
+            <div class="score-popover rehearsal-dark" role="dialog" :aria-label="pinned && selectedMark ? `Mark ${activeIndex + 1}` : 'New mark'">
+                <div class="pop-header">
+                    <strong
+                        v-if="pinned && selectedMark">Mark · bar {{ selectedMark.bar + 1 }}<template v-if="hasRepeats">, pass {{ selectedMark.pass + 1 }}</template>, beat {{ beatOf(selectedMark) }}</strong>
+                    <strong v-else>Bar {{ next.bar + 1 }}, beat {{ beatOf(next) }}</strong>
+                    <button type="button" class="btn-close btn-close-white" aria-label="Close" @click='dismissed = true; $emit("unpin")'></button>
+                </div>
+                <template v-if="pinned && selectedMark">
+                    <div class="pop-time">{{ timeOf(selectedMark.ms) }}</div>
+                    <div class="pop-steps" role="group" :aria-label="`Video adjustment for mark ${activeIndex + 1} in milliseconds`">
+                        <button v-for="ms in [-50, -10, 10, 50]" :key="ms" type="button" class="btn btn-secondary"
+                            :aria-label="`Video ${ms < 0 ? 'earlier' : 'later'} by ${Math.abs(ms)} ms for mark ${activeIndex + 1}`"
+                            @click="nudge(ms)">{{ ms < 0 ? "−" : "+" }}{{ Math.abs(ms) }}</button>
+                    </div>
+                    <div class="pop-actions">
+                        <button type="button" class="btn btn-primary" @click="listen(selectedMark, activeIndex)">{{ isPreviewing && listening === activeIndex ? "Stop" : "Listen to mark" }}</button>
+                        <button type="button" class="btn btn-secondary danger" @click="remove(selectedMark)">Delete</button>
+                    </div>
+                    <p class="pop-hint">Alt + ← / → moves it 10 ms. The note stays in place.</p>
+                </template>
+                <template v-else>
+                    <label v-if="hasRepeats && needsPass" class="pop-pass">Pass
+                        <select class="form-select form-select-sm" value="" @change="next.pass = Number(($event.target as HTMLSelectElement).value); needsPass = false">
+                            <option value="" disabled>Choose</option>
+                            <option v-for="i in bars.bars.filter(item => item.index === next.bar).length" :key="i" :value="i - 1">{{ i }}</option>
+                        </select>
+                    </label>
+                    <div class="pop-actions">
+                        <button type="button" class="btn btn-primary" :disabled="needsPass || !barOfMark(bars, next)" @click="markNow()">Mark now <kbd>M</kbd></button>
+                        <button type="button" class="btn btn-secondary" @click='$emit("play", next.bar)'>Play from the bar</button>
+                    </div>
+                    <p class="pop-hint">Press Mark now on the beat while the video plays. The next bar is then ready.</p>
+                </template>
             </div>
         </Teleport>
         <div v-if="!direct" class="buttons" role="group" aria-label="Move all the marks">
@@ -322,6 +364,78 @@ export default defineComponent({
     .mark-actions {
         flex: 1 1 100%;
         .btn { padding: 4px 10px; font-size: .85rem; }
+    }
+}
+
+.score-popover {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translateX(-50%);
+    width: 290px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+    font-size: .9rem;
+    .pop-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .pop-time {
+        font-size: 1.3rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 8px;
+    }
+    .pop-steps {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+        margin-bottom: 8px;
+        .btn {
+            min-height: 36px;
+            padding: 4px 2px;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+    .pop-actions {
+        display: flex;
+        gap: 6px;
+        .btn {
+            min-height: 38px;
+        }
+        .btn-primary {
+            flex: 1;
+        }
+    }
+    .pop-pass {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .pop-hint {
+        margin: 8px 0 0;
+        font-size: .78rem;
+        color: var(--muted);
+    }
+    .danger {
+        color: #f0a08c;
+    }
+    kbd {
+        margin-left: 4px;
+        padding: 0 4px;
+        font-size: .7rem;
+        background: rgb(0 0 0 / 20%);
+        color: inherit;
     }
 }
 

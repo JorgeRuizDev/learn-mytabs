@@ -1,6 +1,6 @@
 import type { Clip, GpcChanges } from "../library/files.ts";
 
-export const sections = ["youtube", "cues", "strumming"] as const;
+export const sections = ["youtube", "cues", "pitch", "strumming"] as const;
 export type Section = typeof sections[number];
 
 export function editorSection(id: string, query: unknown): Section {

@@ -20,7 +20,7 @@ import { setupStringNames } from "../practice/string-names.ts";
 import { readTextChords, separateChordNames, setupChordMarks } from "../practice/chord-marks.ts";
 import { prepareLyrics, setupLyrics } from "../practice/lyrics.ts";
 import { CueGuide } from "../practice/cue-guide.ts";
-import { expandCues } from "../practice/cues.ts";
+import { cuePlacements, expandCues, positionTicks } from "../practice/cues.ts";
 import { setupCueMarks } from "../practice/cue-marks.ts";
 import { setupBarMarks } from "../practice/bar-marks.ts";
 import { editorSection, EditorSession, sections } from "../practice/gpc-editor.ts";
@@ -60,6 +60,9 @@ import RehearsalBar from "../ui/rehearsal/RehearsalBar.vue";
 import SettingsPanel from "../ui/rehearsal/SettingsPanel.vue";
 import TopBar from "../ui/rehearsal/TopBar.vue";
 import SyncEditor from "../components/SyncEditor.vue";
+import PitchEditor from "../components/PitchEditor.vue";
+import SyncTimeline from "../components/SyncTimeline.vue";
+import { reviewState } from "../practice/pitch-shape.ts";
 import TrackMixer from "../components/TrackMixer.vue";
 
 const alphaTab = await import("@coderline/alphatab");
@@ -141,6 +144,8 @@ export default defineComponent({
         StrumEditor,
         StrumGuide,
         SyncEditor,
+        PitchEditor,
+        SyncTimeline,
         TopBar,
         TrackMixer,
     },
@@ -224,6 +229,14 @@ export default defineComponent({
             selectedPattern: "",
             selectedNote: null,
             selectedMark: 0,
+            /** The note shown in the Pitch section, and its recording */
+            pitchFocus: null,
+            /** The selected mark was chosen on the score or in the list: its actions open on the score */
+            pinned: false,
+            /** The cue chosen on the score, for the Cues panel */
+            cueFocus: null,
+            selectedCue: "",
+            pitchSource: "",
             videoJumps: [-3000, -1000, -500, 500, 1000, 3000],
             videoURL: "",
             editorError: "",
@@ -303,6 +316,55 @@ export default defineComponent({
         },
         strumBook() {
             return this.editor?.draft.strum ?? this.tab.practice?.strum ?? { patterns: [], assignments: [] };
+        },
+
+        /**
+         * The marks of the open video over the score. Drift is how far a mark is from the line between
+         * the marks on either side, in milliseconds: a mark far from it was probably pressed late or early.
+         */
+        syncPins() {
+            if (!this.editing || this.section !== "youtube" || !this.isVideo || !this.editor) return [];
+            const video = this.editor.draft.youtube.find((item) => "youtube-" + item.videoID === this.currentAudio);
+            if (!video || video.syncMethod !== "advanced") return [];
+            const { marks } = parseMarks(video.advancedSync);
+            const drift = new Map();
+            const ticks = new Map();
+            const resolved = resolveMarks(marks, routeOf(this.getBarMap()));
+            if (resolved.points.length === resolved.marks.length) {
+                resolved.points.forEach((point, i) => {
+                    ticks.set(`${resolved.marks[i].bar}:${resolved.marks[i].pass}:${resolved.marks[i].position}`, point.tick);
+                    const [before, after] = [resolved.points[i - 1], resolved.points[i + 1]];
+                    if (!before || !after || after.tick === before.tick) return;
+                    const expected = before.ms + ((after.ms - before.ms) * (point.tick - before.tick)) / (after.tick - before.tick);
+                    const { bar, pass, position } = resolved.marks[i];
+                    drift.set(`${bar}:${pass}:${position}`, point.ms - expected);
+                });
+            }
+            return marks.map((mark) => {
+                const key = `${mark.bar}:${mark.pass}:${mark.position}`;
+                return { ...mark, drift: drift.get(key) ?? null, tick: ticks.get(key) ?? null };
+            });
+        },
+
+        /** A flag over the score for each place of each cue, in the Cues section */
+        cueFlags() {
+            if (!this.editing || this.section !== "cues" || !this.api?.score) return [];
+            const count = new Map();
+            return this.tab.cues.flatMap((cue) =>
+                cuePlacements(cue).filter(({ status }) => status === "ok").map(({ bar }) => {
+                    const length = this.api.score.masterBars[bar]?.calculateDuration() || 1;
+                    const row = count.get(bar) ?? 0;
+                    count.set(bar, row + 1);
+                    return { id: cue.id, bar, row, label: cue.label, clicks: cue.clicks, off: !cue.enabled, position: Math.min(1, positionTicks(cue.position) / length) };
+                })
+            );
+        },
+
+        /** The measured notes of the track in the Pitch section, to mark them in the score */
+        measuredDots() {
+            if (this.section !== "pitch") return [];
+            const item = this.expression?.find(({ track, source }) => track === this.selectedTrack && source === this.pitchSource);
+            return (item?.notes ?? []).map((note) => ({ bar: note.bar, tick: note.tick, string: note.string, state: reviewState(note) }));
         },
 
         /** Bends as played, by track. Null where they cannot be kept. */
@@ -986,8 +1048,11 @@ export default defineComponent({
             this.editorError = "";
             this.section = editorSection(this.tabID, value);
             this.selectedNote = null;
+            this.pinned = false;
+            this.showCueMarks();
             if (this.section === "youtube" && !this.isVideo && this.youtubeList.length) this.audioYoutube(this.youtubeList[0].videoID);
-            if (this.section !== "youtube") {
+            // The Pitch section plays the measured recording, if it is open
+            if (this.section !== "youtube" && !(this.section === "pitch" && this.currentAudio !== "synth")) {
                 this.pause();
                 this.currentAudio = "synth";
             }
@@ -999,7 +1064,21 @@ export default defineComponent({
             this.selectedNote = null;
         },
 
+        /** Keys on the score for the marks */
+        markCommand(name) {
+            const editor = this.$refs.syncEditor;
+            if (!editor) return;
+            if (name === "mark") {
+                if (this.selectedNote && !editor.needsPass) editor.markNow();
+            } else if (this.pinned) editor.nudge(name === "earlier" ? -10 : 10);
+        },
+
+        barLength(bar) {
+            return this.api.score.masterBars[bar]?.calculateDuration() ?? 1;
+        },
+
         selectEditorNote(bar, position) {
+            this.pinned = false;
             this.editorBar = bar;
             this.selectedNote = { bar, position };
         },
@@ -1047,6 +1126,10 @@ export default defineComponent({
             this.editor.change({ youtube: this.youtubeList.map((video) => video.videoID === updated.videoID ? updated : video) });
             this.editorError = "";
             this.showDraft();
+        },
+
+        seekVideo(ms) {
+            this.moveVideo(ms - this.currentMediaTime());
         },
 
         moveVideo(ms) {
@@ -1170,7 +1253,8 @@ export default defineComponent({
         },
 
         showCueMarks() {
-            this.cueMarks?.show(this.editing || this.setting.showCueMarks ? this.tab.cues : []);
+            // In the Cues section the score shows flags that can be clicked instead
+            this.cueMarks?.show(this.editing ? (this.section === "cues" ? [] : this.tab.cues) : this.setting.showCueMarks ? this.tab.cues : []);
         },
 
         /** Start again from where the cursor is: every cue can come again. */
@@ -3275,6 +3359,9 @@ export default defineComponent({
             <div class="score-host">
                 <div ref="bassTabContainer" v-pre></div>
                 <EditorSelection v-if="editing && ready && barCount" :api="api" :track="selectedTrack" :count="barCount" :section="section" :book="strumBook"
+                    :measured="measuredDots" :focus="pitchFocus" :pins="syncPins" :selected-pin="pinned ? selectedMark : -1"
+                    :flags="cueFlags" :selected-flag="selectedCue" @cue="(id) => cueFocus = { id, at: Date.now() }"
+                    @pin="selectedMark = $event; pinned = true" @command="markCommand"
                     @note="selectEditorNote" @select="selectEditorBar" @play="playEditorBar" />
             </div>
         </div>
@@ -3314,14 +3401,14 @@ export default defineComponent({
             <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
         </div>
 
-        <aside :class="{ 'editor-panel rehearsal-dark': editing, 'has-video': editing && isVideo && section === 'youtube' }">
+        <aside :class="{ 'editor-panel rehearsal-dark': editing, 'has-video': editing && isVideo && (section === 'youtube' || section === 'pitch') }">
             <template v-if="editing && editor">
                 <input class="resize-panel" type="range" min="25" max="78" v-model.number="panelHeight" aria-label="Panel height" />
                 <div class="tool-selector">
                     <nav aria-label="Editing tools">
                         <button v-for="tool in sectionsList" :key="tool" type="button" class="btn"
                             :aria-pressed="section === tool" @click="$router.replace({ query: { ...$route.query, section: tool } })">
-                            {{ tool === "youtube" ? "YouTube" : tool === "cues" ? "Cues" : "Strumming" }}
+                            {{ tool === "youtube" ? "YouTube" : tool === "cues" ? "Cues" : tool === "pitch" ? "Pitch" : "Strumming" }}
                         </button>
                     </nav>
                     <EditorHelp :section="section" />
@@ -3344,7 +3431,8 @@ export default defineComponent({
                     <span v-if="actualVideoRate && actualVideoRate !== videoRate" role="status" :title="`Playing at ×${actualVideoRate}`">×{{ actualVideoRate }}</span>
                 </div>
             </template>
-            <CornerDock v-show="!editing || (section === 'youtube' && isVideo)" :side="cornerSide" :empty="!hasMediaCorner && !isGuideShown" :has-both="hasWideCorner" @height="dockHeight = $event"
+            <CornerDock v-show="!editing || ((section === 'youtube' || section === 'pitch') && isVideo)" :side="cornerSide" :empty="!hasMediaCorner && !isGuideShown" :has-both="hasWideCorner"
+                @height="dockHeight = $event"
                 @move='updateView("cornerSide", cornerSide === "right" ? "left" : "right")' @mousedown="keepFocus">
                 <div class="guides" v-if="!editing && isGuideShown && ready">
                     <PitchGuide
@@ -3400,7 +3488,6 @@ export default defineComponent({
                     <audio ref="audioPlayer" class="player" controls v-show='currentAudio.startsWith("audio-")' hidden></audio>
                 </div>
             </CornerDock>
-            <div v-if="editing" id="mark-adjustments"></div>
             <div class="editor-content" v-if="editing && editor" @scroll.passive="editorScroll">
                 <p class="editor-error" role="alert" v-if="editorError">{{ editorError }}</p>
                 <p class="editor-error" role="alert" v-if="mediaProblem && section === 'youtube'">
@@ -3409,8 +3496,11 @@ export default defineComponent({
                 </p>
                 <fieldset v-if="ready && barCount" :disabled="saving">
                     <template v-if="section === 'youtube'">
+                        <SyncTimeline v-if="isVideo && mediaSource && syncPins.length" :pins="syncPins" :bars="getBarMap().bars" :duration-ms="videoDuration() * 1000"
+                            :selected="pinned ? selectedMark : -1" :now="currentMediaTime" @pin="selectedMark = $event; pinned = true" @seek="seekVideo" />
                         <SyncEditor v-if="isVideo && youtube.videoID && mediaSource" :key="currentAudio + editorRevision"
-                            :media="youtube" direct :note="selectedNote" :selected-index="selectedMark" @select="selectedMark = $event"
+                            :media="youtube" direct :note="selectedNote" :selected-index="selectedMark" :pinned="pinned" @select="selectedMark = $event; pinned = true"
+                            @play="playEditorBar" @unpin="pinned = false"
                             :bars="getBarMap()" :first-bar="editorBar" :changed-bar="changedBar"
                             :is-previewing="isPreviewing" :media-time="currentMediaTime"
                             @draft="draftMarks" @listen="listenToMark" @stop="stopPreview" @close="$router.push(`/tab/${tabID}`)" ref="syncEditor">
@@ -3435,9 +3525,18 @@ export default defineComponent({
                     </template>
                     <CuePanel v-if="section === 'cues'" :key="editorRevision"
                         :cues="tab.cues" :tracks="tracks" :map="getBarMap()" :cursor-bar="editorBar" :selected-bars="selectedBars"
-                        :timing="cueTiming" :preview="previewCue" :add-clip="addClip" :clip-name="clipName"
+                        :timing="cueTiming" :preview="previewCue" :add-clip="addClip" :clip-name="clipName" :focus="cueFocus" @selected="selectedCue = $event"
                         :version="cueVersion" :find-cues="findCues" @change="setCues" @installed="prepareVoices()"
                         @close="$router.push(`/tab/${tabID}`)" />
+                    <template v-if="section === 'pitch'">
+                        <select class="form-select" aria-label="Track" :value="selectedTrack" @change="changeTrack(Number($event.target.value))">
+                            <option v-for="track in tracks" :key="track.id" :value="track.id">{{ track.name }}</option>
+                        </select>
+                        <PitchEditor :expression="expression ?? []" :saved="editor.saved.expression" :track="selectedTrack" :track-name="tracks[selectedTrack].name"
+                            :source="currentAudio" :note="selectedNote" :notes-of="notesOf" :bar-length="barLength"
+                            @change="editor.change({ expression: $event })" @focus="(bar, tick) => pitchFocus = { bar, tick }" @play="playEditorBar"
+                            @source="audioYoutube($event.slice(8))" @shown="pitchSource = $event" />
+                    </template>
                     <template v-if="section === 'strumming'">
                         <select class="form-select" aria-label="Track" :value="selectedTrack" @change="changeTrack(Number($event.target.value))">
                             <option v-for="track in tracks" :key="track.id" :value="track.id">{{ track.name }}</option>
@@ -3744,10 +3843,6 @@ export default defineComponent({
         .player-container {
             width: min(100%, 356px);
         }
-    }
-    #mark-adjustments {
-        order: 1;
-        flex: none;
     }
     .video-speed,
     .video-speed label {
