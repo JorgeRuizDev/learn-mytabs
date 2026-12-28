@@ -11,6 +11,7 @@ RUN mkdir -p /app/dist && chown -R deno:deno /app/dist
 USER deno
 COPY --chown=deno:deno ./frontend /app/frontend
 COPY --chown=deno:deno ./backend/common.ts ./backend/sync-map.ts /app/backend/
+COPY --chown=deno:deno ./pitch-analyzer/pitch.ts /app/pitch-analyzer/
 WORKDIR /app/frontend
 RUN deno install && \
     deno task build

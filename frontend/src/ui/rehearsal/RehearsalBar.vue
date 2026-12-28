@@ -150,6 +150,7 @@ const tools = computed<Control[]>(() => {
                 { kind: "button", key: "cues", label: "Cues", icon: "comment", command: "cues", panel: "cues", pressed: s.cues, value: s.cueCount ? String(s.cueCount) : "" },
                 { kind: "button", key: "strum", label: "Strumming", icon: "guitar", command: "strumming", panel: "strum", pressed: s.strumming },
                 { kind: "button", key: "listen", label: "Listen", icon: "microphone", command: "listen", panel: "listen", pressed: s.listening, value: s.listenResult, detail: "Compares what you play with the score" },
+                { kind: "button", key: "pitch", label: "Pitch", icon: "wave-square", command: "pitch", pressed: s.pitch, detail: "Bends, vibrato and tremolo as a line" },
             ] as ButtonControl[]
             : []),
         { kind: "button", key: "audio", label: "Audio", caption: s.source, panel: "audio", icon: "headphones" },
@@ -225,7 +226,7 @@ watch(() => props.panel, async (panel) => {
     if (panel === "sections") popup.value?.querySelector<HTMLElement>("[aria-current]")?.focus();
 });
 watch(() => props.state.hasCues, resize);
-watch([narrow, () => props.state.compact, () => props.state.video, () => props.state.strumming], () => {
+watch([narrow, () => props.state.compact, () => props.state.video, () => props.state.strumming, () => props.state.pitch], () => {
     if (!narrow.value && props.panel === "more") emit("update:panel", null);
     nextTick(place);
 });
@@ -400,6 +401,10 @@ defineExpose({ closeWithFocus, place });
     :deep(.caption) {
         max-width: 90px;
     }
+}
+
+@media (min-width: 1310px) {
+    .toolbar { --button-width: 72px; }
 }
 
 @media (min-width: 1440px) {

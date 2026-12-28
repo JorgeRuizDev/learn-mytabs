@@ -18,6 +18,7 @@ export type Command =
     | "cues"
     | "strumming"
     | "listen"
+    | "pitch"
     | "resize"
     | "stepBpm"
     | "bpm"
@@ -66,6 +67,7 @@ export interface ToolbarState {
     listening: boolean;
     /** Notes in time of the last lap, empty without any */
     listenResult: string;
+    pitch: boolean;
 }
 
 /** In semitones */

@@ -97,6 +97,15 @@ export default defineComponent({
                 this.needsPass = this.bars.bars.filter(({ index }) => index === this.next.bar).length > 1;
             }
         },
+        /** Marks that were found by listening */
+        show(marks: SyncMark[]) {
+            this.marks = marks.map((mark) => ({ ...mark }));
+        },
+        /** The same, still to be checked and confirmed */
+        replace(marks: SyncMark[]) {
+            this.show(marks);
+            this.changed();
+        },
         /** Works while it plays: press it on the beat and the next bar is ready. */
         markNow() {
             const ms = Math.round(this.mediaTime());
@@ -156,6 +165,7 @@ export default defineComponent({
             <strong>Sync marks</strong>
             <button type="button" class="btn-close" aria-label="Close" @click='$emit("close")'></button>
         </div>
+        <slot />
         <p class="hint" v-if="direct">Select a note and press Mark now. Double-click a bar to play from there.</p>
         <p class="hint" v-else>Choose a time, select a note and press Mark now.</p>
         <p class="warning" v-if="changedBar !== null" role="status">

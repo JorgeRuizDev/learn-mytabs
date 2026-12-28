@@ -31,6 +31,20 @@ onBeforeUnmount(() => size.disconnect());
     flex-direction: column;
     align-items: flex-end;
     max-width: 100vw;
+    max-height: calc(100dvh - var(--bar-height));
+
+    // Keep the video at its full size. On a short screen the guides share
+    // the remaining space and scroll independently of the player.
+    :deep(.guides:has(.pitch-guide)) {
+        min-height: 0;
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+
+    .move,
+    :deep(.player-container) {
+        flex: none;
+    }
 
     &.right {
         right: 0;
@@ -49,10 +63,6 @@ onBeforeUnmount(() => size.disconnect());
 
         &.left {
             flex-direction: row-reverse;
-        }
-
-        :deep(.player-container) {
-            flex: none;
         }
 
         .move {

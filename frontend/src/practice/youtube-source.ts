@@ -128,6 +128,8 @@ export class YoutubeSource implements MediaSource {
     target = 0;
     private wantedRate = 1;
     private isSilenced = false;
+    /** It is being heard by parts, and nothing else moves it */
+    private isLocked = false;
     private isStarting = false;
     private videoID = "";
     private isCued = false;
@@ -175,6 +177,7 @@ export class YoutubeSource implements MediaSource {
                 return player.getPlaybackRate();
             },
             set playbackRate(value) {
+                if (source.isLocked) return;
                 source.wantedRate = value;
                 player.setPlaybackRate(value);
                 source.checkRate();
@@ -184,27 +187,57 @@ export class YoutubeSource implements MediaSource {
             },
             // The volume is set in YouTube's own player. Ours only silences it.
             set masterVolume(value) {
+                if (source.isLocked) return;
                 if ((value === 0) !== source.isSilenced) {
                     source.isSilenced = value === 0;
                     source.isSilenced ? player.mute() : player.unMute();
                 }
             },
-            seekTo: (ms) => this.seek(ms),
+            seekTo: (ms) => {
+                if (!this.isLocked) this.seek(ms);
+            },
             play: () => {
-                if (!this.followingVideo) this.play();
+                if (!this.followingVideo && !this.isLocked) this.play();
             },
             pause: () => {
-                clearTimeout(this.startTimer);
-                clearTimeout(this.cueTimer);
-                if (this.isStarting) {
-                    this.isStarting = false;
-                    this.cancelledAt = performance.now();
-                }
-                if (this.isLoaded) {
-                    player.pauseVideo();
-                }
+                if (!this.isLocked) this.halt();
             },
         };
+    }
+
+    /**
+     * While it is heard by parts, only the one who listens moves it: the score, its controls and the shortcuts
+     * do nothing to it. It plays at normal speed and with sound.
+     */
+    lock(): { playFrom(ms: number): void; pause(): void } {
+        this.isLocked = true;
+        this.wantedRate = 1;
+        this.player.setPlaybackRate(1);
+        this.isSilenced = false;
+        this.player.unMute();
+        return {
+            playFrom: (ms) => {
+                this.seek(ms);
+                this.play();
+            },
+            pause: () => this.halt(),
+        };
+    }
+
+    unlock(): void {
+        this.isLocked = false;
+    }
+
+    private halt(): void {
+        clearTimeout(this.startTimer);
+        clearTimeout(this.cueTimer);
+        if (this.isStarting) {
+            this.isStarting = false;
+            this.cancelledAt = performance.now();
+        }
+        if (this.isLoaded) {
+            this.player.pauseVideo();
+        }
     }
 
     open(videoID: string, rate: number): void {

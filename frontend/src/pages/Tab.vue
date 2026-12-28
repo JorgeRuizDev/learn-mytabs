@@ -5,7 +5,7 @@ import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { editSong, recordAccess, serverMode } from "../library/store.ts";
 import { inspectScore } from "../import-tab.ts";
-import { checkClip, editableFields, openLocal, saveGpc, saveFile, saveLocalSync } from "../library/files.ts";
+import { checkClip, editableFields, openLocal, saveFile, saveGpc, saveLocalSync } from "../library/files.ts";
 import { isLoggedIn } from "../auth-client.js";
 import { connectSocketIO } from "../socket.ts";
 import { getKeySignature } from "../util.ts";
@@ -22,7 +22,8 @@ import { prepareLyrics, setupLyrics } from "../practice/lyrics.ts";
 import { CueGuide } from "../practice/cue-guide.ts";
 import { expandCues } from "../practice/cues.ts";
 import { setupCueMarks } from "../practice/cue-marks.ts";
-import { EditorSession, editorSection, sections } from "../practice/gpc-editor.ts";
+import { setupBarMarks } from "../practice/bar-marks.ts";
+import { editorSection, EditorSession, sections } from "../practice/gpc-editor.ts";
 import EditorSelection from "../components/EditorSelection.vue";
 import EditorHelp from "../components/EditorHelp.vue";
 import { MediaClick } from "../practice/media-click.ts";
@@ -43,11 +44,15 @@ import { neighbors, readOrder } from "../library/order.ts";
 import ChordPopover from "../components/ChordPopover.vue";
 import CueBanner from "../components/CueBanner.vue";
 import CuePanel from "../components/CuePanel.vue";
-import ListenPanel from "../components/ListenPanel.vue";
+import PlayingPanel from "../components/PlayingPanel.vue";
 import { Listener, newListenState } from "../practice/listen-guide.ts";
 import { setupListenMarks } from "../practice/listen-marks.ts";
 import StrumEditor from "../components/StrumEditor.vue";
 import StrumGuide from "../components/StrumGuide.vue";
+import ListenPanel from "../components/ListenPanel.vue";
+import PitchGuide from "../components/PitchGuide.vue";
+import { hearFile, TabListener } from "../practice/listener.ts";
+import { readNotes } from "../practice/score-notes.ts";
 import { readAttacks, readFingering } from "../practice/strum-score.ts";
 import ExportDialog from "../components/ExportDialog.vue";
 import ListsDialog from "../components/ListsDialog.vue";
@@ -112,6 +117,7 @@ export default defineComponent({
     guide: null,
 
     cueMarks: null,
+    barMarks: null,
 
     /** @type {Listener} Only for songs of this browser */
     listener: null,
@@ -137,6 +143,8 @@ export default defineComponent({
         FontAwesomeIcon,
         ListenPanel,
         ListsDialog,
+        PitchGuide,
+        PlayingPanel,
         RehearsalBar,
         SettingsPanel,
         StrumEditor,
@@ -207,11 +215,17 @@ export default defineComponent({
             audioLatency: getAudioLatency(),
             isFollowing: true,
             isStrumVisible: false,
+            isPitchVisible: false,
+            /** The video plays by parts to be listened to, and the score does not follow it */
+            isListening: false,
+            /** Times of the recording for the score, null without confirmed marks */
+            mediaMap: null,
             isExporting: false,
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
             shownCues: [],
-            listening: newListenState(),
+            /** What is heard of the musician, not of a recording */
+            instrument: newListenState(),
             sectionsList: sections,
             editing: this.$route.name === "editor",
             editor: null,
@@ -257,6 +271,12 @@ export default defineComponent({
             keepAwakeContext: null,
 
             keyEvents: (e) => {
+                // The video plays by parts to be listened to: nothing may move it
+                if (this.isListening) {
+                    if (e.key === "Escape") this.$refs.listenPanel?.stop();
+                    else if (!isTextField(e.target) && resolveShortcut(e)) e.preventDefault();
+                    return;
+                }
                 if (this.editing) return this.editorKeys(e);
                 if (e.key === "Escape" && this.panel) {
                     e.preventDefault();
@@ -296,9 +316,19 @@ export default defineComponent({
             return this.editor?.draft.strum ?? this.tab.practice?.strum ?? { patterns: [], assignments: [] };
         },
 
+        /** Bends as played, by track. Null where they cannot be kept. */
+        expression() {
+            if (serverMode) return null;
+            return this.editor?.draft.expression ?? this.tab.practice?.expression ?? [];
+        },
+
+        isGuideShown() {
+            return this.isStrumVisible || this.isPitchVisible;
+        },
+
         toolbarState() {
             const track = this.tracks[this.selectedTrack];
-            const lap = this.listening.laps.at(-1);
+            const lap = this.instrument.laps.at(-1);
             return {
                 track: track?.name || "Loading…",
                 instrument: track?.instrument || "",
@@ -328,8 +358,9 @@ export default defineComponent({
                 cues: !!this.tab.cues?.length && !this.mixer.isGuideMuted,
                 cueCount: this.tab.cues?.length ?? 0,
                 strumming: this.isStrumVisible,
-                listening: this.listening.status !== "off",
+                listening: this.instrument.status !== "off",
                 listenResult: lap?.evaluated ? `${lap.hits}/${lap.evaluated}` : "",
+                pitch: this.isPitchVisible,
             };
         },
 
@@ -349,7 +380,7 @@ export default defineComponent({
 
         /** The video and the guide, side by side if they fit */
         hasWideCorner() {
-            return !this.editing && this.isVideo && this.isStrumVisible;
+            return !this.editing && this.isVideo && this.isGuideShown;
         },
 
         hasSyncOffset() {
@@ -524,7 +555,6 @@ export default defineComponent({
             } else {
                 releaseWakeLock();
             }
-
         },
 
         countInSettings(settings) {
@@ -861,7 +891,9 @@ export default defineComponent({
         updateSections(map) {
             this.sections = map.sections();
             for (const cue of expandCues(this.tab.cues ?? [])) {
-                if (cue.bar < map.barCount && cue.status === "ok" && !this.sections.some(({ index, name }) => index === cue.bar && name === cue.label)) this.sections.push({ index: cue.bar, name: cue.label });
+                if (cue.bar < map.barCount && cue.status === "ok" && !this.sections.some(({ index, name }) => index === cue.bar && name === cue.label)) {
+                    this.sections.push({ index: cue.bar, name: cue.label });
+                }
             }
             this.sections.sort((a, b) => a.index - b.index);
         },
@@ -1033,7 +1065,7 @@ export default defineComponent({
         },
 
         moveVideo(ms) {
-            if (!this.mediaSource) return;
+            if (!this.mediaSource || this.isListening) return;
             this.stopPreview();
             this.youtubeSource.moveBy(ms);
         },
@@ -1139,7 +1171,7 @@ export default defineComponent({
         },
 
         createListener() {
-            return new Listener(this.listening, this.guide, {
+            return new Listener(this.instrument, this.guide, {
                 track: () => this.api?.score?.tracks[this.selectedTrack],
                 transpose: () => this.transpose,
                 audible: () => {
@@ -1163,7 +1195,7 @@ export default defineComponent({
         async toggleListen() {
             await this.listener.toggle();
             // What is missing is in its panel
-            if (this.listening.problem || (this.listening.status === "on" && !this.listening.equipment)) this.setPanel("listen");
+            if (this.instrument.problem || (this.instrument.status === "on" && !this.instrument.equipment)) this.setPanel("listen");
         },
 
         loopBar(index) {
@@ -1299,6 +1331,10 @@ export default defineComponent({
         /** Says why when the chosen recording cannot play. */
         canPlay() {
             if (!this.api || !this.ready) {
+                return false;
+            }
+            if (this.isListening) {
+                notify({ type: "warn", text: "Wait until it finishes listening to the video, or stop it." });
                 return false;
             }
             // Without this the synthesizer would play in its place
@@ -1512,11 +1548,12 @@ export default defineComponent({
                 },
                 // Synth output lacks updatePosition during source switches
                 onTime: (ms) => {
+                    if (this.isListening) return;
                     this.api?.player?.output?.updatePosition?.(ms);
                     if (this.isPreviewing && this.previewEndMs !== null && ms >= this.previewEndMs) this.stopPreview();
                 },
                 onPlaying: () => {
-                    if (!this.api) {
+                    if (!this.api || this.isListening) {
                         return;
                     }
                     // Late answer to a start that was cancelled, or the video's own button
@@ -1532,19 +1569,21 @@ export default defineComponent({
                             this.api.play();
                             this.api.player.output.updatePosition(this.currentMediaTime());
                         });
-                        if ((this.tab.cues?.length || this.listening.status === "on") && startedInPlayer) this.guide?.starting(this.api.tickPosition);
+                        if ((this.tab.cues?.length || this.instrument.status === "on") && startedInPlayer) this.guide?.starting(this.api.tickPosition);
                     } else this.api.play();
                     this.mediaClick?.starting();
                 },
                 onPaused: () => {
                     // Restarting with a count-in also pauses
-                    if (!this.isCountingIn) {
+                    if (!this.isCountingIn && !this.isListening) {
                         this.transport?.mediaPaused();
                         this.api?.pause();
                     }
                 },
                 onEnded: () => this.mediaEnded(),
-                onRate: () => this.checkMediaRate(),
+                onRate: () => {
+                    if (!this.isListening) this.checkMediaRate();
+                },
                 onProblem: (problem) => {
                     this.pause();
                     this.mediaProblem = problem;
@@ -1554,7 +1593,7 @@ export default defineComponent({
 
         /** The recording may end before the loop does. */
         mediaEnded() {
-            if (!this.api || !this.transport) {
+            if (!this.api || !this.transport || this.isListening) {
                 return;
             }
             if (this.isLooping && this.getCountInBars().lap === 0) {
@@ -1582,8 +1621,7 @@ export default defineComponent({
             if (available.length) {
                 this.videoRates = [...new Set([0.33, ...available])].sort((a, b) => a - b);
             }
-            const closest = available.reduce((best, candidate) =>
-                Math.abs(candidate - rate) < Math.abs(best - rate) ? candidate : best, available[0] ?? rate);
+            const closest = available.reduce((best, candidate) => Math.abs(candidate - rate) < Math.abs(best - rate) ? candidate : best, available[0] ?? rate);
             if (this.api.playbackSpeed !== closest) this.api.playbackSpeed = closest;
             else this.youtubeSource.handler.playbackRate = closest;
             this.actualVideoRate = this.youtubeSource.read().rate;
@@ -1696,8 +1734,9 @@ export default defineComponent({
             } else {
                 marks = parseMarks(media.advancedSync).marks;
                 if (media.route === undefined) {
-                    this.syncReason = !serverMode && this.isVideo ? "The metronome needs two or more marks in playback order." :
-                        "Check the sync marks and confirm them to use the metronome, in Audio, Sync marks.";
+                    this.syncReason = !serverMode && this.isVideo
+                        ? "The metronome needs two or more marks in playback order."
+                        : "Check the sync marks and confirm them to use the metronome, in Audio, Sync marks.";
                 } else {
                     this.changedBar = firstChangedBar(media.route, route);
                     if (this.changedBar !== null) {
@@ -1712,10 +1751,8 @@ export default defineComponent({
             } else if (!this.syncReason && problems.length > 0) {
                 this.syncReason = `${problems[0]}. ${media ? where : ""}`;
             }
-            this.mediaMap = this.syncReason ? null : new MediaMap(points, bars);
-            this.cueTimeline = this.isVideo
-                ? videoCueTimeline(bars, this.mediaMap, points[0] ?? { tick: 0, ms: media.simpleSync ?? 0 })
-                : this.mediaMap;
+            this.mediaMap = this.syncReason ? null : markRaw(new MediaMap(points, bars));
+            this.cueTimeline = this.isVideo ? videoCueTimeline(bars, this.mediaMap, points[0] ?? { tick: 0, ms: media.simpleSync ?? 0 }) : this.mediaMap;
             this.mediaClick.setMap(this.mediaMap);
             this.refreshGuide();
         },
@@ -1784,6 +1821,81 @@ export default defineComponent({
             clearTimeout(this._lateTimer);
             this._isLateNotice = false;
             this.clickNotice = "";
+        },
+
+        // --- Listening to a recording ---
+
+        /** To be heard by parts. A video plays them, and a file does not need to. */
+        async openEar(sampleRate) {
+            if (!this.isVideo) return hearFile(this.$refs.audioPlayer.src, sampleRate);
+            const { handler } = this.youtubeSource;
+            return await TabListener.open({
+                duration: () => handler.backingTrackDuration / 1000,
+                read: () => this.youtubeSource.read(),
+                playFrom: (ms) => this.videoLock?.playFrom(ms),
+                pause: () => this.videoLock?.pause(),
+            }, sampleRate);
+        },
+
+        videoDuration() {
+            return this.isVideo ? this.youtubeSource.handler.backingTrackDuration / 1000 : 0;
+        },
+
+        /** Meanwhile the only sound is the one of the video, and only the listening moves it. */
+        setListening(isListening) {
+            if (isListening) {
+                // Its clicks would be heard too
+                this.listener?.cancelMeasure();
+                this.stopPreview();
+                this.pause();
+                this.mediaClick?.setEnabled(false);
+                if (this.isVideo) {
+                    this.isListening = true;
+                    this.videoLock = this.youtubeSource.lock();
+                }
+                return;
+            }
+            this.videoLock?.pause();
+            this.videoLock = null;
+            this.youtubeSource?.unlock();
+            // The last pause takes a moment to arrive
+            setTimeout(() => {
+                if (this.videoLock) return;
+                this.isListening = false;
+                if (!this.api || !this.isVideo) return;
+                this.applyLevels();
+                if (this.editing) this.setVideoRate(this.videoRate);
+                else this.youtubeSource.handler.playbackRate = clampSpeed(this.speed) / 100;
+            }, 500);
+        },
+
+        /** The parts that can be measured, over the tab */
+        showParts({ parts, focus }) {
+            this.barMarks?.show(parts, focus);
+        },
+
+        foundMarks(marks) {
+            if (this.editing) {
+                this.draftMarks(marks);
+                this.$refs.syncEditor?.show(marks);
+            } else this.$refs.syncEditor?.replace(marks);
+        },
+
+        setExpression(expression) {
+            if (this.editing) this.editor.change({ expression });
+            else {
+                this.savePractice({ expression });
+                this.isPitchVisible = true;
+            }
+        },
+
+        forgetExpression(expression) {
+            if (this.editing) this.editor.change({ expression });
+            else this.savePractice({ expression });
+        },
+
+        notesOf(track, bar) {
+            return readNotes(this.api.score.tracks[track], bar);
         },
 
         currentMediaTime() {
@@ -2207,16 +2319,22 @@ export default defineComponent({
                 setupBeatCursor(this.api);
                 setupStringNames(alphaTab.Environment, alphaTab.model.Font.withFamilyList(['"Archivo Variable"', "Arial"], 13, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
                 separateChordNames(alphaTab.Environment, alphaTab.NotationElement.EffectChordNames);
-                setupChordMarks(this.$refs.bassTabContainer, this.api, alphaTab.NotationElement.EffectChordNames, { press: this.toggleChord, enter: (chord) => this.isOpenChord(chord) || this.showChord(chord), leave: this.leaveChord });
+                setupChordMarks(this.$refs.bassTabContainer, this.api, alphaTab.NotationElement.EffectChordNames, {
+                    press: this.toggleChord,
+                    enter: (chord) => this.isOpenChord(chord) || this.showChord(chord),
+                    leave: this.leaveChord,
+                });
                 setupLyrics(alphaTab.Environment, alphaTab.NotationElement.EffectLyrics);
                 // What is drawn again leaves the open fingering without its place
                 this.api.renderStarted.on(() => this.chord = null);
 
                 // Custom selection handles + "click keeps the selection" behavior
-                if (!this.editing) this.selectionController = setupSelection(this.$refs.bassTabContainer, this.api, () => this.getBarMap(), {
-                    onCreated: () => this.isLooping = true,
-                    onCleared: () => this.isLooping = false,
-                });
+                if (!this.editing) {
+                    this.selectionController = setupSelection(this.$refs.bassTabContainer, this.api, () => this.getBarMap(), {
+                        onCreated: () => this.isLooping = true,
+                        onCleared: () => this.isLooping = false,
+                    });
+                }
 
                 this.transport = this.createTransport();
                 if (!serverMode) {
@@ -2229,6 +2347,7 @@ export default defineComponent({
                         this.listener = this.createListener();
                     }
                 }
+                this.barMarks = setupBarMarks(this.$refs.bassTabContainer, this.api);
                 this.applyLatency();
                 this.isFollowing = true;
                 this.followCursor = setupFollowCursor(this.api, () => this.playing, (isFollowing) => {
@@ -2480,6 +2599,7 @@ export default defineComponent({
             this.guide?.dispose();
             this.guide = null;
             this.cueMarks = null;
+            this.barMarks = null;
             this.shownCues = [];
             this.transport = null;
             this.undoCursorDelay?.();
@@ -2977,6 +3097,7 @@ export default defineComponent({
                 mute: () => this.toggleTrackMix("mute"),
                 strumming: () => this.isStrumVisible = !this.isStrumVisible,
                 listen: this.toggleListen,
+                pitch: () => this.isPitchVisible = !this.isPitchVisible,
             };
             commands[command]();
         },
@@ -3132,7 +3253,7 @@ export default defineComponent({
 <template>
     <div
         class="main rehearsal"
-        :class='{ editing, light: setting.scoreColor === "light", "with-corner": isVideo || isStrumVisible, "corner-left": cornerSide === "left", "corner-wide": hasWideCorner }'
+        :class='{ editing, light: setting.scoreColor === "light", "with-corner": isVideo || isGuideShown, "corner-left": cornerSide === "left", "corner-wide": hasWideCorner }'
         :style="{ '--panel-size': panelHeight + '%', '--bar-height': `${barHeight}px`, '--dock-height': `${dockHeight}px` }"
     >
         <header ref="editorHeader" class="editor-header rehearsal-dark" :class="{ compact: compactHeader }" v-if="editing && editor">
@@ -3163,7 +3284,7 @@ export default defineComponent({
             </div>
             <div class="editor-actions">
                 <button class="btn btn-secondary" :disabled="!editor.dirty || saving" @click="restoreEditor()">Discard</button>
-                <button class="btn btn-primary" :disabled="!editor.dirty || saving" @click="saveEditor()">{{ saving ? 'Saving…' : 'Save' }}</button>
+                <button class="btn btn-primary" :disabled="!editor.dirty || saving" @click="saveEditor()">{{ saving ? "Saving…" : "Save" }}</button>
             </div>
             <button v-if="compactHeader" class="btn btn-secondary" aria-label="Expand header" @click="compactHeader = false">
                 <font-awesome-icon icon="chevron-down" />
@@ -3200,12 +3321,13 @@ export default defineComponent({
             </div>
             <div class="song-actions" v-if="ready">
                 <template v-if="!serverMode">
-                    <button type="button" :aria-pressed="!!tab.fav" aria-label="Favorite" @click="toggleFavorite()"><font-awesome-icon :icon='[tab.fav ? "fas" : "far", "star"]' /> <span>Favorite</span></button>
+                    <button type="button" :aria-pressed="!!tab.fav" aria-label="Favorite"
+                        @click="toggleFavorite()"><font-awesome-icon :icon='[tab.fav ? "fas" : "far", "star"]' /> <span>Favorite</span></button>
                     <button type="button" aria-label="Lists" @click="isChoosingLists = true"><font-awesome-icon icon="list" /> <span>Lists</span></button>
                 </template>
                 <button type="button" v-if="isLoggedIn" aria-label="Edit" @click="edit()"><font-awesome-icon icon="pen" /> <span>Edit</span></button>
                 <template v-if="!serverMode">
-                        <router-link :to="`/tab/${tabID}/edit/info`">Edit details</router-link>
+                    <router-link :to="`/tab/${tabID}/edit/info`">Edit details</router-link>
                     <button type="button" aria-label="Export" @click="openExport()"><font-awesome-icon icon="arrow-up-from-bracket" /> <span>Export</span></button>
                     <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`" aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
                     <router-link v-if="neighbors.next" :to="`/tab/${neighbors.next}`" aria-label="Next song"><span>Next</span> <font-awesome-icon icon="chevron-right" /></router-link>
@@ -3262,7 +3384,7 @@ export default defineComponent({
                     <nav aria-label="Editing tools">
                         <button v-for="tool in sectionsList" :key="tool" type="button" class="btn"
                             :aria-pressed="section === tool" @click="$router.replace({ query: { ...$route.query, section: tool } })">
-                            {{ tool === 'youtube' ? 'YouTube' : tool === 'cues' ? 'Cues' : 'Strumming' }}
+                            {{ tool === "youtube" ? "YouTube" : tool === "cues" ? "Cues" : "Strumming" }}
                         </button>
                     </nav>
                     <EditorHelp :section="section" />
@@ -3285,24 +3407,41 @@ export default defineComponent({
                     <span v-if="actualVideoRate && actualVideoRate !== videoRate" role="status" :title="`Playing at ×${actualVideoRate}`">×{{ actualVideoRate }}</span>
                 </div>
             </template>
-            <CornerDock v-show="!editing || (section === 'youtube' && isVideo)" :side="cornerSide" :empty="!hasMediaCorner && !isStrumVisible" :has-both="hasWideCorner" @height="dockHeight = $event"
-            @move='updateView("cornerSide", cornerSide === "right" ? "left" : "right")' @mousedown="keepFocus">
-                <StrumGuide
-                    v-if="!editing && isStrumVisible && ready"
-                    ref="strumGuide"
-                    :book="strumBook"
-                    :track="selectedTrack"
-                    :track-name="tracks[selectedTrack].name"
-                    :get-map="getBarMap"
-                    :get-tick="currentTick"
-                    :get-rate="currentRate"
-                    :get-range="currentRange"
-                    :latency="audioLatency"
-                    :attacks-of="attacksOf"
-                    :fingering-at="fingeringAt"
-                    @edit="editStrums()"
-                    @close="isStrumVisible = false"
-                />
+            <CornerDock v-show="!editing || (section === 'youtube' && isVideo)" :side="cornerSide" :empty="!hasMediaCorner && !isGuideShown" :has-both="hasWideCorner" @height="dockHeight = $event"
+                @move='updateView("cornerSide", cornerSide === "right" ? "left" : "right")' @mousedown="keepFocus">
+                <div class="guides" v-if="!editing && isGuideShown && ready">
+                    <PitchGuide
+                        v-if="isPitchVisible"
+                        :track="selectedTrack"
+                        :track-name="tracks[selectedTrack].name"
+                        :expression="expression?.find((item) => item.track === selectedTrack && (!editableMedia || item.source === currentAudio))"
+                        :get-map="getBarMap"
+                        :get-tick="currentTick"
+                        :get-rate="currentRate"
+                        :get-range="currentRange"
+                        :latency="audioLatency"
+                        :notes-of="notesOf"
+                        :can-measure="!serverMode && !!editableMedia"
+                        @measure='setPanel("sync")'
+                        @close="isPitchVisible = false"
+                    />
+                    <StrumGuide
+                        v-if="isStrumVisible"
+                        ref="strumGuide"
+                        :book="strumBook"
+                        :track="selectedTrack"
+                        :track-name="tracks[selectedTrack].name"
+                        :get-map="getBarMap"
+                        :get-tick="currentTick"
+                        :get-rate="currentRate"
+                        :get-range="currentRange"
+                        :latency="audioLatency"
+                        :attacks-of="attacksOf"
+                        :fingering-at="fingeringAt"
+                        @edit="editStrums()"
+                        @close="isStrumVisible = false"
+                    />
+                </div>
                 <!-- USE v-show, because youtube player is not vue  -->
                 <div v-show='isVideo || currentAudio.startsWith("audio-")' class="player-container">
                     <!-- Simple sync edit -->
@@ -3311,8 +3450,13 @@ export default defineComponent({
                     </div>
 
                     <!-- Youtube Player -->
-                    <div v-show="isVideo">
+                    <div v-show="isVideo" class="video-frame" :class="{ locked: isListening }">
                         <div ref="youtube" class="player"></div>
+                    </div>
+                    <!-- Under the video and not over it: the player stays in sight, but it does not take clicks -->
+                    <div v-if="isListening && isVideo" class="listen-lock" role="status" aria-label="The video is being listened to">
+                        <span><strong>Listening to the video.</strong> It plays the parts it needs by itself, and does not take clicks until it finishes.</span>
+                        <button type="button" class="btn btn-secondary btn-sm" @click="$refs.listenPanel?.stop()">Stop</button>
                     </div>
 
                     <!-- Audio Player -->
@@ -3332,7 +3476,11 @@ export default defineComponent({
                             :media="youtube" direct :note="selectedNote" :selected-index="selectedMark" @select="selectedMark = $event"
                             :bars="getBarMap()" :first-bar="editorBar" :changed-bar="changedBar"
                             :is-previewing="isPreviewing" :media-time="currentMediaTime"
-                            @draft="draftMarks" @listen="listenToMark" @stop="stopPreview" @close="$router.push(`/tab/${tabID}`)" />
+                            @draft="draftMarks" @listen="listenToMark" @stop="stopPreview" @close="$router.push(`/tab/${tabID}`)" ref="syncEditor">
+                            <ListenPanel :get-range="currentRange" :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" is-video
+                                :expression="expression" :open="openEar" :get-duration="videoDuration" @marks="foundMarks" @measured="setExpression" @busy="setListening" @parts="showParts"
+                                @forget="forgetExpression" ref="listenPanel" />
+                        </SyncEditor>
                         <details class="video-tools" :open="!isVideo">
                             <summary>Manage videos</summary>
                             <form @submit.prevent="addVideo()">
@@ -3407,9 +3555,9 @@ export default defineComponent({
                 @close="closeAllList()"
             />
 
-            <ListenPanel
+            <PlayingPanel
                 v-if="panel === 'listen'"
-                :state="listening"
+                :state="instrument"
                 :track="tracks[selectedTrack]?.name ?? ''"
                 :can-mute="!synthOnlyReason && !mixer.isMuted(selectedTrack)"
                 @toggle="listener.toggle()"
@@ -3440,7 +3588,12 @@ export default defineComponent({
                 @stop="stopPreview"
                 @confirm="confirmMarks"
                 @close="closeSyncEditor"
-            />
+                ref="syncEditor"
+            >
+                <ListenPanel :get-range="currentRange" :score="api.score" :bars="getBarMap()" :track="selectedTrack" :source="currentAudio" :sync="mediaMap" :is-video="isVideo"
+                    :expression="expression" :open="openEar" :get-duration="videoDuration" @marks="foundMarks" @measured="setExpression" @busy="setListening" @parts="showParts"
+                    @forget="forgetExpression" ref="listenPanel" />
+            </SyncEditor>
 
             <TrackMixer
                 v-if="panel === 'track'"
@@ -3515,7 +3668,6 @@ export default defineComponent({
                     </template>
                 </div>
             </div>
-
         </RehearsalBar>
     </div>
 </template>
@@ -3547,8 +3699,14 @@ export default defineComponent({
         overscroll-behavior: contain;
         min-width: 0;
     }
-    .score-host { position: relative; }
-    .editor-header, .editor-actions, .editor-history, .video-tools form, .video-tools > div {
+    .score-host {
+        position: relative;
+    }
+    .editor-header,
+    .editor-actions,
+    .editor-history,
+    .video-tools form,
+    .video-tools > div {
         display: flex;
         align-items: center;
         gap: 6px;
@@ -3560,20 +3718,36 @@ export default defineComponent({
         background: var(--surface);
         color: var(--ink);
         border-bottom: 1px solid var(--edge);
-        strong { flex: 1; min-width: 75px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        strong {
+            flex: 1;
+            min-width: 75px;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
     }
     .editor-history {
         padding-right: 12px;
         margin-right: 6px;
         border-right: 1px solid var(--edge);
-        .btn { min-width: 38px; padding-inline: 8px; }
+        .btn {
+            min-width: 38px;
+            padding-inline: 8px;
+        }
     }
     .editor-header.compact {
         flex-wrap: nowrap;
         padding: 4px 8px;
         gap: 4px;
-        .editor-history, .editor-actions > :not(.btn-primary) { display: none; }
-        .btn { flex: none; font-size: .85rem; padding: 5px 8px; }
+        .editor-history,
+        .editor-actions > :not(.btn-primary) {
+            display: none;
+        }
+        .btn {
+            flex: none;
+            font-size: .85rem;
+            padding: 5px 8px;
+        }
     }
     .tool-selector {
         display: flex;
@@ -3597,13 +3771,21 @@ export default defineComponent({
             border-bottom: 3px solid transparent;
             font-size: .92rem;
             color: var(--muted);
-            &[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
-            &:hover { background: var(--raised); }
+            &[aria-pressed="true"] {
+                border-color: var(--accent);
+                color: var(--accent);
+                font-weight: 650;
+            }
+            &:hover {
+                background: var(--raised);
+            }
         }
     }
     .versions {
         position: relative;
-        summary { list-style: none; }
+        summary {
+            list-style: none;
+        }
         div {
             display: grid;
             gap: 6px;
@@ -3633,13 +3815,24 @@ export default defineComponent({
             flex: none;
             background: var(--raised);
             border-bottom: 1px solid var(--line);
-            :deep(.move) { display: none; }
+            :deep(.move) {
+                display: none;
+            }
         }
-        :deep(iframe) { width: min(100%, 356px); height: 200px; }
-        .player-container { width: min(100%, 356px); }
+        :deep(iframe) {
+            width: min(100%, 356px);
+            height: 200px;
+        }
+        .player-container {
+            width: min(100%, 356px);
+        }
     }
-    #mark-adjustments { order: 1; flex: none; }
-    .video-speed, .video-speed label {
+    #mark-adjustments {
+        order: 1;
+        flex: none;
+    }
+    .video-speed,
+    .video-speed label {
         display: flex;
         gap: 4px;
         align-items: center;
@@ -3652,38 +3845,102 @@ export default defineComponent({
         flex-wrap: wrap;
         background: var(--raised);
         font-size: .9rem;
-        .btn { flex: 0 1 36px; min-width: 28px; padding: 5px 0; }
-        .form-select { width: auto; }
-        span { color: var(--muted); }
+        .btn {
+            flex: 0 1 36px;
+            min-width: 28px;
+            padding: 5px 0;
+        }
+        .form-select {
+            width: auto;
+        }
+        span {
+            color: var(--muted);
+        }
     }
     .video-tools {
         padding: 12px;
-        summary { cursor: pointer; margin-bottom: 8px; }
-        form { margin-bottom: 8px; }
-        input, select { flex: 1; min-width: 0; }
+        summary {
+            cursor: pointer;
+            margin-bottom: 8px;
+        }
+        form {
+            margin-bottom: 8px;
+        }
+        input,
+        select {
+            flex: 1;
+            min-width: 0;
+        }
     }
-    .editor-content { overflow: auto; min-height: 0; flex: 1; }
-    .editor-error { color: #ffc46b; padding: 10px 16px; }
-    .resize-panel { display: none; }
+    .editor-content {
+        overflow: auto;
+        min-height: 0;
+        flex: 1;
+    }
+    .editor-error {
+        color: #ffc46b;
+        padding: 10px 16px;
+    }
+    .resize-panel {
+        display: none;
+    }
     @media (max-width: 740px), (orientation: portrait) and (max-width: 1024px) {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto minmax(90px, 1fr) minmax(0, var(--panel-size));
         .editor-header {
             padding: 6px;
-            .btn { font-size: .85rem; padding: 5px 8px; }
-            strong { min-width: 0; }
+            .btn {
+                font-size: .85rem;
+                padding: 5px 8px;
+            }
+            strong {
+                min-width: 0;
+            }
         }
-        .editor-history { gap: 3px; margin-right: 0; padding-right: 6px; }
-        .editor-history .btn { min-width: 32px; }
-        .tool-selector nav .btn { padding: 6px 4px; font-size: .85rem; }
-        .editor-actions { gap: 4px; }
-        .editor-panel { border: 0; border-top: 1px solid var(--edge); }
-        .resize-panel { display: block; width: 100%; height: 24px; flex: none; accent-color: var(--accent); }
-        .video-tools { padding: 4px 8px; gap: 4px; }
-        &:has(.has-video) { grid-template-rows: auto minmax(90px, 1fr) clamp(535px, var(--panel-size), 78%); }
-        .video-speed { gap: 3px; padding: 4px; }
-        .video-speed .btn { flex-basis: 31px; min-width: 24px; }
-        .editor-content { overscroll-behavior: contain; }
+        .editor-history {
+            gap: 3px;
+            margin-right: 0;
+            padding-right: 6px;
+        }
+        .editor-history .btn {
+            min-width: 32px;
+        }
+        .tool-selector nav .btn {
+            padding: 6px 4px;
+            font-size: .85rem;
+        }
+        .editor-actions {
+            gap: 4px;
+        }
+        .editor-panel {
+            border: 0;
+            border-top: 1px solid var(--edge);
+        }
+        .resize-panel {
+            display: block;
+            width: 100%;
+            height: 24px;
+            flex: none;
+            accent-color: var(--accent);
+        }
+        .video-tools {
+            padding: 4px 8px;
+            gap: 4px;
+        }
+        &:has(.has-video) {
+            grid-template-rows: auto minmax(90px, 1fr) clamp(535px, var(--panel-size), 78%);
+        }
+        .video-speed {
+            gap: 3px;
+            padding: 4px;
+        }
+        .video-speed .btn {
+            flex-basis: 31px;
+            min-width: 24px;
+        }
+        .editor-content {
+            overscroll-behavior: contain;
+        }
     }
 }
 
@@ -3893,6 +4150,32 @@ h2 {
             background: var(--accent);
             color: var(--on-accent);
         }
+    }
+}
+
+/* It is not played or moved while it is heard */
+.video-frame.locked {
+    cursor: not-allowed;
+
+    :deep(iframe) {
+        pointer-events: none;
+    }
+}
+
+.listen-lock {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(356px, 100vw);
+    padding: 6px 10px;
+    background: var(--surface);
+    border-top: 2px solid var(--accent);
+    font-size: .8rem;
+    white-space: normal;
+
+    button {
+        flex: none;
+        white-space: nowrap;
     }
 }
 

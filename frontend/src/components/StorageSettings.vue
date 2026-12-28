@@ -5,6 +5,7 @@ import { generalError, successMessage } from "../app.ts";
 import { cloud } from "../library/cloud.ts";
 import { filesOf } from "../library/gpc.ts";
 import { list, listTrash, purgeSongs, type Song } from "../library/store.ts";
+import { clearHeard, heardBytes } from "../practice/heard-cache.ts";
 import { clearSpeech, removeVoice, speechBytes, voiceBytes } from "../practice/voice.ts";
 import { voices } from "../practice/voice-list.ts";
 
@@ -34,11 +35,12 @@ function formatBytes(bytes: number): string {
 }
 
 async function measure() {
-    const [own, guests, trashed, speech, estimate, ...models] = await Promise.all([
+    const [own, guests, trashed, speech, heard, estimate, ...models] = await Promise.all([
         list(),
         cloud.connected ? list("guest") : [],
         listTrash(),
         speechBytes(),
+        heardBytes(),
         navigator.storage?.estimate(),
         ...voices.map(({ id }) => voiceBytes(id)),
     ]);
@@ -83,6 +85,19 @@ async function measure() {
                 question: "Clear the spoken cues? The voice makes them again when you open a tab, if it is still downloaded. Your own recordings are kept.",
                 done: "Spoken cues cleared",
                 action: clearSpeech,
+            },
+        });
+    }
+    if (heard) {
+        found.push({
+            name: "Heard videos",
+            detail: "What the sync marks and the bends listened to",
+            bytes: heard,
+            clean: {
+                label: "Clear heard videos",
+                question: "Clear what was heard of the videos? The marks and bends already found are kept, but listening again plays the video again.",
+                done: "Heard videos cleared",
+                action: clearHeard,
             },
         });
     }

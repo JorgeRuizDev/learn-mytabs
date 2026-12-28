@@ -291,7 +291,29 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
             expect(bottom).toBeLessThanOrEqual((await page.locator(".corner-dock").boundingBox())!.y);
             await page.getByRole("button", { name: side === "right" ? "Move to the left corner" : "Move to the right corner" }).click();
         }
+        // With the pitch line too, one over the other
+        await press("Pitch");
+        await page.keyboard.press("Escape");
+        const pitch = (await page.getByRole("region", { name: "Pitch line" }).boundingBox())!;
+        const strums = (await guide.boundingBox())!;
+        expect(pitch.y + pitch.height).toBeLessThanOrEqual(strums.y + 1);
+        expect(pitch.y).toBeGreaterThanOrEqual(0);
+        expect(pitch.x).toBeGreaterThanOrEqual(0);
+        expect(pitch.x + pitch.width).toBeLessThanOrEqual(width + 1);
+        expect(await coveredPoints(page), `both guides at ${width}`).toEqual([]);
+        await page.getByRole("button", { name: "Close the pitch line" }).click();
     }
+
+    // Everything fits in the bar from here on, with cues, strumming, listening and pitch
+    await page.setViewportSize({ width: 1240, height: 720 });
+    await expect(all).toBeHidden();
+    const controls = await page.locator(".controls .control").evaluateAll((items) => items.map((item) => item.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+    expect(controls).toHaveLength(16);
+    controls.forEach(({ left, right }, i) => {
+        expect(left).toBeGreaterThanOrEqual((controls[i - 1]?.right ?? 0) - 0.1);
+        expect(right).toBeLessThanOrEqual(1240.1);
+    });
+    await page.locator(".toolbar").screenshot({ path: "test-results/bar-1240.png" });
 });
 
 test("CA-N13 the help of a control stays next to the bar, beside the video", async ({ page, request }) => {

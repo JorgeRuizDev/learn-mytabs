@@ -22,7 +22,8 @@ https://its-mytabs.kuma.pet/tab/1?audio=youtube-VuKSlOT__9s&track=2
 
 - Free and open source (MIT License)
 - Supports guitar tabs and bass tabs
-- Sync your tabs with audio files (.mp3, .ogg) or Youtube videos
+- Sync your tabs with audio files (.mp3, .ogg) or Youtube videos, also by letting the app listen to a few parts of them
+- Measure the bends, vibrato and tremolo of a recording, and see them as a line that moves with the tab (browser library)
 - MIDI Synth - able to mute tracks and solo tracks
 - Imports Guitar Pro (.gp, .gpx, .gp3, .gp4, .gp5) and GPC projects
 - Drag & drop a tab file anywhere to open it

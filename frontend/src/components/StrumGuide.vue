@@ -1,14 +1,13 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import type { BarMap, PlayedBar, TickRange } from "../practice/bar-map.ts";
+import { HeardTick } from "../practice/heard-tick.ts";
 import { type Fingering, ORIGINS } from "../practice/strum-score.ts";
 import { type Attack, divisionNames, divisionsFor, type GuideBar, guideFor, type StrumBook } from "../practice/strum.ts";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import ChordDiagram from "./ChordDiagram.vue";
 import StrumRow from "./StrumRow.vue";
 
-/** alphaTab tells its position in steps. Between them the cursor goes on, but not for longer than this. */
-const MAX_GUESS_MS = 120;
 /** Pixels that a stroke needs to be read from the guitar */
 const STEP_WIDTH = 38;
 /** The guide is for a corner: a longer bar goes on in another line */
@@ -98,7 +97,7 @@ export default defineComponent({
         this.measure = () => this.windowWidth = innerWidth;
         addEventListener("resize", this.measure);
         this.frame = 0;
-        this.last = { tick: -1, at: 0 };
+        this.heard = new HeardTick();
     },
     mounted() {
         const follow = () => {
@@ -112,20 +111,8 @@ export default defineComponent({
         removeEventListener("resize", this.measure);
     },
     methods: {
-        /** Where the music that is heard now is. */
-        heardTick(): number {
-            const tick = this.getTick();
-            const rate = this.getRate();
-            const now = performance.now();
-            if (tick !== this.last.tick) {
-                this.last = { tick, at: now };
-            }
-            const range = this.getRange();
-            const guess = tick + (Math.min(now - this.last.at, MAX_GUESS_MS) - this.latency) * rate;
-            return rate ? Math.max(range?.startTick ?? 0, Math.min(guess, range?.endTick ?? Infinity)) : tick;
-        },
         follow() {
-            const tick = this.heardTick();
+            const tick = this.heard.at(this.getTick(), this.getRate(), this.getRange(), this.latency);
             const bar = this.getMap().at(tick) ?? null;
             if (bar !== this.bar) {
                 this.bar = bar;

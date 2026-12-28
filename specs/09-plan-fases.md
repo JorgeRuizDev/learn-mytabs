@@ -337,6 +337,8 @@ Se eligen una a una al terminar. No es un bloque.
 | R73 | Exportación .gp sin pérdidas | Imprescindible | Falta | — | 6 ter |
 | R74 | Cursor animado | Imprescindible | Parcial | — | 6 quater |
 | R75 | Consulta rápida de acordes | Deseable | Hecho | — | 6 quater |
+| R76 | Marcas propuestas al escuchar | Deseable | Hecho | — | 6 quater |
+| R77 | Bends medidos y línea de altura | Deseable | Hecho | — | 6 quater |
 | N01 | Sin red | Imprescindible | Parcial | — | 12 |
 | N02 | Guardado íntegro | Imprescindible | Falta | — | 0 |
 | N03 | Precisión de tiempo | Imprescindible | Sin medir | 3 | 12 |

@@ -52,6 +52,7 @@ import {
     faStar,
     faTrash,
     faUser,
+    faWaveSquare,
     faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { faStar as faStarRegular } from "@fortawesome/free-regular-svg-icons";
@@ -103,6 +104,7 @@ library.add([
     faComment,
     faGuitar,
     faMicrophone,
+    faWaveSquare,
     faUser,
 ]);
 

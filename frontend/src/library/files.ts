@@ -1,3 +1,4 @@
+import type { TrackExpression } from "../practice/expression.ts";
 import type { StrumBook } from "../practice/strum.ts";
 import type { Cue } from "../practice/cues.ts";
 import { clipFormats, maxClipBytes, pack, type Manifest } from "./gpc.ts";
@@ -29,10 +30,11 @@ export interface GpcChanges {
     cues: Cue[];
     strum: StrumBook;
     youtube: Manifest["youtube"];
+    expression: TrackExpression[];
 }
 
 export function editableFields(data: Manifest): GpcChanges {
-    return { cues: data.cues, strum: data.practice.strum ?? { patterns: [], assignments: [] }, youtube: data.youtube };
+    return { cues: data.cues, strum: data.practice.strum ?? { patterns: [], assignments: [] }, youtube: data.youtube, expression: data.practice.expression ?? [] };
 }
 
 /** One library transaction, including recordings. Keep other practice settings and media. */
@@ -46,6 +48,7 @@ export async function saveGpc(id: string, before: GpcChanges, changes: GpcChange
         data.cues = changes.cues;
         data.practice.strum = changes.strum;
         data.youtube = changes.youtube;
+        data.practice.expression = changes.expression;
         if (data.practice.audio?.startsWith("youtube-") && !data.youtube.some((video) => "youtube-" + video.videoID === data.practice.audio)) {
             data.practice.audio = "synth";
         }
