@@ -4,6 +4,7 @@
  * both its synthesizer and its renderer.
  */
 import * as alphaTab from "@coderline/alphatab";
+import type { ArticulationsMessage } from "./articulations.ts";
 import type { MetronomeClick } from "./metronome.ts";
 import { ACCENT_SEMITONES, type ClicksMessage, METRONOME_KEY, replaceClicks, type SequenceEvent, type SequenceState, velocityOf } from "./synth-metronome.ts";
 import { type MixMessage, type Synthesizer, TrackBuses } from "./track-bus.ts";
@@ -48,6 +49,15 @@ prototype.loadMidiFile = function (midi) {
     applyClicks();
 };
 
+// The room and the bodies of the instruments do not ring on into the next start
+for (const name of ["pause", "stop"] as const) {
+    const original = prototype[name];
+    prototype[name] = function (this: alphaTab.synth.AlphaSynthBase) {
+        original.call(this);
+        buses.silence();
+    };
+}
+
 function applyClicks(): void {
     const state = (player as unknown as Internals | null)?.sequencer._mainState;
     if (!state || !clicks) return;
@@ -87,8 +97,10 @@ function weighClicks(synth: Internals["synthesizer"]): void {
     };
 }
 
-self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage>) => {
-    if (e.data.cmd === "mytabs.setMix") {
+self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | ArticulationsMessage>) => {
+    if (e.data.cmd === "mytabs.setArticulations") {
+        buses.articulations.set(e.data.notes);
+    } else if (e.data.cmd === "mytabs.setMix") {
         buses.setMix(e.data.tracks);
     } else if (e.data.cmd === "mytabs.setClicks") {
         clicks = e.data.clicks;

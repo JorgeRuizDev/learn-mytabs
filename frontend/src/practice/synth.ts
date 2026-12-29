@@ -1,4 +1,5 @@
 /** Connects the page with `synth-worker.ts`. */
+import { articulationsMessage, collectArticulations } from "./articulations.ts";
 import type { TrackMix } from "./mixer.ts";
 import type { MetronomeClick } from "./metronome.ts";
 import type { ClicksMessage } from "./synth-metronome.ts";
@@ -14,6 +15,12 @@ export function useSynthWorker(alphaTab: AlphaTab): void {
         return new Worker(new URL("./synth-worker.ts", import.meta.url), { type: "module" });
     };
     Object.defineProperty(alphaTab.Environment, "alphaTabWorker", { configurable: true, get: () => create });
+    collectArticulations(alphaTab);
+}
+
+/** Palm mutes, harmonics and the like of the MIDI just made. alphaTab sends the MIDI after this. */
+export function sendArticulations(api: AlphaTab): void {
+    api.player?.instance?.worker?.postMessage(articulationsMessage());
 }
 
 /** Does nothing with a recording or a video, which have no tracks. */

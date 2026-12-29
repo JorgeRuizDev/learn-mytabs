@@ -1,6 +1,6 @@
 // Level and pan of each track (R57, R58, R64), measured on the output of alphaTab's real synthesizer.
 import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
-import { type Synthesizer, TrackBuses, soften } from "../frontend/src/practice/track-bus.ts";
+import { type BusOptions, soften, type Synthesizer, TrackBuses } from "../frontend/src/practice/track-bus.ts";
 import type { TrackMix } from "../frontend/src/practice/mixer.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
@@ -12,8 +12,12 @@ const FRAMES = 64;
 const RATE = 44100;
 const FULL: TrackMix = { level: 1, pan: 0 };
 
-/** One long note per track. A track is the text after `\track`, with its notes. */
-function open(tracks: string[], mix: TrackMix[]) {
+/**
+ * One long note per track. A track is the text after `\track`, with its notes.
+ * The room is left out by default: its echoes reach both sides and outlast a mute, as they should,
+ * and these tests measure each track alone.
+ */
+function open(tracks: string[], mix: TrackMix[], options: BusOptions = { room: false }) {
     const settings = new alphaTab.Settings();
     const score = alphaTab.importer.ScoreLoader.loadAlphaTex(`\\tempo 60\n${tracks.map((track) => `\\track ${track}`).join("\n")}`, settings);
     const midi = new alphaTab.midi.MidiFile();
@@ -26,7 +30,7 @@ function open(tracks: string[], mix: TrackMix[]) {
     }
     // deno-lint-ignore no-explicit-any
     const player: any = new alphaTab.synth.AlphaSynth(output as any, 500);
-    const buses = new TrackBuses();
+    const buses = new TrackBuses(options);
     buses.attach(player.synthesizer as Synthesizer);
     buses.setMix(mix);
     player.loadSoundFont(soundFont, false);

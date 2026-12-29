@@ -37,7 +37,7 @@ import { clampVolume, exportMix, getLowerOthers, getMasterVolume, importMix, mat
 import { soundingTracks } from "../practice/sounding.ts";
 import { isTextField, resolveShortcut } from "../practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, MAX_SPEED, MIN_SPEED, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
-import { sendClicks, sendMix, useSynthWorker } from "../practice/synth.ts";
+import { sendArticulations, sendClicks, sendMix, useSynthWorker } from "../practice/synth.ts";
 import { metronomeClicks, readStyle } from "../practice/metronome.ts";
 import { Transport } from "../practice/transport.ts";
 import { decodeClip } from "../practice/voice.ts";
@@ -2594,6 +2594,8 @@ export default defineComponent({
                 // put it back at the highlighted range start as well. Only do
                 // this right after a source switch (while the range is saved),
                 // and on a later tick once the re-initialized player settles.
+                // The string models play palm mutes, harmonics and hammer-ons as they are written
+                this.api.midiLoad.on(() => sendArticulations(this.api));
                 this.api.soundFontLoaded.on(() => this.fontStatus = "Sonivox loaded");
                 // A download started for the synthesizer may end once a recording has taken its place.
                 // The recording does not need it, and loading it there pauses the recording.
