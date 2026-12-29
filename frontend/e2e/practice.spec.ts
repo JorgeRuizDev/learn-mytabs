@@ -529,3 +529,36 @@ for (const audio of ["synth", `audio-${AUDIO_FILENAME}`]) {
         await expect.poll(() => tickPosition(page)).toBeLessThan(10);
     });
 }
+
+test("R58 the metronome divides the beat and can leave the new bar unaccented, and it is kept", async ({ page, request }) => {
+    await openA(page, request);
+    await page.evaluate(() => {
+        window.ticks = [];
+        // alphaTab's type of metronome events
+        window.api.midiEventsPlayedFilter = [242];
+        window.api.midiEventsPlayed.on((e) => window.ticks.push(...e.events.map((event) => event.tick)));
+    });
+    await page.keyboard.press("Shift+N");
+    await page.getByRole("button", { name: "Triplets", exact: true }).click();
+    const accent = page.getByRole("button", { name: /^Accent each new bar/ });
+    await expect(accent).toHaveAttribute("aria-pressed", "true");
+    await accent.click();
+    await expect(accent).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("userSetting")!).metronome)).toEqual({ subdivision: 3, accent: false });
+
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press("n");
+    await expect(page.getByRole("button", { name: "Metronome", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Space");
+    await expect.poll(() => page.evaluate(() => window.ticks.length), { timeout: 10_000 }).toBeGreaterThan(8);
+    await page.keyboard.press("Space");
+    const { ticks, beat } = await page.evaluate(() => ({ ticks: window.ticks, beat: 3840 / window.api.score.masterBars[0].timeSignatureDenominator }));
+    const steps = new Set(ticks.slice(1, 9).map((tick, i) => tick - ticks[i]));
+    expect([...steps]).toEqual([Math.round(beat / 3)]);
+
+    await openTab(page, "synth", await findTabId(request, "Patio de sal"));
+    await page.keyboard.press("Shift+N");
+    await expect(page.getByRole("button", { name: "Triplets", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Accent each new bar/ })).toHaveAttribute("aria-pressed", "false");
+});

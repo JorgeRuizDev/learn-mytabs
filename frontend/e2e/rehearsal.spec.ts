@@ -294,3 +294,31 @@ test("CA-R68 the top bar leads to the library, and to the next song of the last 
     await page.locator(".library-link").click();
     await expect(page).toHaveURL("/recent");
 });
+
+test("CA-R68 going down the score the header keeps what is used while playing, and going up brings back the rest", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 420 });
+    await browserLibrary(page);
+    await importFile(page, "b.gp", study());
+    const header = page.locator(".song-header");
+    const scoreTop = () => page.locator(".score-area").evaluate((area) => area.getBoundingClientRect().top + scrollY);
+    const before = await scoreTop();
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+
+    await page.mouse.move(500, 300);
+    await page.mouse.wheel(0, 600);
+    await expect(header).toHaveClass(/compact/);
+    // Over the score, so the score stays where it was
+    expect(await scoreTop()).toBe(before);
+    await expect(header.locator("h1")).toBeVisible();
+    await expect(button(page, "Favorite")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
+    await expect(button(page, "Lists")).toBeHidden();
+    await button(page, "Settings").click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeInViewport();
+    await button(page, "Settings").click();
+
+    await page.mouse.wheel(0, -100);
+    await expect(header).not.toHaveClass(/compact/);
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+    await expect(button(page, "Lists")).toBeVisible();
+});

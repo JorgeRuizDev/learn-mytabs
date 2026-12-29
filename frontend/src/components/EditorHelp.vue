@@ -18,7 +18,9 @@ const title = computed(() => ({ youtube: "YouTube", cues: "Cues", pitch: "Pitch"
         </header>
         <template v-if="section === 'youtube'">
             <p><strong>Listen.</strong> It plays a few parts of the video, finds the beats of the tab in them and places the marks. It can also measure how the bends, vibrato and tremolo of the track were played. The Pitch button shows them while rehearsing. If a song was recorded without a click, it needs to listen to more. Check the marks with Listen to mark.</p>
-            <p><strong>Add a mark.</strong> Find a moment in the video, select a note and press Mark now. For a repeated bar, check the pass.</p>
+            <p><strong>Tap sync.</strong> Move the video to a few seconds before the song starts and press Tap. Tap about 8 beats, drum hits or notes of a riff, with the space bar or the button. Then do the same with the last section: the score gives the rest. Tap other sections only if they sound off.</p>
+            <p><strong>Correct a take.</strong> If you started on another beat, move it with −1 and +1. If the click is a bit early or late, use ±10 ms: your next taps are corrected too.</p>
+            <p><strong>Add a mark by hand.</strong> Open Fine adjustment. Find a moment in the video, select a note and press Mark now. For a repeated bar, check the pass.</p>
             <p><strong>Fine-tune a mark.</strong> Select its row or radio button. Use − for an earlier video time and + for a later one. The note stays in place. Listen to mark starts one played bar earlier.</p>
             <p><strong>Navigate.</strong> Double-click a bar to play from there. The three buttons on either side of the speed selector jump 0.5, 1 or 3 seconds, starting from the centre.</p>
         </template>

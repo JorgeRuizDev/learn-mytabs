@@ -32,6 +32,7 @@ El metrónomo y la entrada funcionan sobre audio y vídeo. Una grabación se ali
 | [media-click.ts](../frontend/src/practice/media-click.ts) | Clic que proyecta la posición de la grabación y se suspende si deja de ser fiable. |
 | [media-source.ts](../frontend/src/practice/media-source.ts) y [youtube-source.ts](../frontend/src/practice/youtube-source.ts) | Audio, pista incluida en el archivo y YouTube. |
 | [SyncEditor.vue](../frontend/src/components/SyncEditor.vue) | Marcar, corregir, escuchar y confirmar. |
+| [tap-sync.ts](../frontend/src/practice/tap-sync.ts), [tap-source.ts](../frontend/src/practice/tap-source.ts) y [TapSync.vue](../frontend/src/components/TapSync.vue) | Marcas a partir de pulsos, batería o notas tapeados en algunas secciones. |
 
 **Decisiones** · El clic exige dos marcas o más. La sincronía simple mueve el cursor, pero no da clic. Las marcas avanzadas guardadas antes de esta fase se conservan y hay que confirmarlas una vez.
 
@@ -237,7 +238,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R51 | ✅ Hecho | Panel de cues con edición, duplicado, escucha previa y deshacer. Marcas sobre la tablatura y banda opcional. [CuePanel.vue](../frontend/src/components/CuePanel.vue). | — |
 | R52 | ✅ Hecho | Antelación en pulsos, compases o segundos, pasadas y vueltas. Pausar, saltar o cambiar de velocidad cancela lo pendiente. Si los compases cambian al sustituir el archivo, el aviso queda pendiente. [cue-player.ts](../frontend/src/practice/cue-player.ts). | — |
 | R53 | 🟡 Parcial | Lee los textos con `[cue]` de la partitura abierta o de otro archivo, a elegir y sin duplicar. | Convertir secciones y textos ordinarios, fase 13. |
-| R54 | 🟡 Parcial | Varios vídeos por tablatura, reproductor oficial, marcas sobre la marcha, tramos de tempo variable y rechazo de tiempos no crecientes. Las marcas valen solo para el recorrido con el que se confirmaron. CA-R54 pasa con un reproductor simulado. | CA-R54 con el vídeo V real. Guardar por versión, cuando existan. |
+| R54 | 🟡 Parcial | Varios vídeos por tablatura, reproductor oficial, marcas sobre la marcha, tramos de tempo variable y rechazo de tiempos no crecientes. Las marcas valen solo para el recorrido con el que se confirmaron. CA-R54 pasa con un reproductor simulado. En el editor, dos tomas tapeadas alinean la canción entera. | Tap sync con un vídeo real y tapeado por una persona. CA-R54 con el vídeo V real. Guardar por versión, cuando existan. |
 | R55 | 🟡 Parcial | Clic propio alineado con la posición y la velocidad reales. Se detiene en pausas, esperas y saltos y vuelve al alinearse. Muestra la velocidad que tiene el vídeo y explica bloqueo de inicio, vídeo no insertable y falta de conexión. CA-R55 pasa con un reproductor simulado. | CA-R55 con el vídeo V real. |
 | R56 | 🟡 Parcial | Entrada, vueltas y A–B con audio o vídeo. Antes de contar comprueba que la grabación está en su sitio, y avisa si arranca tarde. Un aviso previo a A suena durante la cuenta o al final de la vuelta anterior. | Micrófono, fase 7. |
 

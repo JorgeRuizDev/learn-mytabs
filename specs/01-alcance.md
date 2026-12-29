@@ -6,6 +6,8 @@
 
 [Flujos](02-flujos.md) · [Requisitos](03-requisitos.md) · [Datos](04-datos.md) · [Pruebas](05-criterios-aceptacion.md) · [Decisiones pendientes](06-preguntas-abiertas.md) · [Plan técnico web y LLM](07-stack-web.md) · [Estado del fork](08-seguimiento.md) · [Plan por fases](09-plan-fases.md)
 
+**Ampliación del 29 de diciembre de 2026** · [Editor de tablatura y atajos](02b-editor-y-atajos.md). Desarrolla F12–F17 y distingue el teclado propuesto para Learn MyTabs del catálogo de Songsterr. El [registro de fuentes](02b-editor-y-atajos.md#fuentes) separa los controles probados en Brave de las asignaciones leídas en el cliente web.
+
 ## Punto de partida · fork de It's MyTabs
 
 El desarrollo parte de un fork de [It's MyTabs](https://github.com/louislam/its-mytabs) 1.8.0. Las specs describen el **producto objetivo**, no lo que ya existe.

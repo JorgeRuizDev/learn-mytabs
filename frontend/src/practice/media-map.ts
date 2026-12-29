@@ -1,12 +1,17 @@
 /** Times of a recording or video for the positions of the score between the first and last mark (R39, R54). */
 import { resolveMarks, type SyncMark, type SyncPoint } from "../../../backend/sync-map.ts";
 import { type BarMap, type PlayedBar, routeOf, TICKS_PER_QUARTER } from "./bar-map.ts";
+import { beatTicks, metronomeClicks, type MetronomeStyle, PLAIN_STYLE } from "./metronome.ts";
+
+export { beatTicks };
 
 export interface MediaBeat {
     tick: number;
     /** Time in the recording */
     ms: number;
     accent: boolean;
+    /** Between two beats */
+    soft: boolean;
 }
 
 /** Written time of each tick, in milliseconds at normal speed. */
@@ -25,19 +30,17 @@ export function writtenClock(map: BarMap): (tick: number) => number {
 }
 
 export class MediaMap {
-    /** Every beat of the meter with a known time, in listening order */
+    /** Every click of the metronome with a known time, in listening order */
     readonly beats: MediaBeat[] = [];
     private clock: (tick: number) => number;
 
     /** @param points In listening order, with increasing times. At least two. */
-    constructor(private points: SyncPoint[], map: BarMap) {
+    constructor(private points: SyncPoint[], map: BarMap, style: MetronomeStyle = PLAIN_STYLE) {
         this.clock = writtenClock(map);
-        for (const bar of map.bars) {
-            for (let tick = bar.start; tick < bar.end; tick += beatTicks(bar)) {
-                const ms = this.msAt(tick);
-                if (ms !== null) {
-                    this.beats.push({ tick, ms, accent: tick === bar.start });
-                }
+        for (const click of metronomeClicks(map.bars, style)) {
+            const ms = this.msAt(click.tick);
+            if (ms !== null) {
+                this.beats.push({ ...click, ms });
             }
         }
     }
@@ -84,10 +87,6 @@ export function videoCueTimeline(map: BarMap, sync: MediaMap | null, anchor: Syn
     const clock = writtenClock(map);
     const offset = anchor.ms - clock(anchor.tick);
     return { msAt: (tick: number) => offset + clock(tick) };
-}
-
-export function beatTicks(bar: PlayedBar): number {
-    return (TICKS_PER_QUARTER * 4) / bar.denominator;
 }
 
 /** The played bar of a mark, undefined if the score does not have it. */

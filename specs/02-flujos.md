@@ -160,7 +160,11 @@ Dos pistas con el mismo timbre son independientes. Un cambio de instrumento escr
 
 **P.** 1. Seleccionar uno o más compases de la pista. 2. Marcar o desmarcar como aprendidos. 3. Saltar al siguiente pendiente y mostrar avance por pista. 4. Si la música de un pasaje cambia, pedir revisión de esa marca. Guardar preferencias visuales y compensación por dispositivo aparte de la notación. El afinador es una herramienta opcional y no se inicia al abrir una canción.
 
+<a id="escritura"></a>
+
 ### F12 · Entrar en escritura y configurar pistas
+
+**P · Cambio de modo.** Entrar con el lápiz o `E` en la posición de ensayo. Mostrar pista, voz y estado del borrador. El [recorrido y los atajos de escritura](02b-editor-y-atajos.md#escritura) se aplican a F12–F17. Al salir con `E`, recuperar los controles de ensayo y conservar los cambios.
 
 **O12, O14.** El editor pudo abrir un borrador anterior. En el mezclador se abrió el formulario de alta, se alternó entre familias y se canceló. **D03.** El sonido de cuerdas dobles puede conservar el mismo número de líneas.
 
@@ -172,11 +176,15 @@ Dos pistas con el mismo timbre son independientes. Un cambio de instrumento escr
 
 ### F13 · Introducir y desplazar notas
 
+**P · Acceso al editar.** Abrir la barra contextual con un clic en la celda activa o `Mayús+Intro`. Permitir fijarla abajo. Buscar acciones con `Ctrl+K`. Indicar si se actuará sobre una nota, un pulso, un intervalo o compases de todas las pistas. La selección de escritura es independiente del bucle A–B.
+
 **O13.** La barra contextual se puede fijar y distingue acciones sobre nota, pulso y compás. **D03.** Se documentan selección por clic, flechas, dígitos y borrado. No se teclearon notas en el borrador encontrado.
 
 **P.** 1. Elegir pista, voz, compás, posición y cuerda. 2. Introducir el traste, incluyendo cero o dos cifras. Confirmar el valor antes de avanzar. 3. Añadir otra cuerda en el mismo instante para formar un acorde. 4. Mover en el tiempo, cambiar traste u octava o cambiar de cuerda eligiendo conservar altura o traste. 5. Validar el destino. Un valor imposible deja el original. 6. Borrar una nota no borra las demás. Si se vacía el pulso, queda silencio con la duración previa.
 
 ### F14 · Editar ritmo y voces
+
+**P · Duración.** Con «Invertir atajo +/−» activo, `+` pasa de negra a corchea y `−` de negra a blanca. Desactivarlo intercambia ambas teclas. En Ensayo siguen ajustando la velocidad. Consultar [ritmo, silencios y voces](02b-editor-y-atajos.md#ritmo-silencios-y-voces).
 
 **O13, D02.** Hay figuras de 1/1 a 1/64, puntillo y doble puntillo, silencio, ligaduras de nota o pulso, calderón, grupos irregulares y voces. La presencia de un botón deshabilitado no revela toda su regla de habilitación.
 
@@ -279,6 +287,8 @@ Una parte aislada puede aportar curva de afinación, momento de ataque y duraci�
 
 El panel enseña los pasos (buscar los tiempos, elegir qué medir, escuchar las partes elegidas y medir), cuál está en marcha y cuál viene después, con una barra y un reloj que siguen al vídeo. Mientras suena, el vídeo no admite clics ni atajos y debajo se dice que se está escuchando, con un botón para parar. Antes de medir se eligen las partes de hasta cuatro compases seguidos. Vienen marcadas las que tienen técnicas pendientes de medir, salvo las que solo tienen vibratos demasiado cortos para oírse, y se ve cuánto tiempo hay que escuchar. Son de la pista que se está viendo. Las partes se marcan sobre la tablatura: rellenas las elegidas, a trazos las demás, y resaltada la que se señala en la lista o la que se está escuchando. Lo medido se borra por partes o entero desde la misma lista, y se puede volver a medir. Lo oído de un vídeo queda en el navegador: escuchar otra vez no vuelve a reproducirlo ni a pedir la pestaña, y se libera en Ajustes › Almacenamiento local. Cada compás se busca hasta 0,84 s antes o después de lo escrito, porque un solo libre se adelanta o se retrasa.
 
+**Tap sync.** En el editor, la forma principal de crear las marcas es tapear de oído. 1. Elegir qué se tapea: el pulso, la caja, el bombo o las notas de una pista. 2. Situar el vídeo unos segundos antes de la canción y tapear unas 8 veces la primera sección. Se pueden saltar pulsos o notas. 3. Al parar, el resultado suena solo con el clic. Corregir si se empezó en otro pulso o si el clic va algo antes o después. Esa corrección se aplica a las tomas siguientes. 4. Tapear la última sección, a la que el vídeo salta por sí mismo. El resto se calcula con los tempos y las repeticiones de la partitura. 5. Tapear otra sección solo si suena desviada o si la aplicación avisa de que el vídeo va ahí a otro tempo. Con tempo libre se guarda cada compás tal como se tapeó. Las marcas a mano quedan en el ajuste fino.
+
 **Al cambiar el estado.** Pausar, esperar por carga, saltar o cambiar de velocidad invalida los pulsos programados que dependan del tiempo anterior. Esperar confirmación del reproductor y volver a alinear desde su posición real. Si no se recupera una referencia estable, silenciar el clic y suspender la valoración temporal con aviso visible. No bloquear la lectura. Si el vídeo no se puede insertar o no hay conexión, ofrecer síntesis o grabación local. No asignar una velocidad que el reproductor no haya aceptado.
 
 ### F25 · Combinar vídeo, cuenta, cues y micrófono
@@ -323,6 +333,8 @@ El panel enseña los pasos (buscar los tiempos, elegir qué medir, escuchar las 
 
 
 ## Atajos de referencia y conflictos
+
+Consultar el [catálogo completo por contexto](02b-editor-y-atajos.md#editor). En Learn MyTabs prevalecen la [barra de ensayo](#barra-de-ensayo) y la [tabla de conflictos de escritura](02b-editor-y-atajos.md#escritura).
 
 **D01, D03, O06–O15.** En el lector se indican Espacio para transporte, Retroceso para volver, flechas para navegar, T para pistas, S para velocidad, L para bucle, Mayús con flechas horizontales para el extremo derecho, C para entrada, N para metrónomo, M para silencio y Alt+M para solo. La demo muestra V para fuente y K para transporte tonal. La ayuda describe E para editar, Mayús+N para vista compatible, Alt+L para leyenda de batería y P para imprimir.
 

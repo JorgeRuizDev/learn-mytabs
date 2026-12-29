@@ -93,8 +93,8 @@ export function planCountIn(bars: number, meter: CountInMeter): CountInPlan {
 export interface ClickClock {
     ready(): Promise<void>;
     now(): number;
-    /** Schedule a click. Returns a function that cancels it. */
-    click(at: number, accent: boolean): () => void;
+    /** Schedule a click. Returns a function that cancels it. A soft one goes between beats. */
+    click(at: number, accent: boolean, soft?: boolean): () => void;
     /** The selected sync mark during a preview. */
     mark?(at: number): () => void;
     /** Time from the clock to the ears, in milliseconds */
@@ -310,8 +310,8 @@ class WebAudioClock implements ClickClock {
         return this.isRunning ? (this.context!.outputLatency || this.context!.baseLatency || 0) * 1000 : 0;
     }
 
-    /** The first beat of a bar is louder and a bit higher. */
-    click(at: number, accent: boolean): () => void {
+    /** The first beat of a bar is louder and a bit higher, the clicks between beats quieter. */
+    click(at: number, accent: boolean, soft = false): () => void {
         if (!this.isRunning || !this.sound) {
             return () => {};
         }
@@ -320,7 +320,7 @@ class WebAudioClock implements ClickClock {
         const gain = context.createGain();
         source.buffer = this.sound;
         source.playbackRate.value = accent ? 1.2 : 1;
-        gain.gain.value = accent ? 1.5 : 1;
+        gain.gain.value = accent ? 1.5 : soft ? 0.45 : 1;
         source.connect(gain).connect(this.output!);
         source.start(at / 1000);
         return () => {

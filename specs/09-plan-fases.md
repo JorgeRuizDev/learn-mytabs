@@ -201,6 +201,8 @@ Compararse con la interpretación original y no solo con la partitura.
 
 Corregir una nota o un ritmo sin salir de la aplicación.
 
+Incorporar el [modo de escritura y su barra contextual](02b-editor-y-atajos.md#escritura). Incluir en CA-R26 y CA-R27 los [casos de foco, selección y duración](05-criterios-aceptacion.md#teclado-editor). Mantener los atajos de ensayo al salir.
+
 - **Completa:** R26 notas, R27 pulsos y figuras, R28 validación de duración, R35 deshacer, R36 autoguardado, N06 tiempo exacto.
 - **Avanza:** R30, escribir las técnicas básicas.
 - **Se cierra con:** CA-R26 a CA-R28, CA-R35, CA-R36 y CA-N06.
@@ -211,6 +213,8 @@ Corregir una nota o un ritmo sin salir de la aplicación.
 ### Fase 10 · Editor de pistas y forma
 
 Preparar un arreglo propio completo.
+
+Completar los atajos de técnicas y compases con los [casos de conflictos y alcance multipista](05-criterios-aceptacion.md#teclado-editor) de CA-R30 y CA-R32. El catálogo externo de 02 bis conserva como referencia las funciones sin requisito local.
 
 - **Completa:** R24 pistas, R30 técnicas básicas, R32 compases, R67 catálogo de instrumentos.
 - **Se cierra con:** CA-R24, CA-R30, CA-R32 y CA-R67.

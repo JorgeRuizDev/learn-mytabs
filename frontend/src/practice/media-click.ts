@@ -256,7 +256,7 @@ export class MediaClick {
             const at = Math.max(now, this.origin! + beat.ms / this.rate - latency);
             // The same beat again soon is a correction, much later it is another lap
             if (!this.clicks.some((click) => click.beat === i && Math.abs(click.at - at) < 2 * LOOKAHEAD_MS)) {
-                this.clicks.push({ beat: i, at, cancel: this.clock.click(at, beat.accent) });
+                this.clicks.push({ beat: i, at, cancel: this.clock.click(at, beat.accent, beat.soft) });
             }
         }
     }

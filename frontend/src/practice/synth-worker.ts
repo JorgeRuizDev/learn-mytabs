@@ -4,9 +4,16 @@
  * both its synthesizer and its renderer.
  */
 import * as alphaTab from "@coderline/alphatab";
+import type { MetronomeClick } from "./metronome.ts";
+import { ACCENT_SEMITONES, type ClicksMessage, METRONOME_KEY, replaceClicks, type SequenceEvent, type SequenceState, velocityOf } from "./synth-metronome.ts";
 import { type MixMessage, type Synthesizer, TrackBuses } from "./track-bus.ts";
 
 const buses = new TrackBuses();
+/** Null until the page tells them: alphaTab's own clicks */
+let clicks: MetronomeClick[] | null = null;
+let player: alphaTab.synth.AlphaSynthBase | null = null;
+/** Makes events like alphaTab's metronome events, taken from one of them */
+let makeEvent: ((index: number, click: MetronomeClick) => SequenceEvent) | null = null;
 
 // The worker keeps its player to itself. A score is always loaded before playing.
 const prototype = alphaTab.synth.AlphaSynthBase.prototype;
@@ -28,14 +35,63 @@ prototype.loadSoundFont = function (data, append) {
         ) ?? [],
     });
 };
+// deno-lint-ignore no-explicit-any
+type Internals = { synthesizer: Synthesizer & Record<string, any>; sequencer: { _mainState: SequenceState } };
+
 const loadMidiFile = prototype.loadMidiFile;
 prototype.loadMidiFile = function (midi) {
-    buses.attach((this as unknown as { synthesizer: Synthesizer }).synthesizer);
+    const { synthesizer } = this as unknown as Internals;
+    buses.attach(synthesizer);
+    weighClicks(synthesizer);
     loadMidiFile.call(this, midi);
+    player = this;
+    applyClicks();
 };
 
-self.addEventListener("message", (e: MessageEvent<MixMessage>) => {
+function applyClicks(): void {
+    const state = (player as unknown as Internals | null)?.sequencer._mainState;
+    if (!state || !clicks) return;
+    const template = state.synthData.find((event) => event.isMetronome);
+    if (template && !makeEvent) {
+        const { constructor: Event } = template as unknown as { constructor: new (index: number, event: unknown) => SequenceEvent };
+        const { constructor: Metronome } = template.event as { constructor: new (track: number, tick: number, counter: number, ticks: number, ms: number) => unknown };
+        makeEvent = (index, click) => new Event(index, new Metronome(0, click.tick, 0, 0, 0));
+    }
+    if (makeEvent) replaceClicks(state, clicks, makeEvent);
+}
+
+const weighed = new WeakSet<object>();
+
+/** Each click of the metronome sounds with its weight: the first beat of a bar higher, the ones between beats softer. */
+function weighClicks(synth: Internals["synthesizer"]): void {
+    if (weighed.has(synth)) return;
+    weighed.add(synth);
+    let current: SequenceEvent | undefined;
+    const queue = synth._midiEventQueue;
+    const dequeue = queue.dequeue;
+    queue.dequeue = function () {
+        return current = dequeue.call(queue);
+    };
+    const channelNoteOn = synth.channelNoteOn;
+    synth.channelNoteOn = function (channel: number, key: number, velocity: number) {
+        if (channel !== synth._metronomeChannel || key !== METRONOME_KEY || !current?.isMetronome) {
+            return channelNoteOn.call(synth, channel, key, velocity);
+        }
+        const first = synth._voicePlayIndex;
+        channelNoteOn.call(synth, channel, key, velocityOf(current.click));
+        if (current.click?.accent) {
+            for (const voice of synth._voices as (Synthesizer["_voices"][number] & { calcPitchRatio(semitones: number, rate: number): void })[]) {
+                if (voice.playIndex >= first && voice.playingPreset !== -1) voice.calcPitchRatio(ACCENT_SEMITONES, synth.outSampleRate);
+            }
+        }
+    };
+}
+
+self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage>) => {
     if (e.data.cmd === "mytabs.setMix") {
         buses.setMix(e.data.tracks);
+    } else if (e.data.cmd === "mytabs.setClicks") {
+        clicks = e.data.clicks;
+        applyClicks();
     }
 });

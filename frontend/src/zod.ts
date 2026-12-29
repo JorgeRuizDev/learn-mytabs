@@ -21,5 +21,10 @@ export const SettingSchema = z.object({
     // Corner of the video and the strumming guide
     cornerSide: z.enum(["right", "left"]).default("right"),
     preferredInstrument: z.enum(["none", "bass", "guitar"]).default("none"),
+    // Clicks per beat and whether a new bar stands out (R58)
+    metronome: z.object({
+        subdivision: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).catch(1),
+        accent: z.boolean().catch(true),
+    }).catch({ subdivision: 1, accent: true }),
 });
 export type Setting = z.infer<typeof SettingSchema>;

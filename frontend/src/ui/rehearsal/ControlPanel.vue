@@ -3,6 +3,7 @@ import { computed } from "vue";
 import NumberField from "../../components/NumberField.vue";
 import { clampCountInBars, type CountInPlan, type CountInSettings, MAX_COUNT_IN_BARS } from "../../count-in.ts";
 import { fromShownVolume, FULL_VOLUME, type Mixer, shownVolume } from "../../practice/mixer.ts";
+import { type MetronomeStyle, type Subdivision, SUBDIVISIONS } from "../../practice/metronome.ts";
 import { formatNumber } from "../../practice/speed.ts";
 import { MAX_TRANSPOSE, type Panel, panelNames } from "./controls.ts";
 
@@ -17,6 +18,7 @@ const props = defineProps<{
     plan: CountInPlan | null;
     metronome: boolean;
     metronomeReason: string;
+    metronomeStyle: MetronomeStyle;
     mixer: Mixer;
     master: number;
     masterMuted: boolean;
@@ -32,11 +34,16 @@ const emit = defineEmits<{
     "update:countIn": [settings: CountInSettings];
     "update:transpose": [semitones: number];
     toggleMetronome: [];
+    "update:metronomeStyle": [style: MetronomeStyle];
     /** The mixer changed */
     mix: [];
     master: [level: string];
     toggleMasterMute: [];
 }>();
+
+const SUBDIVISION_NAMES: Record<Subdivision, string> = { 1: "Beats", 2: "Halves", 3: "Triplets", 4: "Quarters" };
+const SUBDIVISION_HINTS: Record<Subdivision, string> = { 1: "One click per beat", 2: "Two clicks per beat", 3: "Three clicks per beat", 4: "Four clicks per beat" };
+const updateStyle = (change: Partial<MetronomeStyle>) => emit("update:metronomeStyle", { ...props.metronomeStyle, ...change });
 
 const SPEEDS = [50, 60, 70, 80, 90, 100];
 /** Of the slider. What is typed on the bar can go further. */
@@ -102,6 +109,13 @@ function mix(change: () => void) {
         <template v-else-if="panel === 'metronome'">
             <button type="button" class="switch" :aria-pressed="metronome" :disabled="!!metronomeReason" @click="$emit('toggleMetronome')">Metronome <span>{{ metronome ? "On" : "Off" }}</span></button>
             <p v-if="metronomeReason">{{ metronomeReason }}</p>
+            <div class="label" id="subdivisionLabel">Beat division</div>
+            <div class="choices" role="group" aria-labelledby="subdivisionLabel">
+                <button v-for="value in SUBDIVISIONS" :key="value" type="button" :title="SUBDIVISION_HINTS[value]" :aria-pressed="metronomeStyle.subdivision === value"
+                    @click="updateStyle({ subdivision: value })">{{ SUBDIVISION_NAMES[value] }}</button>
+            </div>
+            <button type="button" class="switch" :aria-pressed="metronomeStyle.accent" @click="updateStyle({ accent: !metronomeStyle.accent })">Accent each new bar <span>{{ metronomeStyle.accent ? "On" : "Off" }}</span></button>
+            <p>The first beat of a bar sounds louder and higher; the clicks between beats, softer.</p>
             <label class="level" for="clickLevel">Metronome and lead-in <strong>{{ mixer.metronome }}%</strong></label>
             <input id="clickLevel" type="range" min="0" :max="FULL_VOLUME" :value="mixer.metronome" @input="mix(() => mixer.setMetronome(valueOf($event)))" />
         </template>

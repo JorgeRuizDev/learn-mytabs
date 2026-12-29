@@ -2,14 +2,16 @@
 import { defineComponent, type PropType } from "vue";
 import { MIN_MARKS, parseMarks, resolveMarks, type StoredSync, type SyncMark } from "../../../backend/sync-map.ts";
 import { type BarMap, routeOf } from "../practice/bar-map.ts";
+import type { model } from "@coderline/alphatab";
 import { barOfMark, beatTicks } from "../practice/media-map.ts";
 import NumberField from "./NumberField.vue";
+import TapSync from "./TapSync.vue";
 
 const videoOffsets = [-1000, -500, -100, -50, -10, 10, 50, 100, 500, 1000];
 
 /** The GPC editor stages each change immediately. The standalone panel confirms its map separately. */
 export default defineComponent({
-    components: { NumberField },
+    components: { NumberField, TapSync },
     props: {
         direct: { type: Boolean, default: false },
         /** The selected mark was chosen on the score: its actions open there */
@@ -25,13 +27,16 @@ export default defineComponent({
         isPreviewing: { type: Boolean, required: true },
         /** Where the recording is, in milliseconds */
         mediaTime: { type: Function as PropType<() => number>, required: true },
+        /** To tap their notes. Only in the editor. */
+        tracks: { type: Array as PropType<model.Track[]>, default: () => [] },
+        tapTime: { type: Function as PropType<() => number | null>, default: () => null },
     },
-    emits: ["preview", "stop", "confirm", "close", "draft", "listen", "select", "play", "unpin"],
+    emits: ["preview", "stop", "confirm", "close", "draft", "listen", "select", "play", "unpin", "roll", "halt", "audition", "point"],
     data() {
         // A new video has a zero offset, but no user mark at 00:00.
         const marks = this.media.syncMethod === "advanced" ? parseMarks(this.media.advancedSync).marks :
             this.direct && !this.media.simpleSync ? [] : [{ bar: 0, pass: 0, position: 0, ms: this.media.simpleSync }];
-        return { marks, next: { bar: this.firstBar, pass: 0, position: 0 }, hasListened: false, needsPass: false, videoOffsets, listening: -1, dismissed: false };
+        return { marks, next: { bar: this.firstBar, pass: 0, position: 0 }, hasListened: false, needsPass: false, videoOffsets, listening: -1, dismissed: false, isFine: false };
     },
     computed: {
         activeIndex(): number {
@@ -179,6 +184,11 @@ export default defineComponent({
             <button type="button" class="btn-close" aria-label="Close" @click='$emit("close")'></button>
         </div>
         <slot />
+        <TapSync v-if="direct" :marks="marks" :bars="bars" :tracks="tracks" :tap-time="tapTime" :is-previewing="isPreviewing"
+            @marks="replace" @stop="$emit('stop')" @halt="$emit('halt')" @point="$emit('point', $event)"
+            @roll="(from, rate) => $emit('roll', from, rate)" @audition="(window, ms, rate) => $emit('audition', window, ms, rate)" />
+        <button v-if="direct" type="button" class="btn btn-secondary btn-sm fine" :aria-expanded="isFine" @click="isFine = !isFine">Fine adjustment · {{ marks.length }} {{ marks.length === 1 ? "mark" : "marks" }}</button>
+        <div v-show="!direct || isFine">
         <p class="hint" v-if="direct">Select a note and press Mark now. Double-click a bar to play from there.</p>
         <p class="hint" v-else>Choose a time, select a note and press Mark now.</p>
         <p class="warning" v-if="changedBar !== null" role="status">
@@ -239,7 +249,7 @@ export default defineComponent({
         </table>
 
         <!-- The actions of the selection, under it on the score -->
-        <Teleport v-if="direct && !dismissed && (pinned ? selectedMark : note)" defer to="#score-popover">
+        <Teleport v-if="direct && !dismissed && (pinned ? selectedMark : isFine && note)" defer to="#score-popover">
             <div class="score-popover rehearsal-dark" role="dialog" :aria-label="pinned && selectedMark ? `Mark ${activeIndex + 1}` : 'New mark'">
                 <div class="pop-header">
                     <strong
@@ -294,6 +304,7 @@ export default defineComponent({
 
         <button v-if="!direct" type="button" class="btn btn-primary w-100" :disabled="problems.length > 0 || !hasListened" @click='$emit("confirm", resolved.marks)'>Confirm</button>
         <p class="hint" v-if="!direct && problems.length === 0 && !hasListened">Listen to the click over the recording before confirming.</p>
+        </div>
     </div>
 </template>
 
@@ -437,6 +448,10 @@ export default defineComponent({
         background: rgb(0 0 0 / 20%);
         color: inherit;
     }
+}
+
+.fine {
+    margin-bottom: 10px;
 }
 
 .offsets {

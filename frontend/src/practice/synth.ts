@@ -1,5 +1,7 @@
 /** Connects the page with `synth-worker.ts`. */
 import type { TrackMix } from "./mixer.ts";
+import type { MetronomeClick } from "./metronome.ts";
+import type { ClicksMessage } from "./synth-metronome.ts";
 import type { MixMessage } from "./track-bus.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -17,5 +19,11 @@ export function useSynthWorker(alphaTab: AlphaTab): void {
 /** Does nothing with a recording or a video, which have no tracks. */
 export function sendMix(api: AlphaTab, tracks: TrackMix[]): void {
     const message: MixMessage = { cmd: "mytabs.setMix", tracks };
+    api.player?.instance?.worker?.postMessage(message);
+}
+
+/** The clicks of the metronome with the synthesizer, in the ticks of the score. */
+export function sendClicks(api: AlphaTab, clicks: MetronomeClick[]): void {
+    const message: ClicksMessage = { cmd: "mytabs.setClicks", clicks };
     api.player?.instance?.worker?.postMessage(message);
 }

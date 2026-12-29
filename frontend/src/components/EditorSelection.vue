@@ -21,6 +21,8 @@ const props = defineProps<{
     /** Cues over their bars, in the Cues section. Position is the share of the bar. */
     flags?: { id: string; bar: number; row: number; label: string; clicks: number; off: boolean; position: number }[];
     selectedFlag?: string;
+    /** The note to tap, as a bar and a position in it */
+    place?: { bar: number; position: number } | null;
 }>();
 const emit = defineEmits<{
     select: [bar: number, bars: number[]];
@@ -171,6 +173,23 @@ const beats = computed(() => props.api.score.tracks[props.track].staves[0].bars.
     bar.voices.flatMap((voice) => voice.beats.filter((beat) => beat.notes.length > 0))
 ).sort((a, b) => a.voice.bar.index - b.voice.bar.index || a.displayStart - b.displayStart));
 
+/** The note to tap now. Between notes, the one before. */
+const placeBounds = computed(() => {
+    void render.value;
+    const { place, api } = props;
+    if (!place) return null;
+    const start = place.position * api.score!.masterBars[place.bar].calculateDuration();
+    const beat = beats.value.findLast((item) => item.voice.bar.index === place.bar && item.playbackStart <= start + 1);
+    return (beat && api.boundsLookup?.findBeat(beat)?.visualBounds) ?? api.boundsLookup?.findMasterBarByIndex(place.bar)?.realBounds ?? null;
+});
+
+watch(placeBounds, (bounds) => {
+    const viewport = layer.value?.closest(".score-area");
+    if (bounds && viewport && (bounds.y < viewport.scrollTop || bounds.y + bounds.h > viewport.scrollTop + viewport.clientHeight - 40)) {
+        viewport.scrollTop = Math.max(0, bounds.y - 60);
+    }
+});
+
 function chooseBeat(beat: model.Beat) {
     note.value = beat;
     const bar = beat.voice.bar;
@@ -287,6 +306,7 @@ function toggleMulti() {
             <span class="label">{{ flag.label }}</span><span v-if="flag.clicks" class="clicks">{{ flag.clicks }}</span>
         </button>
         <i v-for="(bounds, index) in highlights" :key="index" :style="{ left: bounds.x + 'px', top: bounds.y + 'px', width: bounds.w + 'px', height: bounds.h + 'px' }"></i>
+        <i v-if="placeBounds" class="place" :style="{ left: placeBounds.x + 'px', top: placeBounds.y + 'px', width: placeBounds.w + 'px', height: placeBounds.h + 'px' }"></i>
     </div>
     <!-- The sync editor puts the actions of the selection here -->
     <div v-if="section === 'youtube' || section === 'cues'" id="score-popover" class="score-anchor"
@@ -392,6 +412,7 @@ function toggleMulti() {
     background: #4d9fe8;
 }
 .selection-layer i { position: absolute; pointer-events: none; background: #3697eb38; outline: 2px solid #3697eb; border-radius: 4px; }
+.selection-layer .place { background: #d9a44155; outline-color: #d9a441; }
 .selection-layer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .selection-tools { position: sticky; bottom: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; background: var(--surface); color: var(--ink); }
 </style>

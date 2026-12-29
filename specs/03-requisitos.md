@@ -50,6 +50,8 @@ La columna **Fork** compara cada requisito con el código de partida (It's MyTab
 
 ## Escritura, forma y versiones
 
+**Teclado y foco · N04.** Aplicar el [modo de escritura de 02 bis](02b-editor-y-atajos.md#escritura) al entregar cada operación de R24–R38. La barra contextual, el buscador de comandos y la ayuda deben reflejar las mismas teclas y el mismo alcance que la acción ejecutada. Mantener las prioridades y estados de esta tabla.
+
 | ID | Prioridad | Fork | Requisito | Origen |
 |---|---|---|---|---|
 | R24 | Imprescindible | ❌ Falta | Añadir, nombrar, preescuchar, modificar, duplicar y retirar pistas. Validar alturas abiertas, trastes y cejilla total de guitarra y bajo contra notas existentes. | F12 · O14 |

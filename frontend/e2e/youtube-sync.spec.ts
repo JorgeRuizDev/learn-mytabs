@@ -2,92 +2,12 @@
 // YouTube is replaced by a simulated player, so the times are known. youtube.spec.ts uses the real one.
 import { expect, type Page, test } from "./fixtures.ts";
 import { browserLibrary, clicks, findTabId, gaps, logClicks, login, openTab, playerState, selectBars, waitForDemoTab } from "./helpers.ts";
+import { simulatedApi } from "./simulated-youtube.ts";
 
 const TIMING = { tag: "@timing" };
 const VIDEO = "simulated-video";
 /** Video V: bars 1, 2 and 3 at 10, 12 and 15 s. */
 const V = { syncMethod: "advanced", simpleSync: 0, advancedSync: "\\sync 0 0 10000\n\\sync 1 0 12000\n\\sync 2 0 15000", route: "0-3:3840:4/4,4-5:2880:3/4" };
-
-/** Same calls and states as YouTube's player, with a clock of its own that is told in steps. */
-function simulatedApi() {
-    const video = (window.video = { state: -1, rate: 1, ms: 0, startDelay: 0, cueDelay: 200, isBlocked: false, error: 0, stops: 0, move: (_ms: number) => {}, buffer: (_ms: number) => {} });
-    window.YT = {
-        Player: class {
-            constructor(element, { events, width, height }) {
-                const frame = document.createElement("iframe");
-                frame.width = width;
-                frame.height = height;
-                element.replaceWith(frame);
-                let since = performance.now();
-                const settle = () => {
-                    const now = performance.now();
-                    if (video.state === 1) video.ms += (now - since) * video.rate;
-                    since = now;
-                };
-                const set = (state) => {
-                    settle();
-                    if (video.state !== state) {
-                        video.state = state;
-                        setTimeout(() => events.onStateChange({ data: state }), 0);
-                    }
-                };
-                let starting = 0;
-                let url = "https://www.youtube.com/watch";
-                // Like the real one, it says "cued" without a video and refuses orders until it has one
-                video.state = 5;
-                const refuse = () => url.includes("v=") ? false : (setTimeout(() => events.onError({ data: 2 }), 0), true);
-                video.move = (ms) => (settle(), video.ms += ms);
-                video.buffer = (ms) => (set(3), setTimeout(() => set(1), ms));
-                Object.assign(this, {
-                    getCurrentTime: () => (settle(), Math.floor(video.ms / 100) / 10),
-                    getDuration: () => 60,
-                    getPlayerState: () => video.state,
-                    getVideoUrl: () => url,
-                    getPlaybackRate: () => video.rate,
-                    setPlaybackRate(rate) {
-                        // Only some speeds, like the real one
-                        const offered = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
-                        if (offered.includes(rate) && rate !== video.rate) {
-                            settle();
-                            video.rate = rate;
-                            setTimeout(() => events.onPlaybackRateChange({ data: rate }), 0);
-                        }
-                    },
-                    getVolume: () => 100,
-                    mute() {},
-                    unMute() {},
-                    playVideo() {
-                        clearTimeout(starting);
-                        if (refuse()) return;
-                        if (video.isBlocked || video.error) return;
-                        starting = setTimeout(() => set(1), video.startDelay);
-                    },
-                    pauseVideo() {
-                        clearTimeout(starting);
-                        if (video.state === 1 || video.state === 3) set(2);
-                    },
-                    stopVideo() {
-                        clearTimeout(starting);
-                        video.stops++;
-                        set(5);
-                    },
-                    seekTo: (seconds) => refuse() || (settle(), video.ms = seconds * 1000),
-                    cueVideoById(id) {
-                        video.ms = 0;
-                        setTimeout(() => {
-                            url += `?v=${id}`;
-                            video.state = 5;
-                            events.onStateChange({ data: 5 });
-                        }, video.cueDelay);
-                        if (video.error) setTimeout(() => events.onError({ data: video.error }), 0);
-                    },
-                });
-                setTimeout(() => events.onReady({}), 0);
-            }
-        },
-    };
-    window.onYouTubePlayerAPIReady();
-}
 
 async function openVideo(page: Page, request, { sync = V as object, error = 0 } = {}) {
     await logClicks(page);

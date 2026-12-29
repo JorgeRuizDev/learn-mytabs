@@ -68,6 +68,19 @@
 | CA-R71 | Importar G1 en un arreglo sincronizado, con un cue y un patrón. Sustituirlo sin conexión por G2 y después por G3. Recuperar la conexión y abrir el historial en otro navegador. Escuchar G2, descargar G1 y restaurarlo. Sustituir después el archivo en ambos navegadores sin conexión y sincronizar. Interrumpir además una sustitución. | Los dos navegadores muestran G1, G2 y G3 con fecha, origen y orden. Escuchar o descargar no cambia el archivo actual. El G1 descargado es idéntico byte a byte al importado. Restaurarlo añade una cuarta entrada, recupera su cue y su patrón y conserva G2 y G3. El conflicto mantiene ambas ramas. La sustitución interrumpida no deja una entrada incompleta. Otra cuenta no accede al historial. |
 | CA-R72 | Con dos arreglos, uno en la papelera y en una lista, una voz descargada y avisos ya hablados, abrir Ajustes. Cancelar el vaciado de la papelera, aceptarlo después y quitar la voz y los avisos. Con R71, retirar también estados anteriores. | Cada parte muestra su tamaño. Cancelar no borra nada. Cada limpieza retira solo lo suyo. El otro arreglo se abre y la lista pierde solo la referencia eliminada. El original y el estado actual de cada arreglo no se pueden retirar. |
 
+<a id="teclado-editor"></a>
+
+### Teclado del editor · N04
+
+Usar una copia limpia de D por caso y contrastar las teclas con [02 bis](02b-editor-y-atajos.md#escritura). Repetir la entrada de trastes con la fila superior y el teclado numérico.
+
+| Caso | Acción | Resultado esperado |
+|---|---|---|
+| CA-R26 · Cursor y foco | Entrar con `E`. Abrir la barra con `Mayús+Intro`, recorrerla y cerrarla con Escape. En `Ctrl+K` escribir «L», un número y Retroceso. Cerrar y escribir 12, cambiar de cuerda, escribir 0 y borrar esa nota. | Cada cierre devuelve el foco al cursor. La búsqueda no modifica el arreglo. Queda un 12 en el mismo pulso, sin eliminarlo ni volver al inicio del ensayo. |
+| CA-R27 · Duración y selección | Con un bucle activo y la inversión activada, seleccionar una negra y pulsar `+`. Deshacer y pulsar `−`. Cambiar la preferencia, reabrir y repetir desde una negra. Probar `Mayús+→` y `Ctrl+Mayús+→`. Volver al ensayo con `E` y pulsar `+`. | Primero se obtiene corchea y blanca, después blanca y corchea. La ayuda sigue la preferencia. Las flechas seleccionan por pulso y compás sin mover A–B. Solo en ensayo cambia la velocidad. El borrador conserva la última figura. |
+| CA-R30 · Conflictos | En escritura usar `S` sobre dos notas compatibles y después en una posición sin destino. Probar `L` sobre dos alturas iguales. Salir con `E` y pulsar `L`. | Se aplica el deslizamiento válido y se explica el inválido sin arrancar el transporte. La ligadura no conmuta el bucle. Al salir, `L` conmuta el bucle sin editar. |
+| CA-R32 · Alcance | Copiar pulsos de guitarra con `Ctrl+C` y pegarlos con `Ctrl+V`. Después duplicar el compás en todas las pistas con `Alt+Mayús+C` y deshacer una vez. | El pegado afecta solo a guitarra. El duplicado anuncia el alcance y mantiene alineados guitarra y bajo. Deshacer restaura ambas pistas y la selección sin perder el pegado anterior. |
+
 ## Intercambio y calidad
 
 | Caso | Preparación y acción | Resultado exigido |
