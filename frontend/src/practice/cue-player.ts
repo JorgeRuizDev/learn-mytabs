@@ -6,6 +6,9 @@ import type { TickRange } from "./bar-map.ts";
 import type { BarMap } from "./bar-map.ts";
 import { chooseSound, type CueSound, type Plan, planCues, type PlannedCue, type SoundChoice, type Timeline } from "./cue-plan.ts";
 import type { Cue } from "./cues.ts";
+import { MusicClock, type MusicPosition } from "./music-clock.ts";
+
+export type CuePosition = MusicPosition;
 
 export const POLL_MS = 25;
 const LOOKAHEAD_MS = 200;
@@ -16,10 +19,6 @@ const LATE_START_MS = 1000;
 /** A shown cue stays at least this long, and this long after its target */
 const SHOWN_MS = 1500;
 const SHOWN_AFTER_MS = 600;
-/** After the count, the projection of the count is good until the player tells its position */
-const HANDOVER_MS = 1500;
-/** The synthesizer tells its position in steps, and starts them again on each lap. It goes on meanwhile. */
-const BRIDGE_MS = 1000;
 const LOG_SIZE = 500;
 /** A click later than this is off the beat */
 const LATE_CLICK_MS = 30;
@@ -39,13 +38,6 @@ export interface CueClock {
 export interface CueVoice {
     durationMs: number;
     buffer: unknown;
-}
-
-export interface CuePosition {
-    /** On the timeline */
-    ms: number;
-    /** 1 is normal */
-    speed: number;
 }
 
 export interface PlayerScore {
@@ -92,21 +84,13 @@ export class CuePlayer {
     private cues: Cue[] = [];
     private score: PlayerScore | null = null;
     private range: TickRange | null = null;
-    private isLooping = false;
-    private currentLap = 1;
-    private speed = 1;
+    /** Where the music is, and its laps */
+    readonly music: MusicClock;
     private plans: Plan[] | null = null;
     private emitted = new Map<string, Emitted>();
     /** Beats clicked before the cues, by cue, pass, lap and beat */
     private clicks = new Map<string, { at: number; cancel: () => void }>();
     private shown: { item: ShownCue; until: number }[] = [];
-    /** The music starts at a known time */
-    private start: { at: number; ms: number; isExact: boolean } | null = null;
-    /** When the music started, until it stops or jumps */
-    private startedAt: number | null = null;
-    private lastMs: number | null = null;
-    /** When that was */
-    private lastAt = 0;
     private timer: ReturnType<typeof setTimeout> | undefined;
 
     /**
@@ -115,18 +99,21 @@ export class CuePlayer {
      */
     constructor(
         private clock: CueClock,
-        private position: () => CuePosition | null,
+        position: () => CuePosition | null,
         private voiceOf: (cue: Cue) => CueVoice | null,
         private onShown: (cues: ShownCue[]) => void = () => {},
-    ) {}
+    ) {
+        this.music = new MusicClock(clock, position, () => this.getPlans()[0]);
+        this.music.watch({ onStop: () => this.silence(), onMove: () => this.clear(), onLap: () => this.forgetOldLaps() });
+    }
 
     /** Counting in, or waiting for the first position. */
     get isStarting(): boolean {
-        return this.start !== null;
+        return this.music.start !== null;
     }
 
     get lap(): number {
-        return this.currentLap;
+        return this.music.lap;
     }
 
     setCues(cues: Cue[]): void {
@@ -138,19 +125,20 @@ export class CuePlayer {
 
     setScore(score: PlayerScore | null): void {
         this.score = score;
+        this.music.isSteady = !!score?.isSteady;
         this.replan();
     }
 
     /** Selected bars, and whether the player goes from the last one to the first without a stop. */
     setRange(range: TickRange | null, isLooping: boolean): void {
         this.range = range && { ...range };
-        this.isLooping = isLooping;
+        this.music.isLooping = isLooping;
         this.replan();
     }
 
     setSpeed(speed: number): void {
-        if (speed !== this.speed && speed > 0) {
-            this.speed = speed;
+        if (speed !== this.music.speed && speed > 0) {
+            this.music.speed = speed;
             this.replan();
         }
     }
@@ -178,17 +166,16 @@ export class CuePlayer {
      */
     starting(tick: number, at: number, isExact: boolean): void {
         const ms = this.score?.timeline.msAt(tick);
-        this.start = typeof ms === "number" ? { at, ms, isExact } : null;
-        this.startedAt = this.start && at;
-        this.lastMs = null;
+        this.music.starting(ms ?? null, at, isExact);
         this.poll();
     }
 
     /** Silence everything. What already started does not start again when the music goes on. */
     pause(): void {
-        this.start = null;
-        this.startedAt = null;
-        this.lastMs = null;
+        this.music.pause();
+    }
+
+    private silence(): void {
         const now = this.clock.now();
         this.cancelClicks(now);
         for (const [key, item] of this.emitted) {
@@ -201,24 +188,26 @@ export class CuePlayer {
 
     /** The musician chose another position: every cue can come again. */
     moved(resetLap = true): void {
-        this.pause();
+        this.music.moved(resetLap);
+    }
+
+    private clear(): void {
         this.emitted.clear();
         this.clicks.clear();
         this.shown = [];
         this.tellShown();
-        if (resetLap) {
-            this.currentLap = 1;
-        }
         this.plans = null;
     }
 
     /** The music starts again from the first selected bar. */
     nextLap(): void {
-        this.currentLap++;
+        this.music.nextLap();
+    }
+
+    private forgetOldLaps(): void {
         this.plans = null;
-        this.lastMs = null;
         for (const [key, { lap }] of this.emitted) {
-            if (lap < this.currentLap - 1) {
+            if (lap < this.lap - 1) {
                 this.emitted.delete(key);
             }
         }
@@ -227,7 +216,7 @@ export class CuePlayer {
     /** One step. Public so that it can run without timers. */
     poll(): void {
         const now = this.clock.now();
-        const position = this.score ? this.project(now) : null;
+        const position = this.score ? this.music.project(now) : null;
         if (position) {
             this.setSpeed(position.speed);
             for (const plan of this.getPlans()) {
@@ -260,50 +249,16 @@ export class CuePlayer {
         }
     }
 
-    private project(now: number): CuePosition | null {
-        const position = this.position();
-        if (position && (!this.start || now >= this.start.at)) {
-            this.start = null;
-            this.noticeJump(position.ms);
-            this.lastAt = now;
-            return position;
-        }
-        if (this.start && (now < this.start.at || (this.start.isExact && now - this.start.at < HANDOVER_MS))) {
-            return { ms: this.start.ms + (now - this.start.at) * this.speed, speed: this.speed };
-        }
-        if (!position && !this.start && this.lastMs !== null && this.score!.isSteady && now - this.lastAt < BRIDGE_MS) {
-            return { ms: this.lastMs + (now - this.lastAt) * this.speed, speed: this.speed };
-        }
-        return null;
-    }
-
-    /** The player repeats by itself, and a recording has its own controls. */
-    private noticeJump(ms: number): void {
-        const last = this.lastMs;
-        this.lastMs = ms;
-        // The musician hears no difference below this
-        if (last === null || (ms > last - 100 && ms < last + (this.clock.now() - this.lastAt + 1000) * this.speed)) {
-            return;
-        }
-        const { startMs, endMs } = this.getPlans()[0];
-        const near = Math.min(1000, (endMs - startMs) / 2);
-        if (this.isLooping && ms < last && last > endMs - near && ms < startMs + near) {
-            this.nextLap();
-        } else {
-            this.moved(false);
-        }
-        this.lastMs = ms;
-    }
-
     private consider(planned: PlannedCue, ms: number, now: number): void {
         const { key, cue, leadMs } = planned;
         if (this.emitted.has(key)) {
             return;
         }
         const latency = this.score!.latency();
-        const due = now + (planned.fireMs - ms) / this.speed - latency;
+        const due = now + (planned.fireMs - ms) / this.music.speed - latency;
         const targetAt = due + leadMs;
-        const isAtStart = this.startedAt !== null && targetAt >= this.startedAt - PAST_MS && targetAt > now - LATE_START_MS;
+        const { startedAt } = this.music;
+        const isAtStart = startedAt !== null && targetAt >= startedAt - PAST_MS && targetAt > now - LATE_START_MS;
         if ((targetAt < now - PAST_MS && !isAtStart) || due > now + LOOKAHEAD_MS) {
             return;
         }
@@ -335,9 +290,9 @@ export class CuePlayer {
         if (this.score!.silent) {
             return;
         }
-        const isCounting = this.start !== null && now < this.start.at;
+        const isCounting = this.music.isCounting(now);
         clicks.forEach((click, i) => {
-            const at = now + (click.ms - ms) / this.speed - this.score!.latency();
+            const at = now + (click.ms - ms) / this.music.speed - this.score!.latency();
             const id = `${key}|${i}`;
             // The count-in already clicks those beats
             if (this.clicks.has(id) || at < now - LATE_CLICK_MS || at > now + LOOKAHEAD_MS || (isCounting && click.isBefore)) {
@@ -364,12 +319,12 @@ export class CuePlayer {
 
     private getPlans(): Plan[] {
         if (!this.plans) {
-            const context = { map: this.score!.map, timeline: this.score!.timeline, range: this.range, speed: this.speed };
-            const plan = planCues(this.cues, { ...context, lap: this.currentLap });
+            const context = { map: this.score!.map, timeline: this.score!.timeline, range: this.range, speed: this.music.speed };
+            const plan = planCues(this.cues, { ...context, lap: this.lap });
             this.plans = [plan];
-            if (this.isLooping && Number.isFinite(plan.endMs)) {
+            if (this.music.isLooping && Number.isFinite(plan.endMs)) {
                 // The cues at the start of the next lap may begin at the end of this one
-                const next = planCues(this.cues, { ...context, lap: this.currentLap + 1 });
+                const next = planCues(this.cues, { ...context, lap: this.lap + 1 });
                 const length = plan.endMs - plan.startMs;
                 this.plans.push({
                     ...next,

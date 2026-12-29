@@ -31,7 +31,7 @@ const emit = defineEmits<{
 const WIDE = 1240;
 const WIDE_WITHOUT_CUES = 1080;
 /** Their bars are chosen on the score, so they stay open until closed */
-const STAYING: Panel[] = ["cues", "strum", "sync"];
+const STAYING: Panel[] = ["cues", "strum", "sync", "listen"];
 const GAP = 10;
 
 const bar = ref<HTMLElement>();
@@ -149,6 +149,7 @@ const tools = computed<Control[]>(() => {
             ? [
                 { kind: "button", key: "cues", label: "Cues", icon: "comment", command: "cues", panel: "cues", pressed: s.cues, value: s.cueCount ? String(s.cueCount) : "" },
                 { kind: "button", key: "strum", label: "Strumming", icon: "guitar", command: "strumming", panel: "strum", pressed: s.strumming },
+                { kind: "button", key: "listen", label: "Listen", icon: "microphone", command: "listen", panel: "listen", pressed: s.listening, value: s.listenResult, detail: "Compares what you play with the score" },
                 { kind: "button", key: "pitch", label: "Pitch", icon: "wave-square", command: "pitch", pressed: s.pitch, detail: "Bends, vibrato and tremolo as a line" },
             ] as ButtonControl[]
             : []),
@@ -309,6 +310,7 @@ defineExpose({ closeWithFocus, place });
     --row-height: 86px;
     --tab-height: 32px;
     --strip-height: 34px;
+    // Everything has to fit in 1280 px
     --button-width: 66px;
     --help-gap: calc(var(--strip-height) + 6px);
     position: fixed;

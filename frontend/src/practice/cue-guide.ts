@@ -17,7 +17,17 @@ export interface GuideScore {
     /** The player goes from the last bar to the first without a stop */
     isLooping: boolean;
     /** Recording in use, null with the synthesizer. The cue timeline can extend beyond recorded marks. */
-    media: { click: MediaClick; map: Timeline | null; reason: string } | null;
+    media: { click: MediaClick; map: Timeline | null; marks: Timeline | null; reason: string } | null;
+}
+
+/** What plays and how to know its times, for listening. */
+export interface Scene {
+    map: BarMap;
+    range: TickRange | null;
+    /** Null without confirmed marks: a time that is a guess cannot blame anybody */
+    judged: Timeline | null;
+    /** The music is heard this much before what the clock plays at the same time */
+    latency: () => number;
 }
 
 export interface GuideDriver {
@@ -50,6 +60,7 @@ export class CueGuide {
     readonly voices: CueVoices;
     private cues: Cue[] = [];
     private score: GuideScore | null = null;
+    private currentScene: Scene | null = null;
     private written: ((tick: number) => number) | null = null;
     /** Follows the synthesizer, which tells its position in steps */
     private synth: MediaClick;
@@ -95,8 +106,14 @@ export class CueGuide {
         }
         const { map, media } = score;
         const timeline = media?.map ?? { msAt: this.written! };
-        this.player.setScore({ map, timeline, silent: media && !media.map ? media.reason : "", isSteady: !media, latency: () => media ? clickClock.latency() : 0 });
+        const latency = () => media ? clickClock.latency() : 0;
+        this.currentScene = { map, range: score.range && { ...score.range }, judged: media ? media.marks : timeline as Timeline, latency };
+        this.player.setScore({ map, timeline, silent: media && !media.map ? media.reason : "", isSteady: !media, latency });
         this.player.setRange(score.range, score.isLooping);
+    }
+
+    get scene(): Scene | null {
+        return this.currentScene;
     }
 
     /** The clock needs a gesture of the musician. */

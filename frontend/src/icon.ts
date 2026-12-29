@@ -39,6 +39,7 @@ import {
     faFolder,
     faGear,
     faGuitar,
+    faMicrophone,
     faMagnifyingGlass,
     faPause,
     faPen,
@@ -102,6 +103,7 @@ library.add([
     faTrash,
     faComment,
     faGuitar,
+    faMicrophone,
     faWaveSquare,
     faUser,
 ]);

@@ -304,11 +304,11 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
         await page.getByRole("button", { name: "Close the pitch line" }).click();
     }
 
-    // Everything fits in the bar from here on, with cues, strumming and pitch
+    // Everything fits in the bar from here on, with cues, strumming, listening and pitch
     await page.setViewportSize({ width: 1240, height: 720 });
     await expect(all).toBeHidden();
     const controls = await page.locator(".controls .control").evaluateAll((items) => items.map((item) => item.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
-    expect(controls).toHaveLength(15);
+    expect(controls).toHaveLength(16);
     controls.forEach(({ left, right }, i) => {
         expect(left).toBeGreaterThanOrEqual((controls[i - 1]?.right ?? 0) - 0.1);
         expect(right).toBeLessThanOrEqual(1240.1);

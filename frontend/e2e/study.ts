@@ -63,6 +63,21 @@ export function sungScore(): Uint8Array<ArrayBuffer> {
     return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
 }
 
+/** Sections that start on muted notes and harmonics, whose texts go over the same beat. */
+export function mutedScore(): Uint8Array<ArrayBuffer> {
+    const settings = new Settings();
+    const muted = Array(8).fill("3.6{pm}.8").join(" ");
+    const score = importer.ScoreLoader.loadAlphaTex(
+        [
+            '\\title "Apagada"',
+            '\\track "Guitarra" {instrument 30} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)',
+            Array.from({ length: 12 }, (_, i) => `${i % 4 ? "" : '\\section "Instrumental" '}${i % 4 === 2 ? "3.6{pm ph 12}.4 3.6.4 3.6.4 3.6.4" : muted}`).join(" | "),
+        ].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}
+
 /** Score A of specs/05: 4/4 at 120 and, from bar 5, 3/4 at 90. The guitar rests in bar 3. */
 export function scoreA(): Uint8Array<ArrayBuffer> {
     const four = "3.3.4 3.3.4 3.3.4 3.3.4";
@@ -115,6 +130,21 @@ export function chordScore(): Uint8Array<ArrayBuffer> {
             '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2) \\chord ("Am" 0 1 2 2 0 x)',
             '\\ts 4 4 \\tempo 120 (0.1 1.2 2.3 2.4 0.5).4{ch "Am"} (0.6 2.5 2.4).4{ch "Em"} r.4{ch "G7#5b9"} 3.3.4 | ' + Array(7).fill("3.3.4 3.3.4 3.3.4 3.3.4").join(" | "),
         ].join("\n"),
+        settings,
+    );
+    return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;
+}
+
+/** MIDI of a quarter note after another at 120, for listening: neighbors are never the same. */
+export const LISTEN_NOTES = Array.from({ length: 64 }, (_, i) => [55, 60, 64, 52, 57, 62, 67, 50][(i * 3 + (i >> 3)) % 8]);
+
+export function listenScore(): Uint8Array<ArrayBuffer> {
+    // Strings from the first one, e4 b3 g3 d3 a2 e2
+    const frets: Record<number, string> = { 50: "0.4", 52: "2.4", 55: "0.3", 57: "2.3", 60: "1.2", 62: "3.2", 64: "0.1", 67: "3.1" };
+    const bars = Array.from({ length: 16 }, (_, bar) => LISTEN_NOTES.slice(bar * 4, bar * 4 + 4).map((midi) => `${frets[midi]}.4`).join(" "));
+    const settings = new Settings();
+    const score = importer.ScoreLoader.loadAlphaTex(
+        ['\\title "Escucha"', '\\track "Guitarra" {instrument 25} \\staff{tabs} \\tuning (e4 b3 g3 d3 a2 e2)', `\\ts 4 4 \\tempo 120 ${bars.join(" | ")}`].join("\n"),
         settings,
     );
     return new exporter.Gp7Exporter().export(score, settings) as Uint8Array<ArrayBuffer>;

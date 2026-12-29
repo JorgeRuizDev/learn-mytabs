@@ -4,7 +4,7 @@ import { browserLibrary, playerState, tickPosition } from "./helpers.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
-const { chordScore, scoreA, study, sungScore } = await import("./study.ts");
+const { chordScore, mutedScore, scoreA, study, sungScore } = await import("./study.ts");
 
 declare global {
     interface Window {
@@ -216,6 +216,31 @@ test("the lyrics of the voice are over the guitar, apart, and the sections are w
         const section = (await button(page, `Parte ${part}`).boundingBox())!;
         await expect.poll(async () => Math.abs((await page.locator(".strip .mark").boundingBox())!.x - section.x)).toBeLessThan(2);
     }
+});
+
+test("the texts over the tab are not written one over another", async ({ page }) => {
+    await page.addInitScript(() => {
+        window.texts = [];
+        const sheets: CanvasRenderingContext2D[] = [];
+        const { fillText } = CanvasRenderingContext2D.prototype;
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+            if (!sheets.includes(this)) sheets.push(this);
+            const { width } = this.measureText(text);
+            const left = this.textAlign === "center" ? x - width / 2 : this.textAlign === "right" ? x - width : x;
+            // Each line of bars has its own canvas
+            window.texts.push({ text, left, right: left + width, y: y + sheets.indexOf(this) * 10_000 });
+            return fillText.call(this, text, x, y, ...rest);
+        };
+    });
+    await browserLibrary(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await importFile(page, "a.gp", mutedScore());
+    await expect.poll(() => page.evaluate(() => window.texts.filter(({ text }) => text === "Instrumental").length)).toBeGreaterThanOrEqual(3);
+    const words = (await page.evaluate(() => window.texts)).filter(({ text }) => ["Instrumental", "P.M.", "P.H."].includes(text));
+    expect(new Set(words.map(({ text }) => text)).size).toBe(3);
+    const covered = words.flatMap((a, i) => words.slice(i + 1).filter((b) => a.text !== b.text && Math.abs(a.y - b.y) < 10 && a.left < b.right && b.left < a.right).map((b) => `${a.text} and ${b.text}`));
+    // Also in the preview of the import, which is drawn before
+    expect(covered).toEqual([]);
 });
 
 test("CA-R68 the sections can be read whole: under the pointer, and in a list on small screens", async ({ page }) => {

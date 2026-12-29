@@ -17,7 +17,7 @@ import { readPreview } from "../practice/preview.ts";
 import { BarMap, loopLabel, readBarMap, routeOf } from "../practice/bar-map.ts";
 import { setupBeatCursor } from "../practice/beat-cursor.ts";
 import { setupStringNames } from "../practice/string-names.ts";
-import { readTextChords, separateChordNames, setupChordMarks } from "../practice/chord-marks.ts";
+import { readTextChords, separateTexts, setupChordMarks } from "../practice/chord-marks.ts";
 import { prepareLyrics, setupLyrics } from "../practice/lyrics.ts";
 import { CueGuide } from "../practice/cue-guide.ts";
 import { cuePlacements, expandCues, positionTicks } from "../practice/cues.ts";
@@ -45,6 +45,9 @@ import { neighbors, readOrder } from "../library/order.ts";
 import ChordPopover from "../components/ChordPopover.vue";
 import CueBanner from "../components/CueBanner.vue";
 import CuePanel from "../components/CuePanel.vue";
+import PlayingPanel from "../components/PlayingPanel.vue";
+import { Listener, newListenState } from "../practice/listen-guide.ts";
+import { setupListenMarks } from "../practice/listen-marks.ts";
 import StrumEditor from "../components/StrumEditor.vue";
 import StrumGuide from "../components/StrumGuide.vue";
 import ListenPanel from "../components/ListenPanel.vue";
@@ -120,6 +123,11 @@ export default defineComponent({
     cueMarks: null,
     barMarks: null,
 
+    /** @type {Listener} Only for songs of this browser */
+    listener: null,
+
+    listenMarks: null,
+
     /** Recordings of the musician, also of cues deleted in this session, so that they can come back */
     clips: null,
 
@@ -140,6 +148,7 @@ export default defineComponent({
         ListenPanel,
         ListsDialog,
         PitchGuide,
+        PlayingPanel,
         RehearsalBar,
         SettingsPanel,
         StrumEditor,
@@ -221,6 +230,8 @@ export default defineComponent({
             // The line of cues starts hidden: they are heard
             isGuideVisible: false,
             shownCues: [],
+            /** What is heard of the musician, not of a recording */
+            instrument: newListenState(),
             sectionsList: sections,
             editing: this.$route.name === "editor",
             editor: null,
@@ -386,6 +397,7 @@ export default defineComponent({
 
         toolbarState() {
             const track = this.tracks[this.selectedTrack];
+            const lap = this.instrument.laps.at(-1);
             return {
                 track: track?.name || "Loading…",
                 instrument: track?.instrument || "",
@@ -415,6 +427,8 @@ export default defineComponent({
                 cues: !!this.tab.cues?.length && !this.mixer.isGuideMuted,
                 cueCount: this.tab.cues?.length ?? 0,
                 strumming: this.isStrumVisible,
+                listening: this.instrument.status !== "off",
+                listenResult: lap?.evaluated ? `${lap.hits}/${lap.evaluated}` : "",
                 pitch: this.isPitchVisible,
             };
         },
@@ -835,6 +849,7 @@ export default defineComponent({
         window.removeEventListener("pointerdown", this.keepAudioDeviceAwake);
         window.removeEventListener("pointerdown", this.wakeClock);
         this.closeKeepAwakeContext();
+        clickClock.keepAwake("music", false);
 
         this.socket?.disconnect();
     },
@@ -1339,6 +1354,40 @@ export default defineComponent({
             });
         },
 
+        createListener() {
+            return new Listener(this.instrument, this.guide, {
+                track: () => this.api?.score?.tracks[this.selectedTrack],
+                transpose: () => this.transpose,
+                audible: () => {
+                    if (this.mediaSource) return null;
+                    if (this.currentAudio === "none" || this.isMasterMuted || !this.masterVolume) return [];
+                    const mix = this.mixer.output(this.leadTracks);
+                    return this.api.score.tracks.filter(({ index }) => mix[index]?.level);
+                },
+                pause: () => this.pause(),
+                onResult: (place, comparison) => this.listenMarks?.show(this.selectedTrack, place, comparison),
+                onClear: () => this.listenMarks?.clear(),
+            });
+        },
+
+        /** Another track is another try. */
+        listenToTrack() {
+            this.listener?.restart();
+            this.listenMarks?.clear();
+        },
+
+        async toggleListen() {
+            await this.listener.toggle();
+            // What is missing is in its panel
+            if (this.instrument.problem || (this.instrument.status === "on" && !this.instrument.equipment)) this.setPanel("listen");
+        },
+
+        loopBar(index) {
+            this.selectionController.setLoop({ from: index, to: index });
+            this.isLooping = true;
+            this.goToSection(index);
+        },
+
         /** The bars, the selection or the source changed. */
         refreshGuide() {
             const map = this.getBarMap();
@@ -1349,7 +1398,7 @@ export default defineComponent({
                 map,
                 range: this.api.playbackRange,
                 isLooping: this.isLooping && this.getCountInBars().lap === 0,
-                media: this.mediaClick && { click: this.mediaClick, map: this.cueTimeline, reason: this.syncReason },
+                media: this.mediaClick && { click: this.mediaClick, map: this.cueTimeline, marks: this.mediaMap, reason: this.syncReason },
             });
         },
 
@@ -1591,6 +1640,7 @@ export default defineComponent({
                     this.isWaitingForMedia = state === "waiting";
                     this.isCountingIn = state === "waiting" || state === "counting";
                     this.playing = this.isCountingIn || state === "playing";
+                    clickClock.keepAwake("music", this.playing);
                     if (state === "ready") {
                         this.guide?.player.moved();
                     } else if (state !== "playing") {
@@ -1653,6 +1703,7 @@ export default defineComponent({
         applyTranspose() {
             const tracks = this.api.score.tracks.filter((track) => !track.staves.some((staff) => staff.isPercussion));
             this.api.changeTrackTranspositionPitch(tracks, this.transpose);
+            this.listener?.refresh();
         },
 
         applyMix() {
@@ -1690,6 +1741,7 @@ export default defineComponent({
             setCountInLevel(master * metronome);
             setGuideLevel(this.isTapping ? 0 : master * this.mixer.guideLevel);
             this.mediaClick?.setEnabled((this.enableMetronome && !this.isTapping) || this.isPreviewing);
+            this.listener?.refresh();
         },
 
         // --- Recordings and videos ---
@@ -1723,7 +1775,7 @@ export default defineComponent({
                             this.api.play();
                             this.api.player.output.updatePosition(this.currentMediaTime());
                         });
-                        if (this.tab.cues?.length && startedInPlayer) this.guide?.starting(this.api.tickPosition);
+                        if ((this.tab.cues?.length || this.instrument.status === "on") && startedInPlayer) this.guide?.starting(this.api.tickPosition);
                     } else this.api.play();
                     this.mediaClick?.starting();
                 },
@@ -1998,6 +2050,8 @@ export default defineComponent({
         /** Meanwhile the only sound is the one of the video, and only the listening moves it. */
         setListening(isListening) {
             if (isListening) {
+                // Its clicks would be heard too
+                this.listener?.cancelMeasure();
                 this.stopPreview();
                 this.pause();
                 this.mediaClick?.setEnabled(false);
@@ -2459,8 +2513,9 @@ export default defineComponent({
                         // Room between the notes, and between the lines of text over them
                         stretchForce: 1.5,
                         effectBandPaddingBottom: 4,
-                        systemPaddingTop: 8,
-                        systemPaddingBottom: 6,
+                        // Between one line of bars and the next
+                        systemPaddingTop: 14,
+                        systemPaddingBottom: 10,
                     },
                 });
 
@@ -2471,7 +2526,7 @@ export default defineComponent({
                 this.applyPaper();
                 setupBeatCursor(this.api);
                 setupStringNames(alphaTab.Environment, alphaTab.model.Font.withFamilyList(['"Archivo Variable"', "Arial"], 13, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
-                separateChordNames(alphaTab.Environment, alphaTab.NotationElement.EffectChordNames);
+                separateTexts(alphaTab);
                 setupChordMarks(this.$refs.bassTabContainer, this.api, alphaTab.NotationElement.EffectChordNames, {
                     press: this.toggleChord,
                     enter: (chord) => this.isOpenChord(chord) || this.showChord(chord),
@@ -2495,6 +2550,10 @@ export default defineComponent({
                     this.guide.setCues(this.tab.cues);
                     this.cueMarks = setupCueMarks(this.$refs.bassTabContainer, this.api);
                     this.showCueMarks();
+                    if (!this.editing) {
+                        this.listenMarks = setupListenMarks(this.$refs.bassTabContainer, this.api);
+                        this.listener = this.createListener();
+                    }
                 }
                 this.barMarks = setupBarMarks(this.$refs.bassTabContainer, this.api);
                 this.applyLatency();
@@ -2742,6 +2801,9 @@ export default defineComponent({
             // Not through the transport: the player is going away
             countIn.cancel();
             this.leaveMedia();
+            this.listener?.dispose();
+            this.listener = null;
+            this.listenMarks = null;
             this.guide?.dispose();
             this.guide = null;
             this.cueMarks = null;
@@ -3179,6 +3241,7 @@ export default defineComponent({
             this.selectionController?.prepareTrackChange();
             this.selectedTrack = main;
             this.shownTracks = isMultitrack ? [main, ...others] : null;
+            this.listenToTrack();
             this.applyMix();
             this.applyStaveProfile();
             this.renderShownTracks();
@@ -3241,6 +3304,7 @@ export default defineComponent({
                 solo: () => this.toggleTrackMix("solo"),
                 mute: () => this.toggleTrackMix("mute"),
                 strumming: () => this.isStrumVisible = !this.isStrumVisible,
+                listen: this.toggleListen,
                 pitch: () => this.isPitchVisible = !this.isPitchVisible,
             };
             commands[command]();
@@ -3722,6 +3786,25 @@ export default defineComponent({
                 @mix="changeMix()"
                 @master="setMaster"
                 @toggle-master-mute="toggleMasterMute()"
+                @close="closeAllList()"
+            />
+
+            <PlayingPanel
+                v-if="panel === 'listen'"
+                :state="instrument"
+                :track="tracks[selectedTrack]?.name ?? ''"
+                :can-mute="!synthOnlyReason && !mixer.isMuted(selectedTrack)"
+                @toggle="listener.toggle()"
+                @input="listener.choose($event)"
+                @channel="listener.setChannel($event)"
+                @measure="listener.measure($event)"
+                @cancel="listener.cancelMeasure()"
+                @delay="listener.setDelay($event)"
+                @leaks="listener.setLeaks($event)"
+                @margin="listener.setMargins($event)"
+                @mute="toggleTrackMix('mute')"
+                @go="goToSection"
+                @loop="loopBar"
                 @close="closeAllList()"
             />
 

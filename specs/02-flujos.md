@@ -4,7 +4,7 @@
 
 En cada flujo, **O** identifica lo visto, **D** lo documentado y **P** los pasos propuestos para la aplicación local. Las rutas, los nombres de pantalla y las respuestas a errores de P son decisiones de diseño propias.
 
-**Estado.** Los flujos describen el objetivo. El fork cubre en parte F01–F11, F18, F19, F24 y F25. No cubre la edición (F12–F17), el micrófono (F20–F22), los cues (F23, F27) ni el proyecto portable (F26). Detalle por requisito en [08](08-seguimiento.md).
+**Estado.** Los flujos describen el objetivo. El fork cubre en parte F01–F11, F18–F20, F22, F24 y F25. No cubre la edición (F12–F17), la grabación de referencia (F21), los cues (F23, F27) ni el proyecto portable (F26). Detalle por requisito en [08](08-seguimiento.md).
 
 ## Mapa de navegación · P
 
