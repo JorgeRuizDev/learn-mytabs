@@ -2,6 +2,8 @@
 
 [Alcance](01-alcance.md) · [Requisitos](03-requisitos.md) · [Datos](04-datos.md) · [Pruebas](05-criterios-aceptacion.md) · [Decisiones pendientes](06-preguntas-abiertas.md) · [Plan por fases](09-plan-fases.md)
 
+**Audio alternativo experimental** · [Especificación](10-motor-audio.md), [matriz de instrumentos](10b-matriz-instrumentos.md) e [informe de pruebas](../audio-engine/README.md). El mezclador ofrece Rust para G024–G037 con N cuerdas, resonancia entre cuerdas, diez efectos reordenables, [IR de pantallas](../audio-engine/ir/README.md) y respaldo SoundFont. La opción Rust ensemble añade 106 programas y 61 golpes en cuatro kits. El reproductor original sigue seleccionado de inicio. MA01–MA08 cuentan con comprobaciones parciales. Quedan pendientes aceptación musical, ensayos de estabilidad y recuperación completa.
+
 **Base comparada** · Fork de [It's MyTabs](https://github.com/louislam/its-mytabs) 1.8.0, commit `2e2e4b9`, revisado el 25 de diciembre de 2026.
 
 **Método** · Lectura del código para lo que no lleva fecha. Lo atribuido a alphaTab está por validar con la obra M.
@@ -218,19 +220,19 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R24 | ❌ Falta | — | Todo. |
+| R24 | 🟡 Parcial | Añadir pista de cuerdas con plantillas (guitarra, drop D, 7 cuerdas, bajo de 4 y 5, ukelele), cambiar nombre, sonido MIDI, afinación y cejilla, duplicar y borrar con deshacer; se rechaza quitar cuerdas con notas ([score-form.ts](../frontend/src/writing/score-form.ts)). | Preescuchar la pista, pistas de batería y teclado. |
 | R25 | ❌ Falta | — | Todo. |
-| R26 | ❌ Falta | — | Todo. |
-| R27 | ❌ Falta | — | Todo. |
-| R28 | ❌ Falta | — | Todo. |
-| R29 | 🟡 Parcial | Solo lectura: lo que alphaTab reconoce del archivo. | Escritura. |
-| R30 | 🟡 Parcial | Solo lectura: técnicas del archivo dibujadas por alphaTab. | Escritura y tabla de qué técnicas suenan. |
-| R31 | 🟡 Parcial | Solo lectura, igual que R30. | Escritura. |
-| R32 | ❌ Falta | — | Todo. |
+| R26 | 🟡 Parcial | Escritura en `/tab/:id/write`, modo de la vista de ensayo con su barra inferior, acordes, mezclador y sintetizador; aparte del editor .gpc. Traste de una o dos cifras, acordes, cuerda conservando altura o traste, traste y octava, mover en el tiempo, borrar y transponer; cada nota suena al escribirla ([ScoreWriter.vue](../frontend/src/components/ScoreWriter.vue)). | Arrastrar notas con Alt. |
+| R27 | 🟡 Parcial | Insertar, borrar, cortar, copiar, pegar, pegar abriendo hueco, pegar solo ritmo y clonar pulsos; figuras de 1/1 a 1/64, puntillos, silencio, grupos de 2 a 9 y ligadura de nota o de pulso. | Pegar abriendo hueco crea compases nuevos cuando no caben. |
+| R28 | 🟡 Parcial | Déficit y exceso por voz y compás, completar con silencios y anacrusa. El borrador incompleto se guarda. | Revisar la selección desde el aviso. |
+| R29 | 🟡 Parcial | Cuatro voces por pista, grupos de 2 a 9, calderón y apoyaturas antes o sobre el pulso. | Mover notas entre voces. |
+| R30 | 🟡 Parcial | Escritura de nota muerta y fantasma, H/P, deslizamientos (ligado, con ataque, de entrada y salida), bend con forma y amplitud, vibrato leve y amplio, P.M., let ring, acentos, staccato y armónicos ([score-effects.ts](../frontend/src/writing/score-effects.ts)). | Tabla de qué técnicas suenan. |
+| R31 | 🟡 Parcial | Trino, trémolo de púa, palanca, wah, púa arriba o abajo, rasgueos, arpegios, rasgueado, tapping, slap, pop, golpes, dinámicas y crescendo. Acordes con nombre, detección desde las notas, digitaciones alternativas con diagrama; diagramas de escala como texto del pulso; letra de la pista y anotaciones ([chords.ts](../frontend/src/writing/chords.ts)). | Cambios de instrumento por posición, partitura y batería. |
+| R32 | 🟡 Parcial | Insertar, borrar, cortar, copiar, pegar y duplicar compases en todas las pistas; duplicar en la pista actual; métrica hasta el siguiente cambio, tempo, secciones, doble barra, repeticiones y finales alternativos; corregir la duración del compás. | Mover compases y aplicar a compases coincidentes (Ctrl+E). |
 | R33 | 🟡 Parcial | alphaTab interpreta repeticiones y casillas del archivo. | Mostrar el recorrido y detectar rutas sin salida. |
 | R34 | ❌ Falta | — | Todo. |
-| R35 | ❌ Falta | — | Todo. |
-| R36 | ❌ Falta | — | Todo. |
+| R35 | 🟡 Parcial | Deshacer y rehacer operaciones completas con su selección ([history.ts](../frontend/src/writing/history.ts)), preescucha con Espacio y descarte con confirmación. | El historial no sobrevive a recargar la página. |
+| R36 | 🟡 Parcial | Autoguardado del borrador en el navegador por archivo base, estados pendiente, guardado y fallo, reintento y copia .gp, borradores de otra base abiertos aparte ([drafts.ts](../frontend/src/writing/drafts.ts)). | Borrador en la nube. Usarlo como partitura reescribe el .gp con alphaTab (R73). |
 | R37 | ❌ Falta | Al sustituir el archivo, el anterior queda en disco con marca de tiempo. | Historial visible, notas, escucha y recuperación. |
 | R38 | ❌ Falta | — | Todo. |
 | R71 | ❌ Falta | El servidor heredado guarda el archivo anterior con marca de tiempo, sin forma de consultarlo. En el navegador, [replaceScore](../frontend/src/import-tab.ts) borra el archivo anterior. Al sincronizar, [cloud.ts](../frontend/src/library/cloud.ts) lo borra también de la nube. | Todo. Aplazado, con su [plan](planes/fase-6-bis.md) preparado. Hasta entonces, sustituir un archivo en la biblioteca del navegador no se puede deshacer. |
@@ -256,7 +258,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 | R47 | 🟡 Parcial | Compara con la partitura. | La grabación como guía, fase 8. |
 | R48 | 🟡 Parcial | Marca bajo cada nota, con ritmo y altura por separado y en palabras. Márgenes editables, de ±40 ms y ±25 cents al empezar. [listen-match.ts](../frontend/src/practice/listen-match.ts). CA-R48 aprobado el 27-12-2026 con sonido sintético. Bends y vibratos: la entrada guarda sus últimos 12 s y, al acabar la nota, el analizador de las grabaciones dice si duró lo escrito, si el bend llegó a su altura y a su tiempo y si hubo vibrato ([listen-technique.ts](../frontend/src/practice/listen-technique.ts)). Se analiza entre ataques para no retrasar las marcas (N09 p95 42 ms). Margen de tiempo limitado al 25 % del intervalo. Ficha al pasar sobre cada marca ([listen-card.ts](../frontend/src/practice/listen-card.ts)). | Probar con guitarra y bajo reales. |
 | R49 | ✅ Hecho | Acordes, notas muertas y percusión: solo ritmo. Bends, slides, armónicos y notas que suenan sobre otras: solo ritmo. Ligados y notas de adorno: sin evaluar. Con altavoces, lo que coincide con lo que toca la app queda sin evaluar. CA-R49 aprobado el 27-12-2026. | Con una grabación por los altavoces no se evalúa nada, porque puede sonar cualquier nota. Hacen falta auriculares. |
-| R50 | 🟡 Parcial | Resumen por vuelta con cobertura, medianas, omisiones y extras, y por compás con enlace y bucle. En memoria. [LapSummary.vue](../frontend/src/components/LapSummary.vue). Cuentas de CA-R50 comprobadas el 27-12-2026. | Comparar vueltas con el mismo ámbito y guía, fase 8. |
+| R50 | 🟡 Parcial | Resumen por vuelta con cobertura, medianas, omisiones y extras. Lo de cada compás se ve sobre la tab, sin repetirlo en una lista (29-12-2026). En memoria. [LapSummary.vue](../frontend/src/components/LapSummary.vue). Cuentas de CA-R50 comprobadas el 27-12-2026. | Comparar vueltas con el mismo ámbito y guía, fase 8. |
 | R51 | ✅ Hecho | Panel de cues con edición, duplicado, escucha previa y deshacer. Marcas sobre la tablatura y banda opcional. [CuePanel.vue](../frontend/src/components/CuePanel.vue). | — |
 | R52 | ✅ Hecho | Antelación en pulsos, compases o segundos, pasadas y vueltas. Pausar, saltar o cambiar de velocidad cancela lo pendiente. Si los compases cambian al sustituir el archivo, el aviso queda pendiente. [cue-player.ts](../frontend/src/practice/cue-player.ts). | — |
 | R53 | 🟡 Parcial | Lee los textos con `[cue]` de la partitura abierta o de otro archivo, a elegir y sin duplicar. | Convertir secciones y textos ordinarios, fase 13. |
@@ -283,7 +285,7 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R66 | 🟡 Parcial | Síntesis de alphaTab con el banco SONiVOX incluido (`sonivox.sf2`). | Preparación sin red, aviso de ausencia y panorama. Valorar la calidad del banco. |
+| R66 | 🟡 Parcial | Síntesis de alphaTab con el banco SONiVOX incluido (`sonivox.sf2`). Sus guitarras y bajos son bucles de unos pocos milisegundos a 11–22 kHz, así que los programas 24–37 los toca un modelo de cuerda pulsada ([string-model.ts](../frontend/src/practice/string-model.ts)) que sigue la altura, los estiramientos, los ligados y la duración que da alphaTab, con apagado de palma, notas muertas, armónicos y ligados de la partitura ([articulations.ts](../frontend/src/practice/articulations.ts)). Cada pista pasa por su caja, amplificador y altavoz o línea directa ([string-rig.ts](../frontend/src/practice/string-rig.ts)), y todas por una sala, un compresor suave y un limitador sin retardo ([room.ts](../frontend/src/practice/room.ts)); el metrónomo queda fuera. Afinación medida a menos de 1,5 cents. Cinco pistas cuestan un 3 % del tiempo real en un i5-8600K, frente al 0,5 % de antes. `extra/render-synth.ts` lo escribe en WAV. | Preparación sin red, aviso de ausencia y panorama. El piano, los órganos y la batería siguen con SONiVOX. |
 | R67 | 🟡 Parcial | Usa los programas del archivo y muestra el instrumento si la pista no tiene nombre. | Catálogo, preescucha, asignación y sustituciones. |
 | R68 | 🟡 Parcial | Partitura a lo ancho. Barra de 121 píxeles, o 85 reducida, con todos los controles, la flecha ▲ de los ajustes encima de cada uno, valores que se escriben, tira de posición y secciones, y paneles sobre su botón. Esquina común para vídeo y rasgueo, barra superior y Ajustes. En pantallas estrechas, el resto de controles se abre con un botón. [RehearsalBar.vue](../frontend/src/ui/rehearsal/RehearsalBar.vue). Velocidad, Interruptores, Esquina y Ajustes comprobados el 26-12-2026 en Chromium. | CA-R68 con dos pistas a la vez (R19) y en edición, que aún no existen. |
 | R69 | ✅ Hecho | Guía compacta en una esquina, que se puede cambiar de lado, con golpes por pista y compás, cursor, procedencia y digitación escrita o de la tablatura. [StrumGuide.vue](../frontend/src/components/StrumGuide.vue). CA-R69 aprobado el 26-12-2026. | Propone posiciones por el nombre solo en guitarras de seis cuerdas con los intervalos normales. [chord-shapes.ts](../frontend/src/practice/chord-shapes.ts). En los arpegios muestra cada nota como un golpe. |

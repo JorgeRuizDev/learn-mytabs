@@ -180,17 +180,14 @@ test("CA-R48 CA-R50 CA-N10 a lap with everything, after a count that is not judg
     await button(page, "Pause").click();
     const texts = await marks(page);
     console.log(texts.join(" | "));
-    console.log(await panel(page).locator("ul").innerText());
     await expect(value(page, "Extra")).toHaveText("1");
     expect(texts[4]).toMatch(/^(6\d|7\d|80) ms late$/);
     expect(texts[6]).toMatch(/^(4[5-9]|5[0-5]) cents high$/);
     expect(texts[8]).toBe("missed");
     expect(texts.filter((text) => text === "✓").length).toBeGreaterThanOrEqual(16);
     await expect(value(page, "Missed")).toHaveText("1");
-    await expect(panel(page)).toContainText("Bar 2");
-    await expect(panel(page)).toContainText("1 late · 1 out of tune");
-    await panel(page).getByRole("button", { name: "Loop bar 3" }).click();
-    await expect.poll(() => page.evaluate(() => window.api.playbackRange?.startTick)).toBe(2 * 3840);
+    // Each bar is told over the tab, and not again in a list
+    await expect(panel(page).getByRole("button", { name: /^Loop bar/ })).toHaveCount(0);
 
     // Nothing goes out, nothing stays, and the microphone is let go
     expect(sent.filter((request) => /^(POST|PUT|PATCH)|^wss?:/.test(request))).toEqual([]);
