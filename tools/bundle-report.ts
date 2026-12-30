@@ -6,13 +6,14 @@
  * for each lazy page, its own static imports. Sizes are gzip, as a CDN would serve them.
  */
 import { gzipSync } from "node:zlib";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 
 const dist = Deno.args.find((arg) => !arg.startsWith("--")) ?? "dist";
 const checkBudget = Deno.args.includes("--budget");
 
-/** Gzip KB that the library page may load before it shows anything. */
-const BUDGET = { libraryJs: 120, libraryCss: 40 };
+/** Gzip KB that a page may load before it shows anything */
+// Today: library 98 + 28, player 577 + 40 (alphaTab is 280 of those). A little room, no more.
+const BUDGET = { libraryJs: 105, libraryCss: 30, playerJs: 590, playerCss: 44 };
 
 const cache = new Map<string, string>();
 function read(file: string): string {
@@ -28,12 +29,14 @@ function gz(file: string): number {
     return gzipSync(Deno.readFileSync(join(dist, file))).length / 1024;
 }
 
-/** Static imports only: `import(...)` is left out because it loads later. */
+/** Static imports only: `import(...)` is left out because it loads later. Paths are relative to dist. */
 function staticImports(file: string): string[] {
     const code = read(file);
     const found = new Set<string>();
-    for (const match of code.matchAll(/(?:^|[;\s}])import\s*(?:[\w${}\s,*]+from\s*)?["']\.\/([^"']+)["']/g)) {
-        found.add("assets/" + match[1]);
+    for (const match of code.matchAll(/(?:^|[;\s}])import\s*(?:[\w${}\s,*]+from\s*)?["']((?:\.{1,2}\/|\/)[^"']+\.m?js)["']/g)) {
+        const path = match[1];
+        // alphaTab is served apart, under /vendor (tools/vite-alphatab.ts)
+        found.add(path.startsWith("/") ? path.slice(1) : posix.join(posix.dirname(file), path));
     }
     return [...found];
 }
@@ -45,14 +48,14 @@ function closure(entries: string[]): Set<string> {
         const file = queue.pop()!;
         if (seen.has(file)) continue;
         seen.add(file);
-        if (file.endsWith(".js")) queue.push(...staticImports(file));
+        if (/\.m?js$/.test(file)) queue.push(...staticImports(file));
     }
     return seen;
 }
 
 function total(files: Iterable<string>, ext: string): number {
     let sum = 0;
-    for (const file of files) if (file.endsWith(ext)) sum += gz(file);
+    for (const file of files) if (file.endsWith(ext) || (ext === ".js" && file.endsWith(".mjs"))) sum += gz(file);
     return sum;
 }
 
@@ -98,16 +101,22 @@ console.log("\nlargest files:");
 for (const { file, size } of big) console.log(`  ${(size / 1024).toFixed(0).padStart(7)} KB  ${file.slice(dist.length + 1)}`);
 
 if (checkBudget) {
-    const first = rows[0];
-    const library = rows.find((row) => row.page === "Library");
-    const js = first.js + (library?.js ?? 0);
-    const css = first.css + (library?.css ?? 0);
+    const [first] = rows;
     const failures: string[] = [];
-    if (js > BUDGET.libraryJs) failures.push(`library JS ${js.toFixed(1)} KB > ${BUDGET.libraryJs} KB`);
-    if (css > BUDGET.libraryCss) failures.push(`library CSS ${css.toFixed(1)} KB > ${BUDGET.libraryCss} KB`);
+    const check = (page: string, limits: { js: number; css: number }) => {
+        const row = rows.find((row) => row.page === page);
+        if (!row) return failures.push(`no chunk for ${page}`);
+        const js = first.js + row.js;
+        const css = first.css + row.css;
+        if (js > limits.js) failures.push(`${page} JS ${js.toFixed(1)} KB > ${limits.js} KB`);
+        if (css > limits.css) failures.push(`${page} CSS ${css.toFixed(1)} KB > ${limits.css} KB`);
+        console.log(`${page}: ${js.toFixed(1)} KB JS (limit ${limits.js}), ${css.toFixed(1)} KB CSS (limit ${limits.css})`);
+    };
+    console.log("\nBudget, gzip, with the entry:");
+    check("LibraryPage", { js: BUDGET.libraryJs, css: BUDGET.libraryCss });
+    check("PlayerPage", { js: BUDGET.playerJs, css: BUDGET.playerCss });
     if (failures.length > 0) {
         console.error("\nOver budget:\n  " + failures.join("\n  "));
         Deno.exit(1);
     }
-    console.log(`\nWithin budget: library ${js.toFixed(1)} KB JS, ${css.toFixed(1)} KB CSS`);
 }

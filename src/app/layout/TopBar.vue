@@ -41,8 +41,10 @@ onMounted(async () => {
         <form v-else class="search" role="search" @submit.prevent="search" @keydown.enter.stop>
             <input v-model="query" type="search" class="form-control" placeholder="Title, artist, arrangement or folder" aria-label="Search the library" />
         </form>
-        <button type="button" class="settings-button tuner-button" :aria-expanded="tuner.isOpen" aria-label="Tuner" @click="openTuner"><font-awesome-icon icon="gauge-simple" /> <span>Tuner</span></button>
-        <button v-if="isSong" type="button" class="settings-button" :aria-expanded="settings" aria-label="Settings" @click="$emit('settings')"><font-awesome-icon icon="gear" /> <span>Settings</span></button>
+        <button type="button" class="settings-button tuner-button" :aria-expanded="tuner.isOpen" aria-label="Tuner"
+            @click="openTuner"><font-awesome-icon icon="gauge-simple" /> <span>Tuner</span></button>
+        <button v-if="isSong" type="button" class="settings-button" :aria-expanded="settings" aria-label="Settings"
+            @click="$emit('settings')"><font-awesome-icon icon="gear" /> <span>Settings</span></button>
         <router-link v-else class="settings-button" to="/settings"><font-awesome-icon icon="gear" /> <span>Settings</span></router-link>
         <slot />
         <router-link class="add" to="/new-tab" aria-label="Add a tab"><font-awesome-icon icon="plus" /> <span>Add a tab</span></router-link>

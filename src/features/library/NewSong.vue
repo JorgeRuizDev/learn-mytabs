@@ -7,7 +7,8 @@ import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
 import "@jaxtheprime/vue3-dropzone/dist/style.css";
 import { generalError } from "../../app/app.ts";
 import { blankTracks } from "./catalog.ts";
-import { createTab, importFormats, importTabs } from "./import-tab.ts";
+import { importFormats } from "./formats.ts";
+import { createTab, importTabs } from "./import-tab.ts";
 
 const router = useRouter();
 const files = ref<{ file: File }[]>([]);
@@ -53,7 +54,9 @@ const resources = [
         <h1 class="mb-4">Import tabs</h1>
 
         <Vue3Dropzone v-model="files" :maxFileSize="500" :multiple="true" :maxFiles="10" @error="dropzoneError">
-            <template #placeholder-img><font-awesome-icon class="upload-mark" icon="file-arrow-up" /></template>
+            <template #placeholder-img>
+                <font-awesome-icon class="upload-mark" icon="file-arrow-up" />
+            </template>
             <template #title>Drop scores here, or choose them</template>
             <template #description>Supports {{ importFormats }}</template>
         </Vue3Dropzone>

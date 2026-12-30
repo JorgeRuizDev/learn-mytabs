@@ -4,7 +4,7 @@ import type { BarMap, PlayedBar, TickRange } from "../../player/bar-map.ts";
 import { HeardTick } from "../../player/heard-tick.ts";
 import { type Fingering, ORIGINS } from "../strum-score.ts";
 import { type Attack, divisionNames, divisionsFor, type GuideBar, guideFor, type StrumBook } from "../strum.ts";
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { FontAwesomeIcon } from "../../../app/icon.ts";
 import ChordDiagram from "../../player/components/ChordDiagram.vue";
 import StrumRow from "./StrumRow.vue";
 

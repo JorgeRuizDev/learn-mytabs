@@ -12,7 +12,7 @@ export class ScoreDraft {
 
     constructor(private readonly request: ReviewRequest, bytes: Uint8Array) {
         this.score = importer.ScoreLoader.loadScoreFromBytes(bytes, this.settings);
-        this.firstTempo = this.score.masterBars[0].tempoAutomations.find(t => t.ratioPosition === 0);
+        this.firstTempo = this.score.masterBars[0].tempoAutomations.find((t) => t.ratioPosition === 0);
         this.initialBpm = this.score.tempo;
     }
 
@@ -35,7 +35,7 @@ export class ScoreDraft {
         this.record(tempos, this.initialBpm, bpm);
         if (this.firstTempo) this.firstTempo.value = bpm;
         else {
-            const added = tempos.find(t => t.ratioPosition === 0);
+            const added = tempos.find((t) => t.ratioPosition === 0);
             if (added) tempos.splice(tempos.indexOf(added), 1);
             if (bpm !== this.initialBpm) tempos.unshift(model.Automation.buildTempoAutomation(false, 0, bpm, 2, true));
         }
@@ -57,8 +57,10 @@ export class ScoreDraft {
         const copy = new File([new Uint8Array(bytes)], file.name.replace(/\.[^.]+$/, ".gp"));
         // Validate the actual file that will be stored, including the expanded playback route.
         const checked = await inspectScore(copy);
-        if (checked.bars !== inspection.bars || checked.played !== inspection.played ||
-            checked.counts.length !== inspection.counts.length || checked.counts.some((count, i) => count !== inspection.counts[i])) {
+        if (
+            checked.bars !== inspection.bars || checked.played !== inspection.played ||
+            checked.counts.length !== inspection.counts.length || checked.counts.some((count, i) => count !== inspection.counts[i])
+        ) {
             throw new Error("The edited copy changed the structure of the score. Review your edits or reset them.");
         }
         return { ...checked, title, artist, file: copy };

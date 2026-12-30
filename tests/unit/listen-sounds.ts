@@ -62,7 +62,7 @@ export function readTex(tex: string) {
 
 /** What the real synthesizer plays for a score, in mono, with the string models and the room of the worker. */
 export async function synthesize(tex: string, seconds: number, metronome = 0): Promise<Float32Array> {
-    const soundFont = await Deno.readFile(new URL("../../public/soundfont/sonivox.sf2", import.meta.url));
+    const soundFont = await Deno.readFile(new URL("../fixtures/sonivox.sf2", import.meta.url));
     const midi = new alphaTab.midi.MidiFile();
     new alphaTab.midi.MidiFileGenerator(readTex(tex), new alphaTab.Settings(), new alphaTab.midi.AlphaSynthMidiFileHandler(midi)).generate();
     const event = { on: () => () => {} };

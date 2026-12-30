@@ -143,7 +143,9 @@ export default defineComponent({
                     <p v-else-if="error">The Guitar Pro copy could not be made: {{ error }}</p>
                     <template v-else-if="report">
                         <p>{{ report.exact }} in their exact place · {{ report.approximate.length }} moved to a close one · {{ report.excluded.length }} left out</p>
-                        <ul><li v-for="text in [...report.excluded, ...report.approximate].slice(0, 20)" :key="text">{{ text }}</li></ul>
+                        <ul>
+                            <li v-for="text in [...report.excluded, ...report.approximate].slice(0, 20)" :key="text">{{ text }}</li>
+                        </ul>
                         <p v-if="report.differences.length">The music is not the same as in the original in: {{ report.differences.slice(0, 8).join("; ") }}. Keep the original too.</p>
                         <p v-else>The notes, tempos, meters, repeats and other texts are the same as in the original.</p>
                         <p v-if='format === "gp" && isLossy'>To keep everything, save the project too.</p>

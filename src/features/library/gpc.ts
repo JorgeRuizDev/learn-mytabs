@@ -1,7 +1,7 @@
 import type { FileEntry } from "@zip.js/zip.js";
 import * as z from "zod";
 import { checkConfirmedSync, type StoredSync } from "../sync/sync-map.ts";
-import { AUDIO_EXTENSIONS, extensionOf, MAX_SCORE_BYTES, SCORE_EXTENSIONS } from "./formats.ts";
+import { AUDIO_EXTENSIONS, extensionOf, filesOf, MAX_SCORE_BYTES, mediaType, SCORE_EXTENSIONS } from "./formats.ts";
 import { leadUnits, MAX_CLICKS, MAX_CUES, usualClicks, withClicks } from "../cues/cues.ts";
 import { countPoints, MAX_CURVE, MAX_MEASURED, MAX_POINTS } from "../pitch/expression.ts";
 import { FULL_VOLUME, MAX_INSTRUMENT } from "../../audio/mixer.ts";
@@ -39,16 +39,6 @@ const file = z.object({
     filename,
     size: z.int().positive().max(maxPackageBytes),
 });
-const mediaTypes: Record<string, string> = {
-    mp3: "audio/mpeg",
-    ogg: "audio/ogg",
-    m4a: "audio/mp4",
-    flac: "audio/flac",
-    wav: "audio/wav",
-};
-export function mediaType(filename: string) {
-    return mediaTypes[filename.split(".").pop()!.toLowerCase()];
-}
 
 const level = z.int().min(0).max(FULL_VOLUME);
 const id = z.string().min(1).max(64);
@@ -162,9 +152,7 @@ const guitarTone = z.object({
     chorus: knob,
     delay: knob,
     // Older boards had six pedals. Both layouts must be permutations.
-    order: z.array(z.int().min(0).max(9)).max(10).refine((order) =>
-        (order.length === 6 || order.length === 10) && new Set(order).size === order.length && order.every((id) => id < order.length)
-    ),
+    order: z.array(z.int().min(0).max(9)).max(10).refine((order) => (order.length === 6 || order.length === 10) && new Set(order).size === order.length && order.every((id) => id < order.length)),
     bypass: z.int().min(0).max(1023),
     // Custom impulse responses and cabinet 4 are only available during the session.
     cabinet: z.int().min(0).max(3),
@@ -263,12 +251,6 @@ export const manifest = z.object({
 export type Manifest = z.infer<typeof manifest>;
 export type ManifestInput = z.input<typeof manifest>;
 export type Files = Map<string, Blob>;
-type StoredFile = z.infer<typeof file>;
-
-/** Every file that a song keeps. */
-export function filesOf(data: { score: StoredFile; media: StoredFile[]; clips?: StoredFile[] }): StoredFile[] {
-    return [data.score, ...data.media, ...data.clips ?? []];
-}
 
 /** @param exchange Copy of the score for Guitar Pro */
 export async function pack(data: Manifest, files: Files, exchange?: Blob) {

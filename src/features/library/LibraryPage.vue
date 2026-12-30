@@ -24,7 +24,6 @@ import {
     tuningsOf,
 } from "./catalog.ts";
 import { adoptGuests, guestSongs, syncState } from "./sync.ts";
-import { exportSong } from "./files.ts";
 import { saveOrder } from "./order.ts";
 import { shownLists as lists } from "./shown-lists.ts";
 import { duplicateSong, library, type Song, type SongList } from "./library.ts";
@@ -194,7 +193,8 @@ const ExportDialog = defineAsyncComponent(() => import("./components/ExportDialo
 const exporting = ref("");
 
 function download(entry: Entry, project: boolean) {
-    exportSong(entry.id, project).catch(generalError);
+    // Packing loads zip.js and the schema of a song: not before it is needed
+    import("./files.ts").then(({ exportSong }) => exportSong(entry.id, project)).catch(generalError);
 }
 
 const newList = ref("");
@@ -342,7 +342,8 @@ onBeforeUnmount(() => {
                 <search class="filters">
                     <div role="group" aria-label="Instrument" class="instruments">
                         <button type="button" :aria-pressed="!state.instrument" @click='state.instrument = ""'>All</button>
-                        <button v-for="name in families" :key="name" type="button" :aria-pressed="state.instrument === name" @click="state.instrument = name">{{ name[0].toUpperCase() + name.slice(1) }}</button>
+                        <button v-for="name in families" :key="name" type="button" :aria-pressed="state.instrument === name"
+                            @click="state.instrument = name">{{ name[0].toUpperCase() + name.slice(1) }}</button>
                     </div>
                     <label>
                         Tuning

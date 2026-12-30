@@ -1,9 +1,10 @@
 <script>
+import { MUSIC_FONT_SOURCES } from "../../shared/music/font.ts";
 import { APP_NAME } from "@/shared/brand.ts";
 import { Throttle, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../../app/app.js";
 import { defineComponent, markRaw } from "vue";
 import { notify } from "@kyvg/vue3-notification";
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { FontAwesomeIcon } from "../../app/icon.ts";
 import { library } from "../library/library.ts";
 import { inspectScore } from "../library/import-tab.ts";
 import { checkClip, editableFields, openLocal, saveFile, saveGpc, saveLocalSync } from "../library/files.ts";
@@ -2502,7 +2503,7 @@ export default defineComponent({
                     core: {
                         file: this.scoreURL,
                         //tracks: [trackID],
-                        fontDirectory: "/font/",
+                        smuflFontSources: MUSIC_FONT_SOURCES,
                         engine: "html5",
                     },
                     player: {
@@ -2512,7 +2513,8 @@ export default defineComponent({
                         enableCursor: true,
                         enableAnimatedBeatCursor: true,
                         enableUserInteraction: !this.editing,
-                        soundFont: "/soundfont/sonivox.sf2",
+                        // Compressed: a third smaller than the .sf2 (tests/fixtures), with the same instruments
+                        soundFont: "/soundfont/sonivox.sf3",
                         // Avoid initial scroll jump in scroll mode, which make it unable to see the title
                         scrollMode: ScrollMode.Off,
                         // Under the compressed header

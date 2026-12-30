@@ -27,6 +27,9 @@ jobs:
             - run: deno task install-deps
             - run: deno task check
             - run: deno task test
+            # What each page downloads to open, against tools/bundle-report.ts
+            - run: deno task build
+            - run: deno task budget
 
     e2e:
         needs: check

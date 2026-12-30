@@ -7,6 +7,8 @@
         "build": "deno run -A npm:vite build",
         // The build served as a CDN would serve it
         "preview": "deno run -A npm:vite preview",
+        // What each page of the build downloads to open, and whether it fits the budget
+        "budget": "deno run -A tools/bundle-report.ts dist --budget",
         "test": "deno test --allow-all tests/unit crates",
         "e2e": "deno run -A npm:@playwright/test test --project=chromium",
         "e2e-all": "deno run -A npm:@playwright/test test",

@@ -20,7 +20,7 @@ const alphaTab = await import("npm:@coderline/alphatab@1.8.4");
 const [input, output, secondsArg = "30", fromArg = "0"] = Deno.args;
 const RATE = 44100;
 const FRAMES = 64;
-const font = Deno.env.get("SOUNDFONT") ?? new URL("../public/soundfont/sonivox.sf2", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
+const font = Deno.env.get("SOUNDFONT") ?? new URL("../tests/fixtures/sonivox.sf2", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
 
 collectArticulations(alphaTab);
 const settings = new alphaTab.Settings();

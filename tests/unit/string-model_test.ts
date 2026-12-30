@@ -8,7 +8,7 @@ import type { TrackMix } from "../../src/audio/mixer.ts";
 delete (globalThis as { Window?: unknown }).Window;
 const alphaTab = await import("npm:@coderline/alphatab@1.8.4");
 collectArticulations(alphaTab);
-const soundFont = await Deno.readFile(new URL("../../public/soundfont/sonivox.sf2", import.meta.url));
+const soundFont = await Deno.readFile(new URL("../fixtures/sonivox.sf2", import.meta.url));
 
 const FRAMES = 64;
 const RATE = 44100;

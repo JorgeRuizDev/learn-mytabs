@@ -1,6 +1,6 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { FontAwesomeIcon } from "../../../app/icon.ts";
 import { fromShownVolume, FULL_VOLUME, MAX_PAN, type Mixer, panLabel, shownVolume } from "../../../audio/mixer.ts";
 import type { Impulse, Tone } from "../../../audio/hybrid.ts";
 import GuitarBoard from "./GuitarBoard.vue";

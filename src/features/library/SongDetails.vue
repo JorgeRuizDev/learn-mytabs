@@ -11,7 +11,7 @@ import { generalError } from "../../app/app.ts";
 import { library } from "./library.ts";
 import { type CatalogTrack, family, levels, tuningLabel } from "./catalog.ts";
 import { openLocal, saveLocalSync } from "./files.ts";
-import { mediaType } from "./gpc.ts";
+import { mediaType } from "./formats.ts";
 import { inspectTab, replaceScore } from "./import-tab.ts";
 
 type Song = Awaited<ReturnType<typeof openLocal>>;
@@ -219,7 +219,9 @@ const dropzoneError = (error: { type?: string }) => notify({ text: error.type ??
             </div>
 
             <Vue3Dropzone ref="audioDropzone" v-model="audioFiles" :maxFileSize="500" @error="dropzoneError">
-                <template #placeholder-img><font-awesome-icon class="upload-mark" icon="file-arrow-up" /></template>
+                <template #placeholder-img>
+                    <font-awesome-icon class="upload-mark" icon="file-arrow-up" />
+                </template>
                 <template #title>Drop a recording here, or choose it</template>
                 <template #description>Formats: {{ audioExtensionsText }}</template>
             </Vue3Dropzone>
@@ -229,7 +231,9 @@ const dropzoneError = (error: { type?: string }) => notify({ text: error.type ??
         <section v-else-if='part === "tab-file"' class="mt-4 mb-5">
             <h2 class="mb-4">Replace the tab file</h2>
             <Vue3Dropzone v-model="scoreFiles" :maxFileSize="500" @error="dropzoneError">
-                <template #placeholder-img><font-awesome-icon class="upload-mark" icon="file-arrow-up" /></template>
+                <template #placeholder-img>
+                    <font-awesome-icon class="upload-mark" icon="file-arrow-up" />
+                </template>
                 <template #title>Drop the new score here, or choose it</template>
                 <template #description>Supports {{ scoreExtensionsText }}</template>
             </Vue3Dropzone>

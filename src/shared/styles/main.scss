@@ -1,6 +1,40 @@
 // The app's styles: Bootstrap with Tabula's colors, then the layers drawn over the score.
 @import "vars";
-@import "bootstrap/scss/bootstrap";
+// Only the parts of Bootstrap that the pages use. Not here, because nothing uses them: modal (the app
+// has <dialog> and its own shades), nav, navbar, card, accordion, breadcrumb, pagination, progress,
+// toasts, tooltip, popover, carousel, spinners, offcanvas, placeholders, tables and images.
+@import "bootstrap/scss/functions";
+@import "bootstrap/scss/variables";
+@import "bootstrap/scss/variables-dark";
+@import "bootstrap/scss/maps";
+@import "bootstrap/scss/mixins";
+@import "bootstrap/scss/utilities";
+@import "bootstrap/scss/root";
+@import "bootstrap/scss/reboot";
+@import "bootstrap/scss/type";
+@import "bootstrap/scss/containers";
+@import "bootstrap/scss/grid";
+@import "bootstrap/scss/forms";
+@import "bootstrap/scss/buttons";
+@import "bootstrap/scss/transitions";
+@import "bootstrap/scss/dropdown";
+@import "bootstrap/scss/button-group";
+@import "bootstrap/scss/alert";
+@import "bootstrap/scss/badge";
+@import "bootstrap/scss/list-group";
+@import "bootstrap/scss/close";
+@import "bootstrap/scss/helpers";
+@import "bootstrap/scss/utilities/api";
+
+// The icons of app/icon.ts: as tall as the text and of one width, so that they line up
+.svg-inline--fa {
+    box-sizing: content-box;
+    display: inline-block;
+    width: 1.25em;
+    height: 1em;
+    overflow: visible;
+    vertical-align: -0.125em;
+}
 
 // The loop chosen on the score: see features/player/selection.ts
 .loop-layer {

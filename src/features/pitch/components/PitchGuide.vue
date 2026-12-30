@@ -1,6 +1,6 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { FontAwesomeIcon } from "../../../app/icon.ts";
 import type { BarMap, TickRange } from "../../player/bar-map.ts";
 import { barRuns, centsAt, type Fact, factsOf, measuredLine, type MeasuredNote, measuredOf, type TrackExpression } from "../expression.ts";
 import { HeardTick } from "../../player/heard-tick.ts";

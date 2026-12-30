@@ -1,15 +1,15 @@
 import type { TrackExpression } from "../pitch/expression.ts";
 import type { StrumBook } from "../strum/strum.ts";
 import type { Cue } from "../cues/cues.ts";
-import { clipFormats, maxClipBytes, pack, type Manifest } from "./gpc.ts";
+import { clipFormats, type Manifest, maxClipBytes, pack } from "./gpc.ts";
 import { library } from "./library.ts";
 
 type Media = Manifest["media"][number] | Manifest["youtube"][number];
 
 export async function saveLocalSync(id: string, media: Media) {
     const { syncMethod, simpleSync, advancedSync, route } = media;
-    await library.editSong(id, data => {
-        const target = "videoID" in media ? data.youtube.find(y => y.videoID === media.videoID) : data.media.find(m => m.key === media.key);
+    await library.editSong(id, (data) => {
+        const target = "videoID" in media ? data.youtube.find((y) => y.videoID === media.videoID) : data.media.find((m) => m.key === media.key);
         if (!target) throw new Error("Media unavailable");
         Object.assign(target, { syncMethod, simpleSync, advancedSync, route: syncMethod === "advanced" ? route : undefined });
     });
@@ -60,7 +60,7 @@ export async function saveGpc(id: string, before: GpcChanges, changes: GpcChange
 export async function openLocal(id: string) {
     const { data, files } = await library.loadSong(id);
     const score = files.get(data.score.key)!;
-    const audioList = data.media.map(media => ({
+    const audioList = data.media.map((media) => ({
         ...media,
         url: URL.createObjectURL(files.get(media.key)!),
     }));
@@ -70,7 +70,7 @@ export async function openLocal(id: string) {
         clips: new Map<string, Clip>(data.clips.map(({ key, filename }) => [key, { filename, blob: files.get(key)! }])),
         audioList,
         youtubeList: data.youtube,
-        dispose: () => audioList.forEach(media => URL.revokeObjectURL(media.url)),
+        dispose: () => audioList.forEach((media) => URL.revokeObjectURL(media.url)),
     };
 }
 

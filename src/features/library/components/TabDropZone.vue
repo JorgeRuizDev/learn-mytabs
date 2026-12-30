@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { importFormats, importTabs } from "../import-tab.ts";
+import { importFormats } from "../formats.ts";
 
 /** Drop a tab file anywhere in the window to add it to the library and open it. */
 const route = useRoute();
@@ -46,6 +46,8 @@ async function onDrop(e: DragEvent) {
 
     isImporting.value = true;
     try {
+        // The importer, with the whole schema of a song, loads only when something is dropped
+        const { importTabs } = await import("../import-tab.ts");
         const id = await importTabs(files);
         if (id) {
             await router.push(`/tab/${id}`);

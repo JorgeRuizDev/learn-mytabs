@@ -65,6 +65,7 @@ deno task install-deps   # once, and when package.json changes
 deno task dev            # development server with hot reload
 deno task build          # the site, in dist/
 deno task preview        # dist/ served as a CDN would
+deno task budget         # what each page downloads to open, against its limit
 ```
 
 The site can be served by any static host that falls back to `index.html` for the routes of the app, over HTTPS or from localhost.
@@ -72,6 +73,15 @@ The site can be served by any static host that falls back to `index.html` for th
 Once opened, Tabula installs as an app and works offline. The build makes a service worker (`vite-plugin-pwa`) that keeps the app, alphaTab, its workers, the soundfont and the WebAssembly engines. The
 piano, strings and drum samples, and the voice runtime, are kept the first time they are used. A new version waits until you choose to reload, so a song that is playing is not cut off. The installed
 app opens Guitar Pro files and GPC packages from the system. `public/_headers` tells Cloudflare Pages or Netlify which files may be cached for good.
+
+Opening fast matters as much as working offline. Gzipped, the library opens with about 98 KB of JS and 28 KB of CSS, and the player adds about 480 KB, alphaTab included. The CI fails if either grows
+past its limit in `tools/bundle-report.ts`. A few things keep it small:
+
+- alphaTab is served once, from `/vendor/alphatab-<version>`, for the page and for all the workers that use it (`tools/vite-alphatab.ts`).
+- The schema of a song, Zod included, only loads when a song is saved or imported.
+- Only the parts of Bootstrap that the pages use are compiled in.
+- The icons are drawn from their paths, without the Font Awesome runtime.
+- The music font is in woff2 only. The soundfont is the compressed `.sf3`, and the `.sf2` stays in `tests/fixtures` for the unit tests.
 
 ### Tests
 

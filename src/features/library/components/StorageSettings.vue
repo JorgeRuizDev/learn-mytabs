@@ -3,7 +3,7 @@
 import { onMounted, ref } from "vue";
 import { generalError, successMessage } from "../../../app/app.ts";
 import { syncState } from "../sync.ts";
-import { filesOf } from "../gpc.ts";
+import { filesOf } from "../formats.ts";
 import { library, type Song } from "../library.ts";
 import { clearHeard, heardBytes } from "../../sync/heard-cache.ts";
 import { clearSpeech, removeVoice, speechBytes, voiceBytes } from "../../voice/voice.ts";

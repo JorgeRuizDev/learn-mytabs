@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { MUSIC_FONT_SOURCES } from "../../../shared/music/font.ts";
 import * as alphaTab from "@coderline/alphatab";
 import { AlphaTabApi, type model } from "@coderline/alphatab";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { FontAwesomeIcon } from "../../../app/icon.ts";
 import { tuningLabel } from "../catalog.ts";
 import { canEditFret, ScoreDraft } from "./scoreDraft.ts";
 import { raiseEffects, separateTexts } from "../../player/chord-marks.ts";
@@ -26,10 +27,8 @@ const revision = ref(0);
 const selectedNote = ref<number>();
 const track = computed(() => draft.value?.score.tracks[trackIndex.value]);
 const currentBar = computed(() => draft.value?.score.masterBars[bar.value - 1]);
-const notes = computed(() => track.value?.staves.flatMap(staff =>
-    staff.bars[bar.value - 1].voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes))
-) ?? []);
-const frettedNotes = computed(() => notes.value.filter(note => note.isStringed));
+const notes = computed(() => track.value?.staves.flatMap((staff) => staff.bars[bar.value - 1].voices.flatMap((voice) => voice.beats.flatMap((beat) => beat.notes))) ?? []);
+const frettedNotes = computed(() => notes.value.filter((note) => note.isStringed));
 const edited = computed(() => {
     return (revision.value > 0 && !!draft.value?.edited) || title.value !== props.request.title || artist.value !== props.request.artist;
 });
@@ -91,17 +90,23 @@ onMounted(async () => {
         separateTexts(alphaTab);
         raiseEffects(alphaTab);
         api = new AlphaTabApi(preview.value!, {
-            core: { fontDirectory: "/font/", engine: "html5", enableLazyLoading: false },
+            core: { smuflFontSources: MUSIC_FONT_SOURCES, engine: "html5", enableLazyLoading: false },
             player: { enablePlayer: false, enableCursor: false, enableUserInteraction: true },
             notation: {
                 elements: {
-                    scoreTitle: false, scoreArtist: false, scoreAlbum: false, scoreSubTitle: false,
-                    scoreWords: false, scoreMusic: false, scoreWordsAndMusic: false, scoreCopyright: false,
+                    scoreTitle: false,
+                    scoreArtist: false,
+                    scoreAlbum: false,
+                    scoreSubTitle: false,
+                    scoreWords: false,
+                    scoreMusic: false,
+                    scoreWordsAndMusic: false,
+                    scoreCopyright: false,
                 },
             },
         });
-        api.beatMouseDown.on(beat => selectBar(beat.voice.bar.index + 1));
-        api.noteMouseDown.on(note => selectBar(note.beat.voice.bar.index + 1, note.id));
+        api.beatMouseDown.on((beat) => selectBar(beat.voice.bar.index + 1));
+        api.noteMouseDown.on((note) => selectBar(note.beat.voice.bar.index + 1, note.id));
         reset();
     } catch (cause) {
         error.value = String(cause);
@@ -276,24 +281,56 @@ dialog {
     border-radius: 6px;
     overflow: hidden;
 }
-form { display: flex; flex-direction: column; max-height: 94dvh; }
-header, footer, .navigation, .summary, .steps, .actions, .bar-title, .page-info {
+form {
+    display: flex;
+    flex-direction: column;
+    max-height: 94dvh;
+}
+header,
+footer,
+.navigation,
+.summary,
+.steps,
+.actions,
+.bar-title,
+.page-info {
     display: flex;
     align-items: center;
     gap: 12px;
 }
-header, footer {
+header,
+footer {
     flex-shrink: 0;
     padding: 18px 24px;
     justify-content: space-between;
     background: var(--surface);
 }
-header { border-bottom: 1px solid var(--edge); }
-h1 { margin: 0 0 4px; font-size: 1.55rem; }
-h2 { font-size: 1.06rem; margin: 0; }
-.summary, .hint, .page-info, .notice, .bar-title span { font-size: .85rem; color: var(--muted); }
-.summary { flex-wrap: wrap; }
-.filename { font-weight: 600; color: var(--accent); }
+header {
+    border-bottom: 1px solid var(--edge);
+}
+h1 {
+    margin: 0 0 4px;
+    font-size: 1.55rem;
+}
+h2 {
+    font-size: 1.06rem;
+    margin: 0;
+}
+.summary,
+.hint,
+.page-info,
+.notice,
+.bar-title span {
+    font-size: .85rem;
+    color: var(--muted);
+}
+.summary {
+    flex-wrap: wrap;
+}
+.filename {
+    font-weight: 600;
+    color: var(--accent);
+}
 .body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
@@ -301,13 +338,35 @@ h2 { font-size: 1.06rem; margin: 0; }
     min-width: 0;
     overflow: auto;
 }
-.sheet { min-width: 0; padding: 22px; background: var(--canvas); }
-.navigation { justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
-.navigation label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.picker { flex: 1; min-width: 200px; }
-.steps { gap: 6px; }
-.steps input { width: 75px; }
-.steps .btn { padding-inline: 12px; }
+.sheet {
+    min-width: 0;
+    padding: 22px;
+    background: var(--canvas);
+}
+.navigation {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+.navigation label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+.picker {
+    flex: 1;
+    min-width: 200px;
+}
+.steps {
+    gap: 6px;
+}
+.steps input {
+    width: 75px;
+}
+.steps .btn {
+    padding-inline: 12px;
+}
 .paper {
     background: #faf9f5;
     color: #242831;
@@ -315,10 +374,22 @@ h2 { font-size: 1.06rem; margin: 0; }
     overflow: auto;
     min-height: 190px;
 }
-.page-info { justify-content: space-between; padding: 14px 18px 0; color: #59606c; }
-.preview { width: 100%; }
-.bar-title { margin: 20px 0 12px; }
-.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+.page-info {
+    justify-content: space-between;
+    padding: 14px 18px 0;
+    color: #59606c;
+}
+.preview {
+    width: 100%;
+}
+.bar-title {
+    margin: 20px 0 12px;
+}
+.notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 8px;
+}
 .notes label {
     padding: 8px;
     background: var(--surface);
@@ -326,29 +397,85 @@ h2 { font-size: 1.06rem; margin: 0; }
     border-radius: 3px;
     font-size: .8rem;
     color: var(--muted);
-    &.selected, &:focus-within { border-color: var(--accent); }
-    input { margin-top: 5px; padding: 5px 8px; background: var(--canvas); }
+    &.selected,
+    &:focus-within {
+        border-color: var(--accent);
+    }
+    input {
+        margin-top: 5px;
+        padding: 5px 8px;
+        background: var(--canvas);
+    }
 }
 aside {
     padding: 22px;
     border-left: 1px solid var(--edge);
-    label { display: block; margin-top: 14px; color: var(--muted); font-size: .88rem; }
-    input { margin-top: 6px; background: var(--canvas); }
-    .hint { margin-top: 8px; }
-    details { border-top: 1px solid var(--edge); padding-top: 14px; margin-top: 16px; }
-    summary { font-size: .91rem; font-weight: 550; }
-    p { margin: 8px 0 0; font-size: .84rem; color: var(--muted); }
+    label {
+        display: block;
+        margin-top: 14px;
+        color: var(--muted);
+        font-size: .88rem;
+    }
+    input {
+        margin-top: 6px;
+        background: var(--canvas);
+    }
+    .hint {
+        margin-top: 8px;
+    }
+    details {
+        border-top: 1px solid var(--edge);
+        padding-top: 14px;
+        margin-top: 16px;
+    }
+    summary {
+        font-size: .91rem;
+        font-weight: 550;
+    }
+    p {
+        margin: 8px 0 0;
+        font-size: .84rem;
+        color: var(--muted);
+    }
 }
-footer { border-top: 1px solid var(--edge); flex-wrap: wrap; }
-.actions { margin-left: auto; gap: 8px; flex-wrap: wrap; }
-.notice { flex: 1 1 240px; }
+footer {
+    border-top: 1px solid var(--edge);
+    flex-wrap: wrap;
+}
+.actions {
+    margin-left: auto;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.notice {
+    flex: 1 1 240px;
+}
 @media (max-width: 760px) {
-    .body { grid-template-columns: minmax(0, 1fr); }
-    .sheet, aside, header, footer { padding: 14px; }
-    .summary, .page-info { gap: 4px; }
-    .steps { width: 100%; justify-content: space-between; }
-    .actions { justify-content: flex-end; }
-    .actions .btn { padding-inline: 10px; }
-    .notice { font-size: .78rem; }
+    .body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .sheet,
+    aside,
+    header,
+    footer {
+        padding: 14px;
+    }
+    .summary,
+    .page-info {
+        gap: 4px;
+    }
+    .steps {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .actions {
+        justify-content: flex-end;
+    }
+    .actions .btn {
+        padding-inline: 10px;
+    }
+    .notice {
+        font-size: .78rem;
+    }
 }
 </style>

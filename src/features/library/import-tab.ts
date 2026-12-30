@@ -1,13 +1,12 @@
 import { notify } from "@kyvg/vue3-notification";
 import { checkScoreFile, MAX_SCORE_BYTES, SCORE_EXTENSIONS, scoreExtensionsText } from "./formats.ts";
-import { unpack } from "./gpc.ts";
-import { library, setTracks } from "./library.ts";
+import { type Manifest, unpack } from "./gpc.ts";
+import { matchTracks } from "../../audio/mixer.ts";
+import { library } from "./library.ts";
 import type { Blank, CatalogTrack, Entry } from "./catalog.ts";
 import { type Cue, type CueCandidate, cueFromCandidate, MAX_CUES, newCandidates } from "../cues/cues.ts";
 import type { CueLayout, CueReport } from "../cues/cue-score.ts";
 import { type BarSignature, followScore } from "../player/score-change.ts";
-
-export const importFormats = scoreExtensionsText + ", .gpc";
 
 export interface ImportedTab {
     id: string;
@@ -198,4 +197,15 @@ export async function importTabs(files: File[]): Promise<string | null> {
         }
     }
     return first;
+}
+
+/** What a score says of its tracks, keeping the levels that the musician gave them */
+function setTracks(data: Manifest, score: { tracks: CatalogTrack[]; content: Manifest["content"] }): void {
+    const known = matchTracks(score.tracks, data.tracks ?? []);
+    data.tracks = score.tracks.map((track) => ({ ...track, level: known.get(track)?.level }));
+    data.content = score.content;
+    const { defaultTrack } = data.practice;
+    if (typeof defaultTrack === "number") {
+        data.practice.defaultTrack = [...known].find(([, old]) => old.index === defaultTrack)?.[0].index ?? null;
+    }
 }

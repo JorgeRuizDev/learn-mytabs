@@ -18,8 +18,14 @@ function listName(name: string): string {
     return clean.slice(0, 512);
 }
 
-export function createIndexedDbLibrary<D>(spec: DocumentSpec<D>, name = LIBRARY_DB): LibraryRepository<D> {
+/**
+ * @param loadSpec What a song holds. It is loaded the first time a song is written, not to open the
+ *   library: reading the songs does not need it.
+ */
+export function createIndexedDbLibrary<D>(loadSpec: () => Promise<DocumentSpec<D>>, name = LIBRARY_DB): LibraryRepository<D> {
     const events = new EventTarget();
+    let loaded: Promise<DocumentSpec<D>> | undefined;
+    const specOf = () => (loaded ??= loadSpec());
     let account = GUEST;
     let database: Promise<IDBDatabase> | undefined;
 
@@ -80,6 +86,7 @@ export function createIndexedDbLibrary<D>(spec: DocumentSpec<D>, name = LIBRARY_
         },
 
         async addSong(data, files) {
+            const spec = await specOf();
             const song: StoredSong<D> = { owner: account, id: newId(), revision: newId(), base: null, data: spec.parse(data), createdAt: now() };
             await write(({ songs, files: blobs }) => {
                 songs.add(song);
@@ -90,6 +97,7 @@ export function createIndexedDbLibrary<D>(spec: DocumentSpec<D>, name = LIBRARY_
         },
 
         async editSong(id, edit, changeFiles = false) {
+            const spec = await specOf();
             const key = [account, id];
             await write(async ({ songs, files: blobs }) => {
                 const song = await getSong(songs, key);
@@ -228,6 +236,7 @@ export function createIndexedDbLibrary<D>(spec: DocumentSpec<D>, name = LIBRARY_
         },
 
         async applyRemote(remote, expected, payload, conflict) {
+            const spec = await specOf();
             const key = [remote.owner, remote.id];
             await write(async ({ songs, files }) => {
                 const current = await getSong(songs, key);

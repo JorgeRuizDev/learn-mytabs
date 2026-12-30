@@ -5,7 +5,7 @@ import { noSync, type SignInMethod, type SyncProvider } from "@/data/sync/provid
 import { syncState } from "@/data/sync/state.ts";
 import { GUEST } from "@/data/types.ts";
 import { computed } from "vue";
-import { library, type Song, songSpec } from "./library.ts";
+import { library, loadSongSpec, type Song } from "./library.ts";
 
 export { syncState };
 
@@ -35,8 +35,8 @@ export function startSync(): void {
         return;
     }
     syncState.enabled = true;
-    import("@/data/sync/supabase.ts")
-        .then(({ createSupabaseSync }) => {
+    Promise.all([import("@/data/sync/supabase.ts"), loadSongSpec()])
+        .then(([{ createSupabaseSync }, songSpec]) => {
             provider = createSupabaseSync(library, songSpec, config);
             return provider.start();
         })

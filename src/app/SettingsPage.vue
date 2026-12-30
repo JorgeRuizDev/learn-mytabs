@@ -26,14 +26,27 @@ const sections: { title: string; fields: Field[] }[] = [
             { key: "scoreColor", label: "Paper of the Tabs and Pages", options: [["light", "Light"], ["dark", "Dark"]] },
             { key: "preferredInstrument", label: "Preferred Instrument", options: [["none", "None"], ["bass", "Bass"], ["guitar", "Guitar"]] },
             { key: "scale", label: "Tab/Score Display Scale", options: [0.8, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 2, 3].map((scale) => [scale, `${Math.round(scale * 100)}%`]) },
-            { key: "barsPerRow", label: "Bars per Line", options: [[0, "As many as fit"], ...Array.from({ length: 8 }, (_, i): [number, string] => [i + 1, String(i + 1)])], lockedBy: (setting) => horizontal(setting) && "one line with the horizontal tab" },
-            { key: "scrollMode", label: "Scroll", options: [[ScrollMode.Continuous, "Scroll"], [ScrollMode.Off, "Off"], [ScrollMode.Smooth, "Smooth Scroll"]], lockedBy: (setting) => horizontal(setting) && "always smooth with the horizontal tab" },
+            {
+                key: "barsPerRow",
+                label: "Bars per Line",
+                options: [[0, "As many as fit"], ...Array.from({ length: 8 }, (_, i): [number, string] => [i + 1, String(i + 1)])],
+                lockedBy: (setting) => horizontal(setting) && "one line with the horizontal tab",
+            },
+            {
+                key: "scrollMode",
+                label: "Scroll",
+                options: [[ScrollMode.Continuous, "Scroll"], [ScrollMode.Off, "Off"], [ScrollMode.Smooth, "Smooth Scroll"]],
+                lockedBy: (setting) => horizontal(setting) && "always smooth with the horizontal tab",
+            },
             { key: "showKeySignature", label: "Show Key Signature", options: yesNo },
             { key: "showSyncOffset", label: "Show Sync Offset in Tab View", options: yesNo },
             { key: "toolbarAutoHide", label: "Compact toolbar", options: [[false, "No"], [true, "Yes"]] },
         ],
     },
-    { title: "Assists", fields: [{ key: "noteColor", label: "Tab Number Color", options: [["none", "No Color"], ["rocksmith", "Rocksmith 2014 Color Scheme"], ["five-string", "5-string Bass Color Scheme"]] }] },
+    {
+        title: "Assists",
+        fields: [{ key: "noteColor", label: "Tab Number Color", options: [["none", "No Color"], ["rocksmith", "Rocksmith 2014 Color Scheme"], ["five-string", "5-string Bass Color Scheme"]] }],
+    },
     { title: "Tab List", fields: [{ key: "groupByArtist", label: "Group tabs by folder", options: [[false, "No"], [true, "Yes"]] }] },
 ];
 
