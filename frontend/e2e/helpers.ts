@@ -141,6 +141,25 @@ export async function extendLoopTo(page: Page, bar: number): Promise<void> {
     }
 }
 
+/** The editor keeps a draft: it is saved before leaving, or nothing changes */
+export async function saveEditor(page: Page) {
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    // Some changes are kept at once: then there is nothing to save, and the button turns off by itself
+    // (this file is also read by the server, without expect)
+    for (let tries = 0; tries < 50 && !await save.isDisabled(); tries++) {
+        await save.click({ timeout: 500 }).catch(() => {});
+        await page.waitForTimeout(100);
+    }
+}
+
+/** In the editor, a bar of the score is chosen as with the keyboard: from the first one. Bars from 1. */
+export async function chooseBar(page: Page, bar: number) {
+    const layer = page.getByRole("group", { name: "Select bars" });
+    await layer.focus();
+    await page.keyboard.press("Home");
+    for (let i = 1; i < bar; i++) await page.keyboard.press("ArrowRight");
+}
+
 export async function selectBars(page: Page, startBar: number, endBar: number) {
     return page.evaluate(
         ({ startBar, endBar }) => {
@@ -235,7 +254,7 @@ export const gaps = (list: { at: number }[]) => list.slice(1).map(({ at }, i) =>
 /** Open the browser library on a test server, which also hosts the server one. */
 export async function browserLibrary(page: Page, cloud = false, onDialog = (dialog: Dialog) => dialog.accept()) {
     // The test server also hosts the legacy API. Serve the static app without its injected configuration.
-    await page.route("**/*", async route => {
+    await page.route("**/*", async (route) => {
         const request = route.request();
         if (request.resourceType() !== "document") return route.continue();
         const response = await route.fetch();

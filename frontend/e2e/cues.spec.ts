@@ -1,8 +1,9 @@
 // Cues in the browser (F23), with score A: bar 5 starts at 8 s.
 import { readFileSync } from "node:fs";
 import type { EmittedCue } from "../src/practice/cue-player.ts";
+import type { Locator } from "@playwright/test";
 import { expect, type Page, test } from "./fixtures.ts";
-import { browserLibrary, chooseAction, extendLoopTo } from "./helpers.ts";
+import { browserLibrary, chooseAction, chooseBar, extendLoopTo, saveEditor } from "./helpers.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
@@ -61,7 +62,8 @@ async function importFile(page: Page, name: string, buffer: Buffer) {
 }
 
 const ready = (page: Page) => page.waitForFunction(() => window.api?.player?.isReadyForPlayback && window.api.boundsLookup?.isFinished);
-const panel = (page: Page) => page.getByRole("dialog", { name: "Cues" });
+/** In the editor, under its tool */
+const panel = (page: Page) => page.getByRole("group", { name: "Cues", exact: true });
 const banner = (page: Page) => page.getByRole("status", { name: "Cues" });
 const log = (page: Page) => page.evaluate(() => window.cuePlayer.log);
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -92,19 +94,29 @@ async function openCues(page: Page) {
 
 async function addCue(page: Page, bar: number, label: string) {
     await openCues(page);
-    // First bars of 4/4, and 3/4 from bar 5
-    await page.evaluate((tick) => window.api.tickPosition = tick, Math.min(bar - 1, 4) * 3840 + Math.max(0, bar - 5) * 2880);
+    await chooseBar(page, bar);
     await panel(page).getByLabel("New cue").fill(label);
     await panel(page).getByRole("button", { name: `Add at bar ${bar}` }).click();
     await expect(panel(page).getByRole("group", { name: `Edit ${label}` })).toBeVisible();
-    await panel(page).getByText("More options").click();
 }
 
 const field = (page: Page, name: string) => panel(page).getByRole("group", { name: /^Edit / }).getByLabel(name, { exact: true });
+/** Fields kept in the dialog of the advanced options */
+const ADVANCED = new Set(["Beat", "For", "Before", "Unit", "Volume (%)", "Laps", "On", "Tone if there is no voice"]);
+
+/** Does something with a field of the open cue, opening its advanced options when it is there, and closing them */
+async function onField(page: Page, name: string, act: (field: Locator) => Promise<unknown>) {
+    const isAdvanced = ADVANCED.has(name);
+    if (isAdvanced) await panel(page).getByRole("button", { name: "Advanced options" }).click();
+    await act(field(page, name));
+    if (isAdvanced) await panel(page).getByRole("dialog", { name: /^Advanced options for / }).getByRole("button", { name: "Done" }).click();
+}
 
 async function setField(page: Page, name: string, value: string) {
-    await field(page, name).fill(value);
-    await field(page, name).blur();
+    await onField(page, name, async (field) => {
+        await field.fill(value);
+        await field.blur();
+    });
 }
 
 /** The time of the audio clock when the music gets to a position, from what the player says for a while. */
@@ -128,6 +140,8 @@ async function musicReaches(page: Page, tick: number, targetMs: number): Promise
 }
 
 test("CA-R63 a clip of 0.7 s starts 1 s before bar 5, and 1.333 s at 75 % @timing", async ({ page }) => {
+    // Two plays of the music, at 100 and at 75 %
+    test.setTimeout(60_000);
     await browserLibrary(page);
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 5, "Entra el bajo");
@@ -136,6 +150,9 @@ test("CA-R63 a clip of 0.7 s starts 1 s before bar 5, and 1.333 s at 75 % @timin
     await setField(page, "Before", "2");
     await panel(page).getByLabel("Your own recording").setInputFiles({ name: "voz.wav", mimeType: "audio/wav", buffer: clip(0.7) });
     await expect(panel(page)).toContainText("From bar 4, beat 3 · 1.0 s before · voice of 0.7 s · 0.3 s free");
+    // Played out of the editor, where the speed can be chosen
+    await saveEditor(page);
+    await panel(page).getByRole("button", { name: "Close" }).click();
 
     for (const [speed, lead] of [[100, 1000], [75, 4000 / 3]]) {
         await page.locator("#speed").fill(String(speed));
@@ -175,9 +192,9 @@ test("CA-R51 the guide, its text and its editor", async ({ page }) => {
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 1, "Respira");
     await setField(page, "Before", "0");
-    await field(page, "Tone if there is no voice").check();
+    await onField(page, "Tone if there is no voice", (field) => field.check());
     await addCue(page, 5, "Entra el bajo");
-    await field(page, "For").selectOption("Bajo");
+    await onField(page, "For", (field) => field.selectOption("Bajo"));
     // Nothing is downloaded until it is asked for
     await expect(panel(page)).toContainText("The voice is not ready");
     await panel(page).getByRole("button", { name: /Download voice/ }).click();
@@ -185,24 +202,32 @@ test("CA-R51 the guide, its text and its editor", async ({ page }) => {
     await panel(page).getByRole("button", { name: "Listen to Entra el bajo" }).click();
 
     // Move, duplicate, turn off, delete and undo
-    await setField(page, "Bar", "4");
-    await field(page, "Beat").selectOption("Beat 2");
-    await expect(panel(page).locator("li", { hasText: "Entra el bajo" })).toContainText("4.2");
+    // Another bar: chosen on the score, then the cue is used there and taken from the old one
+    await chooseBar(page, 4);
+    await panel(page).getByRole("button", { name: /^Entra el bajo/ }).click();
+    await panel(page).getByRole("button", { name: "Use at bar 4" }).click();
+    await panel(page).getByRole("button", { name: "Remove from bar 5" }).click();
+    await onField(page, "Beat", (field) => field.selectOption("Beat 2"));
+    await expect(panel(page).locator("li", { hasText: "Entra el bajo" })).toContainText("4 · Bajo");
+    await expect(field(page, "Beat").locator("option:checked")).toHaveText("Beat 2");
+    // In the advanced options: the copy is opened instead
+    await panel(page).getByRole("button", { name: "Advanced options" }).click();
     await panel(page).getByRole("button", { name: "Duplicate" }).click();
     const rows = panel(page).locator("li", { hasText: "Entra el bajo" });
     await expect(rows).toHaveCount(2);
-    await panel(page).getByText("More options").click();
-    await field(page, "On").uncheck();
+    await onField(page, "On", (field) => field.uncheck());
     await expect(rows.last()).toContainText("off");
     await panel(page).getByRole("button", { name: "Delete" }).click();
     await expect(rows).toHaveCount(1);
-    await panel(page).getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("group", { name: "Edit history" }).getByRole("button", { name: "Undo" }).click();
     await expect(rows).toHaveCount(2);
+    await saveEditor(page);
     await saved(page, 3);
     await page.reload();
     await ready(page);
     await openCues(page);
     await expect(rows).toHaveCount(2);
+    await saveEditor(page);
     await panel(page).getByRole("button", { name: "Close" }).click();
 
     // The line is hidden and the voice is heard, also with the bass muted
@@ -230,13 +255,14 @@ test("CA-R52 CA-R56 laps, a pause and the count-in", async ({ page }) => {
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 1, "Vuelta");
     await setField(page, "Before", "2");
-    await field(page, "Say it aloud").uncheck();
-    await field(page, "Tone if there is no voice").check();
+    await onField(page, "Say it aloud", (field) => field.uncheck());
+    await onField(page, "Tone if there is no voice", (field) => field.check());
     await addCue(page, 2, "Segunda");
     await setField(page, "Before", "2");
-    await field(page, "Say it aloud").uncheck();
-    await field(page, "Tone if there is no voice").check();
+    await onField(page, "Say it aloud", (field) => field.uncheck());
+    await onField(page, "Tone if there is no voice", (field) => field.check());
     await setField(page, "Laps", "2");
+    await saveEditor(page);
     await panel(page).getByRole("button", { name: "Close" }).click();
     await button(page, "Return to the start").click();
     await button(page, "Loop").click();
@@ -272,7 +298,8 @@ test("CA-R60 CA-R65 a project keeps its cues and a mix travels alone", async ({ 
     await panel(page).getByLabel("Your own recording").setInputFiles({ name: "voz.wav", mimeType: "audio/wav", buffer: clip(0.7) });
     await expect(panel(page)).toContainText("Your recording: voz.wav");
     await addCue(page, 2, "Respira");
-    await field(page, "On").uncheck();
+    await onField(page, "On", (field) => field.uncheck());
+    await saveEditor(page);
     await panel(page).getByRole("button", { name: "Close" }).click();
 
     await page.locator(".track-selector button").click();
@@ -301,8 +328,7 @@ test("CA-R60 CA-R65 a project keeps its cues and a mix travels alone", async ({ 
     await importFile(page, "a.gpc", gpc);
     await openCues(page);
     await expect(panel(page).locator("li")).toHaveCount(2);
-    await panel(page).getByRole("button", { name: /^5\.1/ }).click();
-    await panel(page).getByText("More options").click();
+    await panel(page).getByRole("button", { name: /^Entra el bajo/ }).click();
     await expect(field(page, "Laps")).toHaveValue("2");
     await expect(field(page, "Volume (%)")).toHaveValue("60");
     await expect(panel(page)).toContainText("voice of 0.7 s");
@@ -325,10 +351,13 @@ test("CA-R61 CA-R62 cues go to a Guitar Pro score and come back once", async ({ 
     await browserLibrary(page);
     await importFile(page, "a.gp", Buffer.from(scoreA()));
     await addCue(page, 5, "Entra el bajo");
-    await field(page, "For").selectOption("Bajo");
+    await onField(page, "For", (field) => field.selectOption("Bajo"));
     await addCue(page, 5, "Sube el volumen");
     await addCue(page, 2, "Respira");
-    await field(page, "Beat").selectOption({ label: "Beat 2 & (triplet)" });
+    await onField(page, "Beat", (field) => field.selectOption({ label: "Beat 2 & (triplet)" }));
+    // Exported out of the editor
+    await saveEditor(page);
+    await panel(page).getByRole("button", { name: "Close" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Export" });
     const save = async (name: string) => {
@@ -338,7 +367,7 @@ test("CA-R61 CA-R62 cues go to a Guitar Pro score and come back once", async ({ 
         await expect(dialog).toBeHidden();
         return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
     };
-    const open = () => panel(page).getByRole("button", { name: "Export…" }).click();
+    const open = () => page.getByRole("button", { name: "Export", exact: true }).click();
     await open();
     await expect(dialog).toContainText("3 cues · 2 for everyone · 1 for a track");
     await dialog.getByLabel(/^Score with the cues/).check();
@@ -362,10 +391,12 @@ test("CA-R61 CA-R62 cues go to a Guitar Pro score and come back once", async ({ 
     const gpc = await save("Save project");
 
     // The same score again adds nothing
+    await openCues(page);
     await panel(page).getByRole("button", { name: "Import from score…" }).click();
     await expect(panel(page)).toContainText("no texts that start with [cue]");
     await panel(page).getByLabel("Score with cues").setInputFiles({ name: "b.gp", mimeType: "application/octet-stream", buffer: gp.bytes });
     await expect(panel(page)).toContainText("already here");
+    await panel(page).getByRole("button", { name: /^Respira/ }).click();
     await panel(page).getByRole("button", { name: "Delete" }).click();
     await panel(page).getByLabel("Score with cues").setInputFiles({ name: "b.gp", mimeType: "application/octet-stream", buffer: gp.bytes });
     await expect(panel(page).getByRole("form", { name: "Cues found" }).getByRole("checkbox")).toHaveCount(1);

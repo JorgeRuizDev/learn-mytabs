@@ -37,6 +37,8 @@ import {
     faComment,
     faFile,
     faFolder,
+    faGaugeSimple,
+    faLocationCrosshairs,
     faGear,
     faGuitar,
     faMicrophone,
@@ -60,6 +62,8 @@ import { faStar as faStarRegular } from "@fortawesome/free-regular-svg-icons";
 library.add([
     faFile,
     faFolder,
+    faGaugeSimple,
+    faLocationCrosshairs,
     faGear,
     faArrowRightFromBracket,
     faPlus,

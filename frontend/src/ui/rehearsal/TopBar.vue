@@ -5,6 +5,7 @@ import { generalError } from "../../app.ts";
 import { searchLibrary } from "../../library/order.ts";
 import { shownLists } from "../../library/shown-lists.ts";
 import { listLists, serverMode } from "../../library/store.ts";
+import { openTuner, tuner } from "../../tuner/state.ts";
 
 /** The way to the rest of the application. Over a score it takes one line, and its settings open there. */
 withDefaults(defineProps<{ libraryPath?: string; settings?: boolean; isSong?: boolean; canAdd?: boolean }>(), { libraryPath: "/", canAdd: true });
@@ -41,6 +42,7 @@ onMounted(async () => {
         <form v-else-if="!serverMode" class="search" role="search" @submit.prevent="search" @keydown.enter.stop>
             <input v-model="query" type="search" class="form-control" placeholder="Title, artist, arrangement or folder" aria-label="Search the library" />
         </form>
+        <button type="button" class="settings-button tuner-button" :aria-expanded="tuner.isOpen" aria-label="Tuner" @click="openTuner"><font-awesome-icon icon="gauge-simple" /> <span>Tuner</span></button>
         <button v-if="isSong" type="button" class="settings-button" :aria-expanded="settings" aria-label="Settings" @click="$emit('settings')"><font-awesome-icon icon="gear" /> <span>Settings</span></button>
         <router-link v-else class="settings-button" to="/settings"><font-awesome-icon icon="gear" /> <span>Settings</span></router-link>
         <slot />

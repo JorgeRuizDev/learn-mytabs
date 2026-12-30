@@ -52,7 +52,8 @@ Deno.test("R44 playing does not give a delay without enough even notes, nor when
     assertEquals(findPlayedDelay(BEATS, []), "too few");
     assertEquals(findPlayedDelay(BEATS, play(45, 10, 1).slice(0, 6)), "too few");
     assertEquals(findPlayedDelay(BEATS, BEATS.slice(COUNT).map((at, i) => at + [0, 300, 120, 420, 220, 520][i % 6])), "uneven");
-    assertEquals(findPlayedDelay(BEATS, [...BEATS.map((at) => at + 30), ...play(45, 10, 1)].sort((a, b) => a - b)), "hears the clicks");
+    // An input that hears the clicks is measured from them
+    assertEquals(findPlayedDelay(BEATS, [...BEATS.map((at) => at + 30), ...play(45, 10, 1)].sort((a, b) => a - b)), { ms: 30, heard: 16, leaks: true });
 });
 
 Deno.test("CA-R44 the knock is dated within 1 ms, also far from the speaker", () => {

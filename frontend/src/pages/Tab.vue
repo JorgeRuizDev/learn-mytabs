@@ -59,7 +59,8 @@ import ExportDialog from "../components/ExportDialog.vue";
 import ListsDialog from "../components/ListsDialog.vue";
 import { MAX_TRANSPOSE } from "../ui/rehearsal/controls.ts";
 import ControlPanel from "../ui/rehearsal/ControlPanel.vue";
-import CornerDock from "../ui/rehearsal/CornerDock.vue";
+import TileDock from "../ui/rehearsal/TileDock.vue";
+import { loadLayout, saveLayout } from "../ui/rehearsal/tile-layout.ts";
 import RehearsalBar from "../ui/rehearsal/RehearsalBar.vue";
 import SettingsPanel from "../ui/rehearsal/SettingsPanel.vue";
 import TopBar from "../ui/rehearsal/TopBar.vue";
@@ -68,6 +69,8 @@ import PitchEditor from "../components/PitchEditor.vue";
 import SyncTimeline from "../components/SyncTimeline.vue";
 import { reviewState } from "../practice/pitch-shape.ts";
 import TrackMixer from "../components/TrackMixer.vue";
+import { tuner } from "../tuner/state.ts";
+import { tuningOfSong } from "../tuner/tunings.ts";
 
 const alphaTab = await import("@coderline/alphatab");
 const { ScrollMode, StaveProfile, synth: { PlayerState } } = alphaTab;
@@ -88,6 +91,9 @@ const RATE_SETTLE_MS = 1200;
 
 const syncOffsetYoutubeActionBuffer = new ActionBuffer(200);
 const syncOffsetAudioActionBuffer = new ActionBuffer(200);
+
+/** The guides that were showing when the editor was opened from a tab: back from it, they show again */
+const guidesBeforeEditing = new Map();
 
 export default defineComponent({
     /**
@@ -140,7 +146,7 @@ export default defineComponent({
         EditorHelp,
         ChordPopover,
         ControlPanel,
-        CornerDock,
+        TileDock,
         CueBanner,
         CuePanel,
         ExportDialog,
@@ -169,6 +175,13 @@ export default defineComponent({
             /** Sizes of the bar and of the corner, in pixels, to leave them room */
             barHeight: 84,
             dockHeight: 0,
+            /** Where the tiles over the bar are, saved in this browser */
+            tileLayout: loadLayout(getSetting().cornerSide ?? "right"),
+            tileNames: { video: "the video", strum: "the strumming guide", chord: "the chord", pitch: "the pitch line" },
+            /** Where notices and the count-in fit beside the tiles */
+            tileRoom: { left: 16, bottom: 16, side: "left", center: 20 },
+            /** The fingering of the strumming guide is open, in its own tile */
+            isChordShown: false,
             /** Chord of the score whose fingering is open */
             chord: null,
             isChoosingLists: false,
@@ -220,8 +233,8 @@ export default defineComponent({
             transpose: 0,
             audioLatency: getAudioLatency(),
             isFollowing: true,
-            isStrumVisible: false,
-            isPitchVisible: false,
+            isStrumVisible: this.$route.name !== "editor" && !!guidesBeforeEditing.get(String(this.$route.params.id))?.strum,
+            isPitchVisible: this.$route.name !== "editor" && !!guidesBeforeEditing.get(String(this.$route.params.id))?.pitch,
             /** The video plays by parts to be listened to, and the score does not follow it */
             isListening: false,
             /** Times of the recording for the score, null without confirmed marks */
@@ -302,7 +315,7 @@ export default defineComponent({
                     e.preventDefault();
                     if (this.panel === "settings") {
                         this.closeAllList();
-                        document.querySelector(".settings-button")?.focus({ preventScroll: true });
+                        document.querySelector(".settings-button:not(.tuner-button)")?.focus({ preventScroll: true });
                     } else {
                         this.$refs.bar.closeWithFocus();
                     }
@@ -395,6 +408,17 @@ export default defineComponent({
             return this.isStrumVisible || this.isPitchVisible;
         },
 
+        /** The tiles over the bar that are seen now */
+        shownTiles() {
+            const guides = !this.editing && this.ready;
+            return {
+                video: this.isVideo || (!this.editing && this.hasSyncOffset && this.currentAudio.startsWith("audio-")),
+                strum: guides && this.isStrumVisible,
+                chord: guides && this.isStrumVisible && this.isChordShown,
+                pitch: guides && this.isPitchVisible,
+            };
+        },
+
         toolbarState() {
             const track = this.tracks[this.selectedTrack];
             const lap = this.instrument.laps.at(-1);
@@ -436,20 +460,6 @@ export default defineComponent({
         sourceName() {
             const names = { synth: "Synth", none: "No sound", backingTrack: "Backing track" };
             return names[this.currentAudio] ?? (this.isVideo ? "YouTube" : this.currentAudio.substring(6));
-        },
-
-        cornerSide() {
-            return this.setting.cornerSide ?? "right";
-        },
-
-        /** The video or a recording that asks for its offset */
-        hasMediaCorner() {
-            return this.isVideo || (this.hasSyncOffset && this.currentAudio.startsWith("audio-"));
-        },
-
-        /** The video and the guide, side by side if they fit */
-        hasWideCorner() {
-            return !this.editing && this.isVideo && this.isGuideShown;
         },
 
         hasSyncOffset() {
@@ -528,6 +538,9 @@ export default defineComponent({
     },
 
     watch: {
+        selectedTrack() {
+            this.shareTuning();
+        },
         editing(value) {
             this.compactSongHeader = false;
             if (!value) this.$nextTick(() => this.observeSongHeader());
@@ -836,6 +849,7 @@ export default defineComponent({
     },
     beforeUnmount() {
         console.log("Before unmount");
+        tuner.song = null;
         window.removeEventListener("scroll", this.songScroll);
         this._songHeaderObserver?.disconnect();
         this.rememberPractice();
@@ -854,6 +868,12 @@ export default defineComponent({
         this.socket?.disconnect();
     },
     methods: {
+        /** The tuner starts on the tuning of the track that is shown */
+        shareTuning() {
+            const track = this.api?.score?.tracks[this.selectedTrack];
+            const staff = track?.staves[0];
+            tuner.song = staff && !staff.isPercussion && staff.tuning.length ? tuningOfSong(`This song · ${this.tracks[this.selectedTrack]?.name || "track"}`, [...staff.tuning]) : null;
+        },
         /** For the library to offer going on from here. */
         rememberPractice() {
             if (this.editing || !this.ready || !this.api?.score) return;
@@ -1049,6 +1069,12 @@ export default defineComponent({
             const previous = this._scrollPositions.get(pane) ?? 0;
             // Otherwise the space it leaves would end the scroll, which brings the header back, again and again
             const hasRoom = pane.scrollHeight - pane.clientHeight > (this.$refs.editorHeader?.offsetHeight ?? 0);
+            // A header of another size moves the scroll by itself: that is not the person, or it would turn back and forth
+            if (performance.now() - (this._headerChangedAt ?? -Infinity) < 300) {
+                this._scrollPositions.set(pane, top);
+                return;
+            }
+            const wasCompact = this.compactHeader;
             if (top === 0 || top < previous - 3) {
                 this.compactHeader = false;
             } else if (top > 24 && top > previous + 3 && hasRoom && !this.$refs.editorHeader?.querySelector("details[open]")) {
@@ -1056,6 +1082,7 @@ export default defineComponent({
             } else if (Math.abs(top - previous) <= 3) {
                 return;
             }
+            if (this.compactHeader !== wasCompact) this._headerChangedAt = performance.now();
             this._scrollPositions.set(pane, top);
         },
 
@@ -1328,7 +1355,8 @@ export default defineComponent({
         },
 
         cueTiming(cue) {
-            return this.guide.timing(cue, clampSpeed(this.speed) / 100);
+            // The editor plays at the speed of marking the video: a cue is told as it sounds at the written one
+            return this.guide.timing(cue, (this.editing ? NORMAL_SPEED : clampSpeed(this.speed)) / 100);
         },
 
         previewCue(cue) {
@@ -1501,6 +1529,17 @@ export default defineComponent({
                 },
             };
             actions[action]?.();
+        },
+
+        saveTileLayout(layout) {
+            this.tileLayout = layout;
+            saveLayout(layout);
+        },
+
+        /** What the tiles take, so that the score and the notices stay out of them */
+        placeTiles({ corners, notices, center }) {
+            this.dockHeight = Math.max(corners.left.height, corners.right.height);
+            this.tileRoom = { ...notices, center };
         },
 
         /** A click must not take the focus: the next Space would press the button again. */
@@ -2551,7 +2590,7 @@ export default defineComponent({
                     this.cueMarks = setupCueMarks(this.$refs.bassTabContainer, this.api);
                     this.showCueMarks();
                     if (!this.editing) {
-                        this.listenMarks = setupListenMarks(this.$refs.bassTabContainer, this.api);
+                        this.listenMarks = setupListenMarks(this.$refs.bassTabContainer, this.api, () => this.instrument.margins);
                         this.listener = this.createListener();
                     }
                 }
@@ -2786,6 +2825,7 @@ export default defineComponent({
                     this.selectedTrack = trackID;
 
                     this.enableBackingTrack = this.hasBackingTrack();
+                    this.shareTuning();
 
                     this.ready = true;
                     resolve(trackID);
@@ -3351,6 +3391,7 @@ export default defineComponent({
         },
 
         edit(section) {
+            guidesBeforeEditing.set(String(this.$route.params.id), { strum: this.isStrumVisible, pitch: this.isPitchVisible });
             const path = `/tab/${this.tabID}/edit`;
             const query = section ? { section } : {};
             if (section === "youtube" && this.isVideo) query.video = this.currentAudio.slice(8);
@@ -3461,8 +3502,8 @@ export default defineComponent({
 <template>
     <div
         class="main rehearsal"
-        :class='{ editing, light: setting.scoreColor === "light", "with-corner": isVideo || isGuideShown, "corner-left": cornerSide === "left", "corner-wide": hasWideCorner }'
-        :style="{ '--panel-size': panelHeight + '%', '--bar-height': `${barHeight}px`, '--dock-height': `${dockHeight}px` }"
+        :class='{ editing, light: setting.scoreColor === "light", "with-corner": dockHeight > 0 }'
+        :style="{ '--panel-size': panelHeight + '%', '--bar-height': `${barHeight}px`, '--dock-height': `${dockHeight}px`, '--notices-left': `${tileRoom.left}px`, '--notices-bottom': `${tileRoom.bottom}px`, '--center-bottom': `${tileRoom.center}px` }"
     >
         <header ref="editorHeader" class="editor-header rehearsal-dark" :class="{ compact: compactHeader }" v-if="editing && editor">
             <button type="button" class="btn btn-secondary" aria-label="Back" @click="$router.push(`/tab/${tabID}`)">
@@ -3503,7 +3544,9 @@ export default defineComponent({
         <div v-if="!editing" ref="songHeader" class="song-header" :class="{ compact: compactSongHeader }">
             <TopBar is-song :library-path="libraryPath" :settings='panel === "settings"' @settings='setPanel(panel === "settings" ? null : "settings")' />
             <div class="heading">
-                <router-link class="compact-only back" :to="libraryPath" aria-label="Library"><font-awesome-icon icon="arrow-left" /></router-link>
+                <router-link class="compact-only back" :to="libraryPath" aria-label="Library">
+                    <font-awesome-icon icon="arrow-left" />
+                </router-link>
                 <div class="names">
                     <h1>{{ tab.title }}</h1>
                     <h2 v-if="tab.artist || tab.arrangement">
@@ -3524,10 +3567,12 @@ export default defineComponent({
                     <template v-if="!serverMode">
                         <router-link class="secondary" :to="`/tab/${tabID}/edit/info`">Edit details</router-link>
                         <button type="button" class="secondary" aria-label="Export" @click="openExport()"><font-awesome-icon icon="arrow-up-from-bracket" /> <span>Export</span></button>
-                        <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`" aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
+                        <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`"
+                            aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
                         <router-link v-if="neighbors.next" :to="`/tab/${neighbors.next}`" aria-label="Next song"><span>Next</span> <font-awesome-icon icon="chevron-right" /></router-link>
                     </template>
-                    <button type="button" class="compact-only" :aria-expanded='panel === "settings"' aria-label="Settings" @click='setPanel(panel === "settings" ? null : "settings")'><font-awesome-icon icon="gear" /></button>
+                    <button type="button" class="compact-only" :aria-expanded='panel === "settings"' aria-label="Settings"
+                        @click='setPanel(panel === "settings" ? null : "settings")'><font-awesome-icon icon="gear" /></button>
                 </div>
             </div>
             <SettingsPanel
@@ -3592,7 +3637,8 @@ export default defineComponent({
                 <button type="button" class="btn btn-secondary" v-else @click="mediaProblem = null">Close</button>
             </div>
             <div class="click-notice" role="status" v-if="clickNotice && !isCountingIn">{{ clickNotice }}</div>
-            <button type="button" class="btn btn-primary follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()">Follow the cursor</button>
+            <button type="button" class="btn follow-button" v-if="!isFollowing" @mousedown.prevent @click="resumeFollow()"
+                title="Follow the cursor (F)"><font-awesome-icon icon="location-crosshairs" /> Follow the cursor</button>
         </div>
 
         <aside :class="{ 'editor-panel rehearsal-dark': editing, 'has-video': editing && isVideo && (section === 'youtube' || section === 'pitch') }">
@@ -3625,12 +3671,11 @@ export default defineComponent({
                     <span v-if="actualVideoRate && actualVideoRate !== videoRate" role="status" :title="`Playing at ×${actualVideoRate}`">×{{ actualVideoRate }}</span>
                 </div>
             </template>
-            <CornerDock v-show="!editing || ((section === 'youtube' || section === 'pitch') && isVideo)" :side="cornerSide" :empty="!hasMediaCorner && !isGuideShown" :has-both="hasWideCorner"
-                @height="dockHeight = $event"
-                @move='updateView("cornerSide", cornerSide === "right" ? "left" : "right")' @mousedown="keepFocus">
-                <div class="guides" v-if="!editing && isGuideShown && ready">
+            <TileDock v-show="!editing || ((section === 'youtube' || section === 'pitch') && isVideo)" :layout="tileLayout" :visible="shownTiles" :names="tileNames" :is-static="editing"
+                @layout="saveTileLayout" @placed="placeTiles" @mousedown="keepFocus">
+                <template #pitch>
                     <PitchGuide
-                        v-if="isPitchVisible"
+                        v-if="!editing && isPitchVisible && ready"
                         :track="selectedTrack"
                         :track-name="tracks[selectedTrack].name"
                         :expression="expression?.find((item) => item.track === selectedTrack && (!editableMedia || item.source === currentAudio))"
@@ -3644,8 +3689,10 @@ export default defineComponent({
                         @measure='setPanel("sync")'
                         @close="isPitchVisible = false"
                     />
+                </template>
+                <template #strum>
                     <StrumGuide
-                        v-if="isStrumVisible"
+                        v-if="!editing && isStrumVisible && ready"
                         ref="strumGuide"
                         :book="strumBook"
                         :track="selectedTrack"
@@ -3659,36 +3706,43 @@ export default defineComponent({
                         :fingering-at="fingeringAt"
                         @edit="editStrums()"
                         @close="isStrumVisible = false"
+                        @fingering="isChordShown = $event"
                     />
-                </div>
-                <!-- USE v-show, because youtube player is not vue  -->
-                <div v-show='isVideo || currentAudio.startsWith("audio-")' class="player-container">
-                    <!-- Simple sync edit -->
-                    <div class="sync-offset ps-3 pe-3 p-2" v-if="!editing && hasSyncOffset">
-                        Sync Offset: <input type="number" class="form-control" min="-100000" max="100000" step="0.1" v-model="simpleSyncSecond" /> s
-                    </div>
+                </template>
+                <template #chord>
+                    <div id="chord-tile"></div>
+                </template>
+                <template #video>
+                    <!-- USE v-show, because youtube player is not vue  -->
+                    <div v-show='isVideo || currentAudio.startsWith("audio-")' class="player-container">
+                        <!-- Simple sync edit -->
+                        <div class="sync-offset ps-3 pe-3 p-2" v-if="!editing && hasSyncOffset">
+                            Sync Offset: <input type="number" class="form-control" min="-100000" max="100000" step="0.1" v-model="simpleSyncSecond" /> s
+                        </div>
 
-                    <!-- Youtube Player -->
-                    <div v-show="isVideo" class="video-frame" :class="{ locked: isListening }">
-                        <div ref="youtube" class="player"></div>
-                    </div>
-                    <!-- Under the video and not over it: the player stays in sight, but it does not take clicks -->
-                    <div v-if="isListening && isVideo" class="listen-lock" role="status" aria-label="The video is being listened to">
-                        <span><strong>Listening to the video.</strong> It plays the parts it needs by itself, and does not take clicks until it finishes.</span>
-                        <button type="button" class="btn btn-secondary btn-sm" @click="$refs.listenPanel?.stop()">Stop</button>
-                    </div>
+                        <!-- Youtube Player -->
+                        <div v-show="isVideo" class="video-frame" :class="{ locked: isListening }">
+                            <div ref="youtube" class="player"></div>
+                        </div>
+                        <!-- Under the video and not over it: the player stays in sight, but it does not take clicks -->
+                        <div v-if="isListening && isVideo" class="listen-lock" role="status" aria-label="The video is being listened to">
+                            <span><strong>Listening to the video.</strong> It plays the parts it needs by itself, and does not take clicks until it finishes.</span>
+                            <button type="button" class="btn btn-secondary btn-sm" @click="$refs.listenPanel?.stop()">Stop</button>
+                        </div>
 
-                    <!-- Audio Player -->
-                    <audio ref="audioPlayer" class="player" controls v-show='currentAudio.startsWith("audio-")' hidden></audio>
-                </div>
-            </CornerDock>
+                        <!-- Audio Player -->
+                        <audio ref="audioPlayer" class="player" controls v-show='currentAudio.startsWith("audio-")' hidden></audio>
+                    </div>
+                </template>
+            </TileDock>
             <div class="editor-content" v-if="editing && editor" @scroll.passive="editorScroll">
                 <p class="editor-error" role="alert" v-if="editorError">{{ editorError }}</p>
                 <p class="editor-error" role="alert" v-if="mediaProblem && section === 'youtube'">
                     {{ mediaProblem.text }}
                     <button class="btn btn-secondary" @click="retryMedia()">Try again</button>
                 </p>
-                <fieldset v-if="ready && barCount" :disabled="saving">
+                <fieldset v-if="ready && barCount" :disabled="saving"
+                    :aria-label='section === "youtube" ? "YouTube" : section === "cues" ? "Cues" : section === "pitch" ? "Pitch" : "Strumming patterns"'>
                     <template v-if="section === 'youtube'">
                         <SyncTimeline v-if="isVideo && mediaSource && syncPins.length" :pins="syncPins" :bars="getBarMap().bars" :duration-ms="videoDuration() * 1000"
                             :selected="pinned ? selectedMark : -1" :now="currentMediaTime" @pin="selectedMark = $event; pinned = true" @seek="seekVideo" />
@@ -4043,15 +4097,13 @@ export default defineComponent({
         border-left: 1px solid var(--edge);
         background: var(--surface);
         color: var(--ink);
-        .corner-dock {
-            position: static;
+        .tile-dock {
+            display: flex;
+            flex-direction: column;
             align-items: center;
             flex: none;
             background: var(--raised);
             border-bottom: 1px solid var(--line);
-            :deep(.move) {
-                display: none;
-            }
         }
         :deep(iframe) {
             width: min(100%, 356px);
@@ -4359,7 +4411,7 @@ h2 {
 
 .count-in-display {
     position: fixed;
-    bottom: calc(var(--bar-height) + 20px);
+    bottom: calc(var(--bar-height) + var(--center-bottom, 20px));
     left: 50%;
     transform: translateX(-50%);
     z-index: 1002;
@@ -4392,8 +4444,8 @@ h2 {
 // On the side that the corner leaves free
 .notices {
     position: fixed;
-    bottom: calc(var(--bar-height) + 16px);
-    left: 16px;
+    bottom: calc(var(--bar-height) + var(--notices-bottom, 16px));
+    left: var(--notices-left, 16px);
     z-index: 1002;
     display: flex;
     flex-direction: column;
@@ -4405,12 +4457,6 @@ h2 {
     > * {
         pointer-events: auto;
     }
-}
-
-.corner-left .notices {
-    left: auto;
-    right: 16px;
-    align-items: flex-end;
 }
 
 .click-notice,
@@ -4445,25 +4491,17 @@ h2 {
     --bs-btn-hover-color: var(--canvas);
     --bs-btn-hover-bg: var(--ink);
     --bs-btn-hover-border-color: var(--ink);
-}
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px 8px 12px;
+    border-radius: 999px;
+    font-weight: 700;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
 
-// There is no free side: over the corner (N13)
-@media (max-width: 1100px) {
-    .with-corner {
-        .count-in-display,
-        .notices {
-            bottom: calc(var(--bar-height) + var(--dock-height) + 12px);
-        }
-    }
-}
-
-// The video and the guide side by side reach past the middle
-@media (min-width: 1020px) {
-    .corner-wide {
-        .count-in-display,
-        .notices {
-            bottom: calc(var(--bar-height) + var(--dock-height) + 12px);
-        }
+    svg {
+        color: var(--mark);
+        font-size: 1.1em;
     }
 }
 

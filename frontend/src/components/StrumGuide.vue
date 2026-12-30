@@ -33,7 +33,7 @@ export default defineComponent({
         attacksOf: { type: Function as PropType<(track: number, bar: number) => Attack[]>, required: true },
         fingeringAt: { type: Function as PropType<(track: number, bar: number, tick: number) => Fingering>, required: true },
     },
-    emits: ["edit", "close"],
+    emits: ["edit", "close", "fingering"],
     data() {
         return {
             divisionNames,
@@ -43,6 +43,7 @@ export default defineComponent({
             /** Steps per whole note, 0 to choose it from the notes */
             division: 0,
             hasFingering: false,
+            hasTile: !!document.getElementById("chord-tile"),
             windowWidth: innerWidth,
             /** Of the longest bar so far, so that the guide does not change its size at each bar */
             widest: 0,
@@ -92,6 +93,9 @@ export default defineComponent({
         track() {
             this.widest = this.columns * STEP_WIDTH + SIDES;
         },
+        hasFingering(value: boolean) {
+            this.$emit("fingering", value);
+        },
     },
     created() {
         this.measure = () => this.windowWidth = innerWidth;
@@ -105,6 +109,9 @@ export default defineComponent({
             this.frame = requestAnimationFrame(follow);
         };
         follow();
+    },
+    beforeUnmount() {
+        if (this.hasFingering) this.$emit("fingering", false);
     },
     unmounted() {
         cancelAnimationFrame(this.frame);
@@ -137,14 +144,17 @@ export default defineComponent({
 
 <template>
     <section class="strum-guide" aria-label="Strumming guide" :style="{ width: `min(${Math.max(widest, 356)}px, 100vw)` }">
-        <div class="fingering" id="fingering" role="region" aria-label="Fingering" v-if="hasFingering && fingering">
-            <strong>{{ fingering.name || "Chord" }}</strong>
-            <template v-if='fingering.origin !== "none"'>
-                <ChordDiagram :fingering="fingering" />
-                <small>{{ ORIGINS[fingering.origin] }}</small>
-            </template>
-            <p v-else>Fingering not available</p>
-        </div>
+        <!-- In a tile of its own, so the corner does not grow upwards -->
+        <Teleport defer to="#chord-tile" :disabled="!hasTile">
+            <div class="fingering" id="fingering" role="region" aria-label="Fingering" v-if="hasFingering && fingering">
+                <strong>{{ fingering.name || "Chord" }}</strong>
+                <template v-if='fingering.origin !== "none"'>
+                    <ChordDiagram :fingering="fingering" />
+                    <small>{{ ORIGINS[fingering.origin] }}</small>
+                </template>
+                <p v-else>Fingering not available</p>
+            </div>
+        </Teleport>
 
         <div class="header">
             <strong class="chord">{{ fingering?.name || "–" }}</strong>
@@ -153,7 +163,10 @@ export default defineComponent({
                 <option v-for="option in divisions" :key="option" :value="option">{{ divisionNames[option] }}</option>
             </select>
             <button type="button" aria-label="View fingering" title="View fingering" aria-controls="fingering" :aria-expanded="hasFingering" @click="hasFingering = !hasFingering">
-                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 2h12M2 6h12M2 10h12M2 14h12M2 2v12M6 2v12M10 2v12M14 2v12" stroke="currentColor" fill="none" /><circle cx="6" cy="8" r="2" fill="currentColor" /></svg>
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d="M2 2h12M2 6h12M2 10h12M2 14h12M2 2v12M6 2v12M10 2v12M14 2v12" stroke="currentColor" fill="none" />
+                    <circle cx="6" cy="8" r="2" fill="currentColor" />
+                </svg>
             </button>
             <button type="button" aria-label="Patterns…" title="Patterns…" @click='$emit("edit")'><font-awesome-icon icon="pen" /></button>
             <button type="button" aria-label="Close the strumming guide" title="Close" @click='$emit("close")'><font-awesome-icon icon="xmark" /></button>
@@ -232,16 +245,14 @@ export default defineComponent({
 }
 
 .fingering {
-    position: absolute;
-    right: -1px;
-    bottom: 100%;
-    z-index: 1;
     display: flex;
+    min-width: 150px;
     flex-direction: column;
     align-items: center;
     padding: 10px 16px;
     border: 1px solid var(--edge);
     background: var(--surface);
+    color: var(--ink);
 
     p {
         margin: 6px 0 0;

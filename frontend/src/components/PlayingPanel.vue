@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { marginFor } from "../practice/listen-match.ts";
 import { MAX_DELAY_MS } from "../practice/listen-delay.ts";
 import type { ListenState, Measure } from "../practice/listen-guide.ts";
+import DelayLane from "./DelayLane.vue";
+import HelpDialog from "./HelpDialog.vue";
 import LapSummary from "./LapSummary.vue";
 import NumberField from "./NumberField.vue";
 
@@ -21,13 +24,20 @@ defineEmits<{
     cancel: [];
     delay: [ms: number];
     leaks: [leaks: boolean];
-    margin: [margins: { ms?: number; cents?: number }];
+    margin: [margins: { ms?: number; cents?: number; share?: number }];
     mute: [];
     go: [bar: number];
     loop: [bar: number];
 }>();
 
 const isOn = computed(() => props.state.status === "on");
+/** What the share means, with two tempos */
+const marginExample = computed(() => {
+    const { ms, share } = props.state.margins;
+    const from = Math.round(ms * 100 / share);
+    const sixteenths = (bpm: number) => Math.round(marginFor(props.state.margins, 15000 / bpm));
+    return `Notes under ${from} ms apart get less: sixteenths at 120 BPM ±${sixteenths(120)} ms, at 180 BPM ±${sixteenths(180)} ms.`;
+});
 const valueOf = (event: Event) => (event.target as HTMLSelectElement).value;
 /** From -60 dB to full scale */
 const shown = computed(() => Math.max(0, Math.min(100, 100 + (100 / 60) * 20 * Math.log10(Math.max(props.state.level, 1e-6)))));
@@ -71,17 +81,29 @@ const signal = computed(() => ({
             <p class="signal" role="status">{{ signal }}</p>
 
             <div class="delay" role="group" aria-label="Delay of the equipment">
-                <p class="needed"
-                    v-if="!state.equipment">Before judging, the delay of this input and output has to be known. Turn the volume up, or put the headphones on the microphone, and measure it. With a guitar on a cable, which hears no clicks, play along with them.</p>
-                <button type="button" class="btn w-100" :class="state.equipment ? 'btn-secondary' : 'btn-primary'" :disabled="!!state.measuring" @click="$emit('measure', 'delay')">
-                    {{ state.measuring === "delay" ? "Listening to the clicks…" : state.equipment ? "Measure the delay again" : "Measure the delay" }}
-                </button>
-                <button type="button" class="btn btn-secondary w-100 by-playing" :disabled="!!state.measuring && state.measuring !== 'play'"
+                <div class="title">
+                    <strong>Delay of the equipment</strong>
+                    <HelpDialog title="Delay of the equipment">
+                        <p>The sound takes some time from the app to your ears, and from your instrument back to the app. Without knowing it, every note would look late. Each input and output has its own.</p>
+                        <p><strong>Measure it playing.</strong> The bars come towards the line, and each one clicks as it reaches it. Listen to the first 4, then play one open string as each of the next 12 arrives. It works with a guitar on a cable, and it includes your habit of playing a bit early or late. It is the reliable one.</p>
+                        <p><strong>From the clicks.</strong> Without playing: the app clicks 8 times and listens to them coming back. Only for a microphone that hears the app, with the volume up or the headphones on it. It is less reliable.</p>
+                        <p><strong>The input hears the app.</strong> With speakers, a note is only judged when the app is not playing the same one. Headphones let everything be judged. Check with headphones on tells it for you.</p>
+                        <p><strong>Delay (ms).</strong> If you always look early or late, correct it by hand.</p>
+                    </HelpDialog>
+                </div>
+                <p class="needed" v-if="!state.equipment">Before judging, the delay of this input and output has to be known.</p>
+                <button type="button" class="btn w-100" :class="state.equipment ? 'btn-secondary' : 'btn-primary'" :disabled="!!state.measuring && state.measuring !== 'play'"
                     @click="state.measuring === 'play' ? $emit('cancel') : $emit('measure', 'play')">
                     {{ state.measuring === "play" ? "Stop" : "Measure it playing" }}
                 </button>
                 <p v-if="state.measuring === 'play'" class="prompt" role="status">{{ state.prompt }}</p>
-                <p v-else>After 4 clicks, play one open string with each of the next 12.</p>
+                <p v-else-if="state.measuring === 'delay'" class="prompt" role="status">Listen: don't play</p>
+                <DelayLane v-if="state.trace && state.trace.what !== 'leak'" :trace="state.trace" />
+                <div class="by-clicks">
+                    <button type="button" class="btn btn-sm btn-link" :disabled="!!state.measuring" @click="$emit('measure', 'delay')">
+                        {{ state.measuring === "delay" ? "Listening to the clicks…" : state.equipment ? "Measure the delay again from the clicks" : "Measure the delay from the clicks" }}
+                    </button>
+                </div>
                 <div class="field">
                     <label for="listenDelay">Delay (ms)</label>
                     <NumberField id="listenDelay" class="form-control" min="0" :max="MAX_DELAY_MS" step="1" :value="state.equipment?.delayMs ?? 0" @commit="$emit('delay', Number($event))" />
@@ -90,7 +112,6 @@ const signal = computed(() => ({
             <template v-if="state.equipment">
                 <button type="button" class="switch" :aria-pressed="state.equipment.leaks"
                     @click="$emit('leaks', !state.equipment.leaks)">The input hears the app <span>{{ state.equipment.leaks ? "Yes" : "No" }}</span></button>
-                <p v-if="state.equipment.leaks">With speakers, a note is only judged when the app is not playing the same one. Headphones let everything be judged.</p>
                 <div class="actions">
                     <button type="button" class="btn btn-sm btn-secondary" :disabled="!!state.measuring"
                         @click="$emit('measure', 'leak')">{{ state.measuring === "leak" ? "Checking…" : "Check with headphones on" }}</button>
@@ -107,6 +128,11 @@ const signal = computed(() => ({
                 <NumberField id="listenMs" class="form-control" min="10" max="120" step="5" :value="state.margins.ms" @commit="$emit('margin', { ms: Number($event) })" />
             </div>
             <div class="field">
+                <label for="listenShare">In fast notes, at most (% of the gap)</label>
+                <NumberField id="listenShare" class="form-control" min="10" max="50" step="5" :value="state.margins.share" @commit="$emit('margin', { share: Number($event) })" />
+            </div>
+            <p class="margin-example">{{ marginExample }}</p>
+            <div class="field">
                 <label for="listenCents">In tune up to (± cents)</label>
                 <NumberField id="listenCents" class="form-control" min="5" max="50" step="5" :value="state.margins.cents" @commit="$emit('margin', { cents: Number($event) })" />
             </div>
@@ -117,6 +143,7 @@ const signal = computed(() => ({
 </template>
 
 <style scoped lang="scss">
+
 @use "../ui/rehearsal/panel";
 
 .problem,
@@ -152,8 +179,22 @@ const signal = computed(() => ({
     margin: 0 0 10px;
 }
 
-.by-playing {
-    margin: 8px 0 6px;
+.title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.by-clicks {
+    margin-top: 8px;
+
+    .btn-link {
+        padding: 0;
+        color: var(--ink);
+        font-size: .85rem;
+        text-underline-offset: 3px;
+    }
 }
 
 .prompt {
@@ -176,5 +217,11 @@ details {
     summary {
         min-height: 32px;
     }
+}
+
+.margin-example {
+    margin: -4px 0 8px;
+    font-size: .8rem;
+    color: var(--muted);
 }
 </style>

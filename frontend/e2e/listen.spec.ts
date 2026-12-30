@@ -194,7 +194,7 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
     // The player is in sight, and does not take clicks
     expect(await page.locator(".video-frame iframe").evaluate((frame) => getComputedStyle(frame).pointerEvents)).toBe("none");
     expect((await lock.boundingBox())!.y).toBeGreaterThanOrEqual((await page.locator(".video-frame iframe").boundingBox())!.y + 199);
-    await page.locator(".corner-dock").screenshot({ path: "test-results/listen-locked.png" });
+    await page.locator('.dock-tile[data-tile="video"]').screenshot({ path: "test-results/listen-locked.png" });
     await panel.screenshot({ path: "test-results/listen-steps.png" });
     await page.keyboard.press("Space");
     expect(await page.evaluate(() => window.api.playerState)).toBe(0);

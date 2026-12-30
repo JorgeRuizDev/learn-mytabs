@@ -5,7 +5,7 @@
  */
 import { clickClock } from "../count-in.ts";
 import type { Heard } from "./listen-detect.ts";
-import type { ListenMessage } from "./listen-worker.ts";
+import type { ListenMessage, ListenRequest } from "./listen-worker.ts";
 import workletUrl from "./listen-worklet.ts?worker&url";
 
 export interface Input {
@@ -81,6 +81,9 @@ export class Capture {
     private worker: Worker | null = null;
     /** Answers to an older start are let go */
     private run = 0;
+    private rate = 48000;
+    private pieces = new Map<number, (samples: Float32Array | null) => void>();
+    private lastPiece = 0;
 
     constructor(private events: CaptureEvents) {}
 
@@ -131,7 +134,10 @@ export class Capture {
                 if (worker !== this.worker) {
                     return;
                 }
-                if (data.type === "heard") {
+                if (data.type === "piece") {
+                    this.pieces.get(data.id)?.(data.samples);
+                    this.pieces.delete(data.id);
+                } else if (data.type === "heard") {
                     this.events.onHeard(data.heard, msOf(data.heard.frame));
                 } else if (data.type === "until") {
                     this.events.onUntil(msOf(data.frame), data.peak);
@@ -144,6 +150,7 @@ export class Capture {
             node.port.postMessage({ worker: port2, channel }, [port2]);
             source.connect(node);
             [this.source, this.node, this.worker] = [source, node, worker];
+            this.rate = context.sampleRate;
             const [track] = stream.getAudioTracks();
             const settings = track.getSettings();
             this.input = { id: settings.deviceId ?? inputId, name: track.label || "Input" };
@@ -154,6 +161,21 @@ export class Capture {
             this.stop();
             throw error;
         }
+    }
+
+    /**
+     * What the input heard between two times of the clock, in milliseconds. Null when it is no longer kept, or
+     * listening stopped.
+     */
+    piece(from: number, to: number): Promise<{ samples: Float32Array; rate: number } | null> {
+        const worker = this.worker;
+        if (!worker) return Promise.resolve(null);
+        const id = ++this.lastPiece;
+        const rate = this.rate;
+        return new Promise((resolve) => {
+            this.pieces.set(id, (samples) => resolve(samples && { samples, rate }));
+            worker.postMessage({ id, from: Math.round(from / 1000 * rate), to: Math.round(to / 1000 * rate) } satisfies ListenRequest);
+        });
     }
 
     setChannel(channel: number): void {
@@ -169,6 +191,8 @@ export class Capture {
         this.source?.disconnect();
         this.node?.port.postMessage({ isOver: true });
         this.worker?.terminate();
+        this.pieces.forEach((resolve) => resolve(null));
+        this.pieces.clear();
         this.stream =
             this.source =
             this.node =

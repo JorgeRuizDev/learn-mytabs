@@ -3,10 +3,11 @@
  * the delay of the equipment. Rhythm and pitch are told apart, and what cannot be judged is never a mistake.
  */
 import { centsBetween } from "./listen-detect.ts";
+import type { TechniqueVerdict } from "./listen-technique.ts";
 
 /** An attack belongs to a target up to this far, or up to the middle of the way to the next one */
 export const REACH_MS = 150;
-export const DEFAULT_MARGINS: Margins = { ms: 40, cents: 25 };
+export const DEFAULT_MARGINS: Margins = { ms: 40, cents: 25, share: 25 };
 /** Farther than this it is another note */
 const OTHER_NOTE_CENTS = 60;
 /** A pitch that has not come by now will not */
@@ -19,6 +20,13 @@ export interface Margins {
     /** Both inclusive */
     ms: number;
     cents: number;
+    /** In fast notes, at most this percent of the time to the closest one: ±40 ms between sixteenths at 180 is half of the way */
+    share: number;
+}
+
+/** The margin of a note this far from the closest one, in ms */
+export function marginFor(margins: Margins, interval: number): number {
+    return Math.max(5, Math.min(margins.ms, Number.isFinite(interval) ? interval * margins.share / 100 : Infinity));
 }
 
 export type Unjudged =
@@ -62,6 +70,10 @@ export interface Comparison {
     target: Target;
     timing: Verdict;
     pitch: Verdict;
+    /** ± ms that were in time for it */
+    margin?: number;
+    /** Of a bend or a vibrato, once the note has rung */
+    technique?: TechniqueVerdict;
 }
 
 /** What the app plays that the microphone can hear. Null when it hears nothing of it, as with headphones. */
@@ -80,6 +92,8 @@ interface Attack {
 interface Slot extends Comparison {
     from: number;
     to: number;
+    /** To the closest target, in ms */
+    interval: number;
     attack: Attack | null;
     isClosed: boolean;
 }
@@ -110,7 +124,7 @@ export class Matcher {
                 if (target.isLoose) {
                     this.loose.push(target.at);
                 }
-                this.slots.push({ target, timing: PENDING, pitch: PENDING, from: 0, to: 0, attack: null, isClosed: false });
+                this.slots.push({ target, timing: PENDING, pitch: PENDING, from: 0, to: 0, interval: Infinity, attack: null, isClosed: false });
             } else if (!known.attack && !known.isClosed) {
                 known.target = target;
             } else if (known.attack && !known.isClosed && Math.abs(target.at - known.target.at) > MOVED_MS) {
@@ -128,6 +142,8 @@ export class Matcher {
             const after = this.slots[i + 1]?.target.at ?? Infinity;
             slot.from = Math.max(at - REACH_MS, (before + at) / 2);
             slot.to = Math.min(at + REACH_MS, (at + after) / 2);
+            // Struck at once they are one: the time to the next one that is not
+            slot.interval = Math.min(slot.interval, ...[at - before, after - at].filter((gap) => gap > 5));
         });
     }
 
@@ -223,7 +239,8 @@ export class Matcher {
             // The app cannot have played it: it has the pitch of the target, and the app has not
             const isTheirs = !this.leak || (cents !== null && Math.abs(cents) <= OTHER_NOTE_CENTS && this.isSilentAt(attack.at, target.midi!));
             if (isTheirs) {
-                slot.timing = verdict(attack.at - target.at, this.margins.ms);
+                slot.margin = marginFor(this.margins, slot.interval);
+                slot.timing = verdict(attack.at - target.at, slot.margin);
                 slot.pitch = target.midi === null ? { state: "unjudged", reason: target.noPitch ?? "unclear" } : cents === null ? PENDING : verdict(cents, this.margins.cents);
             } else if (target.midi === null || attack.hz !== null) {
                 slot.timing = { state: "unjudged", reason: "leak" };
@@ -231,7 +248,7 @@ export class Matcher {
             }
         }
         if (JSON.stringify([timing, pitch]) !== JSON.stringify([slot.timing, slot.pitch])) {
-            this.onChange({ target: slot.target, timing: slot.timing, pitch: slot.pitch });
+            this.onChange({ target: slot.target, timing: slot.timing, pitch: slot.pitch, margin: slot.margin });
         }
     }
 
@@ -265,7 +282,7 @@ export class Matcher {
             slot.timing = isLost ? { state: "unjudged", reason: "gap" } : { state: "missed" };
             slot.pitch = { state: "unjudged", reason: isLost ? "gap" : target.noPitch ?? "unclear" };
         }
-        this.onChange({ target, timing: slot.timing, pitch: slot.pitch });
+        this.onChange({ target, timing: slot.timing, pitch: slot.pitch, margin: slot.margin });
     }
 }
 

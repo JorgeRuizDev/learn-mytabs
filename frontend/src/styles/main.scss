@@ -118,6 +118,130 @@
     }
 }
 
+// The marks can be pointed at, the rest of their layer cannot
+.listen-mark {
+    pointer-events: auto;
+    cursor: help;
+}
+
+// Over a mark: where its attack fell, its pitch and how it sounded
+.listen-card {
+    position: fixed;
+    z-index: 1100;
+    width: 264px;
+    padding: 10px 12px;
+    border: 1px solid #3a3f44;
+    border-radius: 6px;
+    background: #1b1d1f;
+    color: #eceeef;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .4);
+    font-size: 12px;
+    line-height: 1.35;
+    pointer-events: none;
+
+    &[hidden] {
+        display: none;
+    }
+    .card-body {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+    .card-title {
+        font-size: 13px;
+    }
+    .card-label {
+        margin-top: 4px;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: .06em;
+        color: #9aa1a7;
+    }
+    .card-row {
+        display: flex;
+        flex-direction: column;
+    }
+    .card-text,
+    .card-note {
+        margin: 0;
+        color: #c9cdd1;
+    }
+    svg {
+        display: block;
+        overflow: visible;
+    }
+    .axis,
+    .grid {
+        stroke: #3a3f44;
+        stroke-width: 1;
+    }
+    .grid.zero {
+        stroke: #5a6066;
+    }
+    .zero {
+        stroke: #8a9096;
+        stroke-width: 1;
+    }
+    .band {
+        fill: rgba(74, 185, 134, .28);
+    }
+    .dot.good {
+        fill: #57c99a;
+    }
+    .dot.off {
+        fill: #f0a83a;
+    }
+    polyline {
+        fill: none;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+    }
+    .written {
+        stroke: #8a9096;
+        stroke-width: 2;
+        stroke-dasharray: 4 3;
+    }
+    .played {
+        stroke: #f0645a;
+        stroke-width: 2.5;
+    }
+    .length {
+        stroke-width: 3;
+    }
+    .card-legend {
+        display: flex;
+        gap: 12px;
+        color: #9aa1a7;
+        font-size: 11px;
+
+        .written::before,
+        .played::before {
+            content: "";
+            display: inline-block;
+            width: 14px;
+            height: 0;
+            margin-right: 4px;
+            vertical-align: middle;
+            border-top: 2px dashed #8a9096;
+        }
+        .played::before {
+            border-top: 2.5px solid #f0645a;
+        }
+    }
+    .card-lines {
+        margin: 4px 0 0;
+        padding: 0;
+        list-style: none;
+
+        .off {
+            color: #f6c27a;
+        }
+        .good {
+            color: #8fe0bd;
+        }
+    }
+}
+
 .at-selection-single {
     position: absolute;
     display: none;

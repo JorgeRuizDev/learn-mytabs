@@ -14,7 +14,7 @@ defineEmits<{
 const chosen = ref<number | null>(null);
 const lap = computed(() => props.laps.find((one) => one.lap === chosen.value) ?? props.laps.at(-1));
 /** Only the ones with something to work on */
-const bars = computed(() => lap.value?.bars.filter((bar) => bar.early + bar.late + bar.missed + bar.extras + (bar.pitched - bar.tuned) > 0) ?? []);
+const bars = computed(() => lap.value?.bars.filter((bar) => bar.early + bar.late + bar.missed + bar.extras + (bar.pitched - bar.tuned) + (bar.techniques - bar.shaped) + bar.short > 0) ?? []);
 
 const signed = (value: number, unit: string, high: string, low: string) => {
     const size = Math.round(Math.abs(value));
@@ -28,6 +28,8 @@ const faults = (bar: LapSummary["bars"][number]) =>
         [bar.late, "late"],
         [bar.missed, "missed"],
         [bar.pitched - bar.tuned, "out of tune"],
+        [bar.techniques - bar.shaped, "bend or vibrato off"],
+        [bar.short, "cut short"],
         [bar.extras, "extra"],
     ].flatMap(([count, name]) => count ? [`${count} ${name}`] : []).join(" · ");
 </script>
@@ -46,6 +48,14 @@ const faults = (bar: LapSummary["bars"][number]) =>
             <div>
                 <dt>In tune</dt>
                 <dd>{{ lap.pitched ? `${lap.tuned} of ${lap.pitched}` : "–" }}</dd>
+            </div>
+            <div v-if="lap.lengths">
+                <dt>Lasted</dt>
+                <dd>{{ lap.lengths - lap.short }} of {{ lap.lengths }}</dd>
+            </div>
+            <div v-if="lap.techniques">
+                <dt>Bends and vibratos</dt>
+                <dd>{{ lap.shaped }} of {{ lap.techniques }}</dd>
             </div>
             <div>
                 <dt>Timing</dt>
