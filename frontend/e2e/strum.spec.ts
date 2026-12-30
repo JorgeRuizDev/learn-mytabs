@@ -1,7 +1,7 @@
 // Strumming guide and patterns (F28).
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "./fixtures.ts";
-import { browserLibrary } from "./helpers.ts";
+import { browserLibrary, saveEditor } from "./helpers.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
@@ -19,7 +19,8 @@ async function importFile(page: Page, name: string, buffer: Buffer) {
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const guide = (page: Page) => page.getByRole("region", { name: "Strumming guide" });
 const fingering = (page: Page) => page.getByRole("region", { name: "Fingering" });
-const editor = (page: Page) => page.getByRole("dialog", { name: "Strumming patterns" });
+/** In the editor, under its tool */
+const editor = (page: Page) => page.getByRole("group", { name: "Strumming patterns", exact: true });
 
 /** The strokes as arrows, in the guide or in the editor */
 const row = (page: Page, where = guide) =>
@@ -113,6 +114,8 @@ test("CA-R69 the fingering follows the chord and closes without stopping the mus
 });
 
 test("CA-R70 patterns are kept, shared, edited and taken away", async ({ page, browser }) => {
+    // Two browsers, each going to the editor and back
+    test.setTimeout(60_000);
     await browserLibrary(page);
     const original = Buffer.from(strumScore());
     await importFile(page, "r.gp", original);
@@ -123,7 +126,7 @@ test("CA-R70 patterns are kept, shared, edited and taken away", async ({ page, b
     await dialog.getByLabel("New pattern").fill("Sin asignar");
     await dialog.getByRole("button", { name: "Empty", exact: true }).click();
     await dialog.getByLabel("New pattern").fill("Simple");
-    await dialog.getByRole("button", { name: "From Guitar Pro" }).click();
+    await dialog.getByRole("button", { name: "Extract from bar 1" }).click();
     expect(await row(page, editor)).toBe("↑ ↑ ↓ ↑");
     // Up becomes nothing
     await dialog.getByRole("button", { name: /^2: up/ }).click();
@@ -141,12 +144,12 @@ test("CA-R70 patterns are kept, shared, edited and taken away", async ({ page, b
     await dialog.getByLabel("Bars", { exact: true }).fill("2");
     await dialog.getByRole("button", { name: "Use in these bars" }).click();
     await expect(dialog.locator("li", { hasText: "Simple" })).toContainText("Bars 1");
+    await saveEditor(page);
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect.poll(() => row(page)).toBe("↑ · ↓ ↑");
     await expect(guide(page)).toContainText("Pattern “Simple”");
 
-    await button(page, "Cues").click();
-    await page.getByRole("button", { name: "Export…" }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("dialog", { name: "Export" }).getByRole("button", { name: "Save project" }).click();
     const gpc = readFileSync(await (await download).path());
@@ -164,9 +167,59 @@ test("CA-R70 patterns are kept, shared, edited and taken away", async ({ page, b
     await expect(editor(other).locator("li", { hasText: "Sin asignar" })).toContainText("Not used in this track");
     await button(other, "Pulsos").click();
     await button(other, "Stop using it in bar 2").click();
+    // The guide is seen out of the editor
+    await saveEditor(other);
+    await editor(other).getByRole("button", { name: "Close" }).click();
+    await goTo(other, 2);
     await expect(guide(other)).toContainText("By alternation");
     await goTo(other, 1);
     await expect(guide(other)).toContainText("Pattern “Simple”");
+    await button(other, "Patterns…").click();
     await expect(editor(other).locator("li")).toHaveCount(3);
     await context.close();
+});
+
+test("the strumming guide and its chord are tiles that are dragged to a corner, and they stay there", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await browserLibrary(page);
+    await importFile(page, "r.gp", Buffer.from(strumScore()));
+    await button(page, "Strumming").click();
+    await goTo(page, 3);
+    await button(page, "View fingering").click();
+    const tile = (name: string) => page.locator(`.dock-tile[data-tile="${name}"]`);
+    const bar = (await page.locator(".toolbar").boundingBox())!;
+    // The chord is a tile of its own beside the guide, both on the bar
+    const strum = (await tile("strum").boundingBox())!;
+    const chord = (await tile("chord").boundingBox())!;
+    expect(Math.round(strum.x + strum.width)).toBe(1280);
+    expect(chord.x + chord.width).toBeLessThanOrEqual(strum.x + 1);
+    for (const box of [strum, chord]) expect(Math.abs(box.y + box.height - bar.y)).toBeLessThanOrEqual(1);
+
+    // Carried to the lower left corner, a box shows where it falls
+    const grip = (await button(page, "Move the chord").boundingBox())!;
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(300, bar.y - 150, { steps: 8 });
+    await page.mouse.move(120, bar.y - 80, { steps: 8 });
+    const ghost = (await page.locator(".ghost").boundingBox())!;
+    expect(Math.round(ghost.x)).toBe(0);
+    expect(Math.abs(ghost.y + ghost.height - bar.y)).toBeLessThanOrEqual(1);
+    await page.mouse.up();
+    await expect(page.locator(".ghost")).toHaveCount(0);
+    await expect.poll(async () => Math.round((await tile("chord").boundingBox())!.x)).toBe(0);
+    // The guide keeps its corner
+    expect(Math.round(strum.x)).toBe(Math.round((await tile("strum").boundingBox())!.x));
+
+    // With the keys its column goes to the other corner too
+    await button(page, "Move the strumming guide").focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(async () => Math.round((await tile("strum").boundingBox())!.x)).toBe(Math.round((await tile("chord").boundingBox())!.width));
+    expect(await page.evaluate(() => window.api.tickPosition)).toBeGreaterThanOrEqual(2 * 3840);
+
+    // The next time it is where it was left
+    const saved = await page.evaluate(() => localStorage.getItem("tileLayout"));
+    await page.reload();
+    await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
+    expect(await page.evaluate(() => localStorage.getItem("tileLayout"))).toBe(saved);
+    expect(JSON.parse(saved!).left.flat()).toEqual(expect.arrayContaining(["chord", "strum"]));
 });

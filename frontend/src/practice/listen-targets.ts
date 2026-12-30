@@ -5,6 +5,8 @@
 import type { model } from "@coderline/alphatab";
 import type { BarMap } from "./bar-map.ts";
 import type { Unjudged } from "./listen-match.ts";
+import { type Technique, techniqueOf } from "./listen-technique.ts";
+import { readNotes } from "./score-notes.ts";
 
 // Values of alphaTab, which is only loaded with the player
 const LEGATO_SLIDE = 2;
@@ -30,6 +32,8 @@ export interface WrittenTarget {
     noRhythm?: Unjudged;
     /** Its technique can sound like more attacks */
     isLoose?: boolean;
+    /** Its bend or vibrato, judged once it has rung */
+    technique?: Technique;
 }
 
 export interface TargetPlace extends WrittenTarget {
@@ -82,6 +86,8 @@ export function readTargets(track: model.Track, bar: number, transpose = 0): Wri
         }
         return voice.beats;
     });
+    let inBar: ReturnType<typeof readNotes> | undefined;
+    const written = () => inBar ??= readNotes(track, bar);
     return [...struck].sort(([a], [b]) => a - b).map(([offset, { beat, notes, hasGrace, isPercussion }]): WrittenTarget => {
         const [note] = notes;
         const isBrushed = !!beat.brushType;
@@ -103,7 +109,19 @@ export function readTargets(track: model.Track, bar: number, transpose = 0): Wri
         if (notes.length > 1 || others.some((other) => other.notes.some(({ string }) => !note.isStringed || string !== note.string))) {
             return without("chord");
         }
-        if (note.hasBend || note.harmonicType || slides || isRepeated || beat.hasWhammyBar) {
+        if (note.harmonicType || slides || isRepeated || beat.hasWhammyBar) {
+            return without("technique");
+        }
+        // A single note is listened to once it has rung: how long it lasted, and its bend and vibrato
+        const found = note.isStringed ? written().find(({ tick, string }) => tick === beat.playbackStart && string === note.string) : undefined;
+        if (found && !isLoose) {
+            const technique = techniqueOf(found, note.realValue + transpose);
+            // While it bends the pitch is another one: that of its attack is told by the analyzer too
+            return technique.bend
+                ? { offset, beat: beat.playbackStart, midi: null, noPitch: "technique", technique }
+                : { offset, beat: beat.playbackStart, midi: note.realValue + transpose, technique };
+        }
+        if (note.hasBend) {
             return without("technique");
         }
         return { offset, beat: beat.playbackStart, midi: note.realValue + transpose, isLoose };

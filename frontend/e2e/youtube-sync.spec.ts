@@ -205,7 +205,9 @@ test("CA-N13 nothing covers the video, also in a narrow window, and leaving stop
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     for (const width of [1280, 600, 390]) {
         await page.setViewportSize({ width, height: 800 });
-        for (const button of [".audio-selector .button", ".track-selector .button", ".settings-button", '[aria-label="Configure Count in"]', '[aria-label="Configure Volume"]']) {
+        for (
+            const button of [".audio-selector .button", ".track-selector .button", '.settings-button[aria-label="Settings"]', '[aria-label="Configure Count in"]', '[aria-label="Configure Volume"]']
+        ) {
             if (!await page.locator(button).isVisible()) {
                 await page.getByRole("button", { name: "All controls", exact: true }).click();
             }
@@ -288,13 +290,15 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
                 const lines = window.api.boundsLookup!.staffSystems.at(-1)!.realBounds;
                 return document.querySelector(".at-surface")!.getBoundingClientRect().y + lines.y + lines.h;
             });
-            expect(bottom).toBeLessThanOrEqual((await page.locator(".corner-dock").boundingBox())!.y);
-            await page.getByRole("button", { name: side === "right" ? "Move to the left corner" : "Move to the right corner" }).click();
+            expect(bottom).toBeLessThanOrEqual(await tilesTop(page));
+            await moveCorner(page, side === "right" ? "ArrowLeft" : "ArrowRight");
         }
         // With the pitch line too, one over the other
         await press("Pitch");
         await page.keyboard.press("Escape");
-        const pitch = (await page.getByRole("region", { name: "Pitch line" }).boundingBox())!;
+        // What is seen of it: on a short screen it scrolls in its tile
+        await expect(page.getByRole("region", { name: "Pitch line" })).toBeVisible();
+        const pitch = (await page.locator('.dock-tile[data-tile="pitch"]').boundingBox())!;
         const strums = (await guide.boundingBox())!;
         expect(pitch.y + pitch.height).toBeLessThanOrEqual(strums.y + 1);
         expect(pitch.y).toBeGreaterThanOrEqual(0);
@@ -323,13 +327,36 @@ test("CA-N13 the help of a control stays next to the bar, beside the video", asy
             const control = page.locator(`[data-control="${name}"]`);
             await control.hover();
             const help = (await control.locator(".help").boundingBox())!;
-            const dock = (await page.locator(".corner-dock").boundingBox())!;
-            expect(help.x + help.width <= dock.x || help.x >= dock.x + dock.width, `${name}, ${side}`).toBe(true);
+            for (const dock of await tileBoxes(page)) {
+                expect(help.x + help.width <= dock.x || help.x >= dock.x + dock.width, `${name}, ${side}`).toBe(true);
+            }
             expect((await page.locator(".toolbar").boundingBox())!.y - help.y - help.height, `${name}, ${side}`).toBeLessThan(12);
         }
-        await page.getByRole("button", { name: side === "right" ? "Move to the left corner" : "Move to the right corner" }).click();
+        await moveCorner(page, side === "right" ? "ArrowLeft" : "ArrowRight");
     }
 });
+
+/** The tiles that are seen over the bar */
+function tileBoxes(page: Page) {
+    return page.locator(".dock-tile:visible").evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x, y, width, height })));
+}
+
+async function tilesTop(page: Page) {
+    return Math.min(...(await tileBoxes(page)).map(({ y }) => y));
+}
+
+/** The video and the strumming guide, with what is over them, to the other corner */
+async function moveCorner(page: Page, key: "ArrowLeft" | "ArrowRight") {
+    for (const name of ["Move the video", "Move the strumming guide"]) {
+        const grip = page.getByRole("button", { name, exact: true });
+        if (!await grip.isVisible()) continue;
+        await grip.focus();
+        await page.keyboard.press(key);
+    }
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    // They slide there
+    await page.waitForTimeout(300);
+}
 
 /** Points of the video where something else would get the click. pointer-events does not hide it from here. */
 function coveredPoints(page: Page) {

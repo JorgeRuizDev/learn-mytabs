@@ -67,7 +67,14 @@ test("CA-R44 without permission, then the levels, another input, and a cable tha
     // Each input has its own, and it is still there on the way back
     await panel(page).getByLabel("Input", { exact: true }).selectOption({ label: "Interface" });
     await expect(panel(page)).toContainText("the delay of this input and output has to be known");
-    await panel(page).getByLabel("Input", { exact: true }).selectOption({ label: "Microphone" });
+    // The Tuner hears the same one, and a choice there is followed here: what is tuned is what is judged
+    await button(page, "Tuner").click();
+    const tuner = page.getByRole("dialog", { name: "Tuner" });
+    await tuner.getByText("Advanced", { exact: true }).click();
+    await expect(tuner.getByLabel("Input", { exact: true }).locator("option:checked")).toHaveText("Interface");
+    await tuner.getByLabel("Input", { exact: true }).selectOption({ label: "Microphone" });
+    await tuner.getByRole("button", { name: "Close the tuner" }).click();
+    await expect(panel(page).getByLabel("Input", { exact: true }).locator("option:checked")).toHaveText("Microphone");
     await expect(panel(page).getByLabel("Delay (ms)")).toHaveValue(String(delay));
     // Another output too
     await page.evaluate(() => {
@@ -82,12 +89,12 @@ test("CA-R44 without permission, then the levels, another input, and a cable tha
     await button(page, "Play").click();
     await play(page, [2, 3, 4].map((note) => ({ note })));
     await page.waitForFunction(() => window.api.tickPosition > 5 * 960 + 400);
-    await page.evaluate(() => (window as any).mic.tracks.at(-1).dispatchEvent(new Event("ended")));
+    await page.evaluate(() => (window as any).mic.tracks.findLast((track: MediaStreamTrack) => track.readyState === "live").dispatchEvent(new Event("ended")));
     await expect(panel(page).getByRole("alert")).toContainText("disconnected");
     await page.waitForFunction(() => window.api.tickPosition > 9 * 960);
     // What was missed before it came out is, and nothing after
     expect(Number(await value(page, "Missed").textContent())).toBeLessThanOrEqual(3);
-    expect(await page.evaluate(() => (window as any).mic.tracks.map((track: MediaStreamTrack) => track.readyState))).toEqual(["ended", "ended", "ended"]);
+    expect(await page.evaluate(() => (window as any).mic.tracks.every((track: MediaStreamTrack) => track.readyState === "ended"))).toBe(true);
 });
 
 test("R44 a guitar on a cable, which hears no clicks, is measured by playing with them @timing", async ({ page }) => {
@@ -205,6 +212,48 @@ test("CA-R48 CA-R50 CA-N10 a lap with everything, after a count that is not judg
     await expect(panel(page)).toContainText("Delay (ms)");
     await page.evaluate(() => window.history.back());
     await expect.poll(() => page.evaluate(() => (window as any).mic.tracks.every((track: MediaStreamTrack) => track.readyState === "ended"))).toBe(true);
+});
+
+test("CA-R48 bends and vibratos are judged once they ring @timing", async ({ page }) => {
+    test.setTimeout(60_000);
+    // The second bar: a half tone bend reached and one short, and a vibrato. In the third one, held still.
+    await open(page, { 4: "b (0 2)", 5: "b (0 2)", 6: "v:2", 8: "v:2" });
+    await listen(page);
+    await button(page, "Play").click();
+    await play(page, [
+        ...[2, 3].map((note) => ({ note })),
+        { note: 4, bend: 100 },
+        { note: 5, bend: 60 },
+        { note: 6, vibrato: 30, length: 0.95 },
+        { note: 8, length: 0.95 },
+        ...[10, 11].map((note) => ({ note })),
+    ]);
+    await page.waitForFunction(() => window.api.tickPosition > 12.5 * 960, null, { timeout: 20_000 });
+    await button(page, "Pause").click();
+    await page.waitForTimeout(1500);
+    console.log((await marks(page)).join(" | "));
+    await expect.poll(async () => (await marks(page)).slice(4, 8)).toEqual([
+        "✓ · bend ½ tone ✓",
+        expect.stringMatching(/^bend short: 0\.\d+ tones of ½ tone$/),
+        expect.stringMatching(/vibrato ✓$/),
+        "no vibrato",
+    ]);
+    await expect(value(page, "Bends and vibratos")).toHaveText("2 of 4");
+    // Over the short bend, its picture: the attack in its margin and the bend under the written one
+    const short = page.locator(".listen-mark", { hasText: "bend short" });
+    await short.hover();
+    const card = page.locator(".listen-card");
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Rhythm");
+    await expect(card).toContainText(/in time up to ±\d+ ms/);
+    await expect(card).toContainText("bend short");
+    await expect(card.locator("polyline.played")).not.toHaveCount(0);
+    await expect(card.locator("polyline.written")).toHaveCount(1);
+    await card.screenshot({ path: "test-results/listen-card.png" });
+    await page.mouse.move(5, 5);
+    await expect(card).toBeHidden();
+    // One in each bar
+    await expect(panel(page)).toContainText("1 bend or vibrato off");
 });
 
 test("N09 from each attack to its mark on the score @timing", async ({ page }) => {

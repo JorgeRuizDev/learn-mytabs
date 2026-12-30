@@ -13,6 +13,12 @@ export interface Note {
     /** Real time from its place */
     late?: number;
     cents?: number;
+    /** Cents it goes up, from 80 ms after the attack */
+    bend?: number;
+    /** Cents of a vibrato around it, from 200 ms */
+    vibrato?: number;
+    /** Seconds it rings */
+    length?: number;
 }
 
 export interface FakeMicrophone {
@@ -49,7 +55,8 @@ export async function fakeMicrophone(page: Page) {
             await shared().ready();
             const context: AudioContext = shared().context;
             const target = context.createMediaStreamDestination();
-            mic.input = context.createGain();
+            // Like a real one, what it hears reaches every page part that opened it: Listen and the Tuner
+            mic.input ??= context.createGain();
             mic.input.connect(target);
             // A room is never silent
             const noise = context.createBufferSource();
@@ -99,7 +106,7 @@ export async function play(page: Page, notes: Note[], lap = 1, inCount = false, 
         const context: AudioContext = clock.context;
         // A recording does not go through the clock, so it is heard this much before what the clock plays
         const latency = firstMs ? clock.latency() : 0;
-        for (const { note, late = 0, cents = 0 } of notes) {
+        for (const { note, late = 0, cents = 0, bend = 0, vibrato = 0, length = 0.42 } of notes) {
             // Like somebody who hears the music: each one from where it is by then
             let at = Infinity;
             while (true) {
@@ -110,13 +117,18 @@ export async function play(page: Page, notes: Note[], lap = 1, inCount = false, 
                 await new Promise((resolve) => setTimeout(resolve, 10));
             }
             const hz = 440 * 2 ** ((pitches[note % pitches.length] - 69) / 12 + cents / 1200);
-            const buffer = context.createBuffer(1, 0.42 * context.sampleRate, context.sampleRate);
+            // A bent or shaken note rings longer
+            const isShaped = bend || vibrato;
+            const buffer = context.createBuffer(1, length * context.sampleRate, context.sampleRate);
             const samples = buffer.getChannelData(0);
+            let phase = 0;
             for (let i = 0; i < samples.length; i++) {
                 const time = i / context.sampleRate;
+                const moved = bend * Math.min(1, Math.max(0, (time - 0.08) / 0.1)) + (time > 0.2 ? vibrato * Math.sin(2 * Math.PI * 6 * (time - 0.2)) : 0);
+                phase += hz * 2 ** (moved / 1200) / context.sampleRate;
                 let value = 0;
-                for (let part = 1; part <= 8; part++) value += Math.sin(2 * Math.PI * hz * part * time) / part * Math.exp(-time * (3 + part));
-                samples[i] = value * 0.25 * Math.min(1, time / 0.001) * Math.min(1, (0.42 - time) / 0.02);
+                for (let part = 1; part <= 8; part++) value += Math.sin(2 * Math.PI * part * phase) / part * Math.exp(-time * (isShaped ? 1 + part * 0.3 : 3 + part));
+                samples[i] = value * 0.25 * Math.min(1, time / 0.001) * Math.min(1, (length - time) / 0.02);
             }
             const source = context.createBufferSource();
             source.buffer = buffer;
@@ -138,11 +150,11 @@ export const marks = (page: Page) =>
     );
 export const value = (page: Page, name: string) => panel(page).locator("dl div").filter({ hasText: name }).locator("dd");
 
-export async function open(page: Page) {
+export async function open(page: Page, techniques: Record<number, string> = {}) {
     await fakeMicrophone(page);
     await browserLibrary(page);
     await page.goto("/new-tab");
-    await page.locator('input[type="file"]').setInputFiles({ name: "listen.gp", buffer: Buffer.from(listenScore()), mimeType: "application/octet-stream" });
+    await page.locator('input[type="file"]').setInputFiles({ name: "listen.gp", buffer: Buffer.from(listenScore(techniques)), mimeType: "application/octet-stream" });
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);

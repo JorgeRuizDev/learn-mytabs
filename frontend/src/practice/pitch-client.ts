@@ -30,6 +30,11 @@ export class PitchClient {
         return this.ask({ cmd: "analyze", pcm, sampleRate, notes, groups, tuning }) as Promise<{ reports: Report[]; shifts: number[] }>;
     }
 
+    /** Notes whose attack is known, in one channel */
+    measureNotes(pcm: Float32Array, sampleRate: number, notes: Note[], tuning: number): Promise<Report[]> {
+        return this.ask({ cmd: "notes", pcm, sampleRate, notes, tuning }) as Promise<Report[]>;
+    }
+
     close(): void {
         this.worker.terminate();
         this.fail("Listening was stopped.");
@@ -45,7 +50,10 @@ export class PitchClient {
         return new Promise((resolve, reject) => {
             this.waiting.set(id, { resolve, reject });
             try {
-                this.worker.postMessage({ ...request, id }, request.cmd === "analyze" ? request.pcm.map((channel) => channel.buffer as ArrayBuffer) : []);
+                this.worker.postMessage(
+                    { ...request, id },
+                    request.cmd === "analyze" ? request.pcm.map((channel) => channel.buffer as ArrayBuffer) : request.cmd === "notes" ? [request.pcm.buffer as ArrayBuffer] : [],
+                );
             } catch (error) {
                 this.waiting.delete(id);
                 reject(error);

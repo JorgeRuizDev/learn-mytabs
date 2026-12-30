@@ -33,6 +33,7 @@ import {
     faFolder,
     faForward,
     faForwardFast,
+    faGaugeSimple,
     faGear,
     faGrip,
     faGuitar,
@@ -40,6 +41,7 @@ import {
     faHandPointUp,
     faHeadphones,
     faList,
+    faLocationCrosshairs,
     faMagnifyingGlass,
     faMicrophone,
     faMusic,
@@ -67,6 +69,8 @@ import {
 import { faStar as faStarRegular } from "@fortawesome/free-regular-svg-icons";
 
 library.add([
+    faGaugeSimple,
+    faLocationCrosshairs,
     faClone,
     faGrip,
     faHand,

@@ -57,6 +57,7 @@ Deno.test("CA-R49 what can be judged of each kind of note", () => {
     assertEquals(reasons("(0.1 1.2).4 x.3.4 (x.3 x.4).4 (0.1 x.2).4"), ["chord", "muted", "muted", "chord"]);
     assertEquals(reasons("5.3{h}.4 7.3.4 5.3{h}.4 3.3.4"), [60, "legato", 60, "legato"]);
     assertEquals(reasons("5.3{sl}.4 7.3.4 5.3{ss}.4 7.3.4"), ["technique", "legato", "technique", 62]);
+    // The pitch of a bend is told by the analyzer, that of a vibrato as of any note
     assertEquals(reasons("5.3{b (0 4)}.4 12.3{nh}.4 5.3{v}.4 5.3{sou}.4"), ["technique", "technique", 60, "technique"]);
     assertEquals(reasons("3.3.8{gr} 5.3.4 5.3.4 5.3.2"), [60, 60, 60]);
     assertEquals(readTargets(track(play(`\\track "T" \\staff{tabs} ${GUITAR} 3.3.8{gr} 5.3.4 5.3.4 5.3.2`).score), 0).map(({ isLoose }) => !!isLoose), [true, false, false]);
@@ -110,4 +111,17 @@ Deno.test("R56 going back to the start in a loop is a lap, and elsewhere it is a
     assertEquals([log.slice(1), clock.lap], [["stop", "jump"], 2]);
     clock.moved();
     assertEquals([log.slice(3), clock.lap], [["stop", "new"], 1]);
+});
+
+Deno.test("CA-R48 a single note is listened to once it rings: its length, bend and vibrato", () => {
+    const [bend, vibrato, plain, prebent] = readTargets(track(play(`\\track "T" \\staff{tabs} ${GUITAR} 5.3{b (0 4)}.4 7.2{v}.2 5.3.8 5.3{b (4 4 0)}.8`).score), 0);
+    // The bend goes up until the end of the note
+    assertEquals(bend.technique, { bend: [0, 200, 200], line: [[0, 0], [960, 200]], ticks: 960, midi: 60 });
+    assertEquals(vibrato.technique, { vibrato: true, ticks: 1920, midi: 66 });
+    assertEquals(plain.technique, { ticks: 480, midi: 60 });
+    assertEquals(prebent.technique?.bend, [200, 200, 0]);
+    assertEquals([bend.midi, prebent.midi, vibrato.midi, plain.midi], [null, null, 66, 60]);
+    // Chords and slides are not
+    const [chord, slide] = readTargets(track(play(`\\track "T" \\staff{tabs} ${GUITAR} (5.3 5.2).4 5.3{sl}.4 7.3.2`).score), 0);
+    assertEquals([chord.technique, slide.technique], [undefined, undefined]);
 });

@@ -5,12 +5,15 @@
  */
 import type { model } from "@coderline/alphatab";
 import { clickClock } from "../count-in.ts";
+import { chooseAudioInput, readAudioInput, watchAudioInput } from "./audio-input.ts";
 import type { CueGuide, Scene } from "./cue-guide.ts";
 import { Capture, type Input, ListenError, listInputs, outputName } from "./listen-capture.ts";
 import { BEATS, CLICKS, COUNT, type Equipment, findDelay, findPlayedDelay, MAX_DELAY_MS, PLAYED, readEquipment, saveEquipment } from "./listen-delay.ts";
 import { type Comparison, DEFAULT_MARGINS, type Margins, Matcher, REACH_MS, type Target } from "./listen-match.ts";
 import { type Judged, type LapSummary, summarize } from "./listen-summary.ts";
 import { placeTargets, readSounds, type TargetPlace } from "./listen-targets.ts";
+import { AROUND_MS, attackCents, judgeTechnique, MOST_MS, noteFor } from "./listen-technique.ts";
+import { PitchClient } from "./pitch-client.ts";
 import type { MusicPosition } from "./music-clock.ts";
 
 /** Around the music, in real time: far enough for an early note, and for a slow equipment */
@@ -26,6 +29,9 @@ const EARLY_MS = 60;
 const SILENT = 0.003;
 const CLIPPING = 0.985;
 const SIGNAL_MS = 3000;
+/** An analysis takes up to this long, and starts this long after an attack, once the mark is drawn */
+const QUIET_MS = 220;
+const AFTER_ATTACK_MS = 60;
 const SUMMARY_MS = 250;
 const MOST_LAPS = 50;
 /** Clicks of the app that are heard through the headphones are not a coincidence from here on */
@@ -35,10 +41,24 @@ const LEAST_LEAKED = 3;
 export type Measure = "delay" | "play" | "leak";
 
 const UNHEARD = {
-    "hears the clicks": "The input hears the clicks, so they cannot be told from your notes. Use “Measure the delay”, or put headphones on.",
     "too few": "Too few notes were heard. Check the level, and play one note with each click.",
     "uneven": "Your notes were too uneven to know the delay. Try again with one open string, right on each click.",
 };
+
+/** A measure of the delay as it goes, to be seen: when each click sounds and each note was heard */
+export interface MeasureTrace {
+    what: Measure;
+    /** On the clock of the audio, in ms, as scheduled */
+    clicks: number[];
+    /** The first clicks are only heard */
+    count: number;
+    /** Heard, on the same clock */
+    attacks: number[];
+    /** Until a click comes out of the speakers */
+    latency: number;
+    /** The delay found when it is over, null without one. Undefined while it goes on. */
+    result?: number | null;
+}
 
 export interface ListenState {
     status: "off" | "opening" | "on";
@@ -60,6 +80,8 @@ export interface ListenState {
     measuring: "" | Measure;
     /** What to do now while playing with the clicks */
     prompt: string;
+    /** The last measure, kept until another one or until listening stops */
+    trace: MeasureTrace | null;
     /** What came of the last measure */
     notice: string;
     margins: Margins;
@@ -75,11 +97,11 @@ function readSettings(): { inputId: string; channel: number; margins: Margins } 
     } catch {
         // The usual ones
     }
-    const { ms, cents } = saved.margins ?? {};
+    const { ms, cents, share } = saved.margins ?? {};
     return {
-        inputId: typeof saved.inputId === "string" ? saved.inputId : "",
-        channel: saved.channel === 1 ? 1 : 0,
-        margins: { ms: clamp(ms, 10, 120, DEFAULT_MARGINS.ms), cents: clamp(cents, 5, 50, DEFAULT_MARGINS.cents) },
+        // Shared with the Tuner
+        ...readAudioInput(),
+        margins: { ms: clamp(ms, 10, 120, DEFAULT_MARGINS.ms), cents: clamp(cents, 5, 50, DEFAULT_MARGINS.cents), share: clamp(share, 10, 50, DEFAULT_MARGINS.share) },
     };
 }
 
@@ -102,6 +124,7 @@ export function newListenState(): ListenState {
         equipment: null,
         measuring: "",
         prompt: "",
+        trace: null,
         notice: "",
         laps: [],
     };
@@ -168,6 +191,10 @@ export class Listener {
     private changedLaps = new Set<number>();
     private summaryTimer: ReturnType<typeof setTimeout> | undefined;
     private devicesChanged = () => this.checkDevices().catch(console.warn);
+    /** Judges bends and vibratos, made with the first one */
+    private analyzer: PitchClient | null = null;
+    private unwatchInput: () => void;
+    private techniqueTimers = new Set<ReturnType<typeof setTimeout>>();
 
     /** @param state Shown by the page. This one writes it. */
     constructor(private state: ListenState, private guide: CueGuide, private driver: ListenDriver) {
@@ -204,12 +231,16 @@ export class Listener {
             onStop: () => this.cut(clickClock.now()),
             onMove: (isNew) => this.isNew ||= isNew,
         });
+        this.unwatchInput = watchAudioInput((input) => this.followInput(input));
     }
 
     dispose(): void {
         this.unwatch();
+        this.unwatchInput();
         this.stop();
         clearTimeout(this.summaryTimer);
+        this.analyzer?.close();
+        this.analyzer = null;
     }
 
     /** The track, its transposition, the mix or the bars changed. */
@@ -266,18 +297,20 @@ export class Listener {
 
     stop(): void {
         this.capture.stop();
+        this.techniqueTimers.forEach(clearTimeout);
+        this.techniqueTimers.clear();
         clickClock.keepAwake("listening", false);
         navigator.mediaDevices?.removeEventListener("devicechange", this.devicesChanged);
         this.cut(-Infinity);
         this.matcher.clear();
         this.cancelMeasure();
         this.peaks = [];
-        Object.assign(this.state, { status: "off", level: 0, signal: "silent", measuring: "", input: "", equipment: null });
+        Object.assign(this.state, { status: "off", level: 0, signal: "silent", measuring: "", input: "", equipment: null, trace: null });
     }
 
     async choose(inputId: string): Promise<void> {
         this.state.inputId = inputId;
-        this.save();
+        chooseAudioInput({ inputId });
         if (this.state.status !== "off") {
             await this.start();
         }
@@ -287,12 +320,22 @@ export class Listener {
         this.state.channel = channel;
         this.capture.setChannel(channel);
         this.matcher.cancel();
-        this.save();
+        chooseAudioInput({ channel });
+    }
+
+    /** The Tuner chose another input or channel. */
+    private followInput(input: { inputId: string; channel: number }): void {
+        if (input.inputId !== this.state.inputId) {
+            this.choose(input.inputId);
+        }
+        if (input.channel !== this.state.channel) {
+            this.setChannel(input.channel);
+        }
     }
 
     setMargins(margins: Partial<Margins>): void {
-        const { ms, cents } = { ...this.state.margins, ...margins };
-        this.state.margins = { ms: clamp(ms, 10, 120, DEFAULT_MARGINS.ms), cents: clamp(cents, 5, 50, DEFAULT_MARGINS.cents) };
+        const { ms, cents, share } = { ...this.state.margins, ...margins };
+        this.state.margins = { ms: clamp(ms, 10, 120, DEFAULT_MARGINS.ms), cents: clamp(cents, 5, 50, DEFAULT_MARGINS.cents), share: clamp(share, 10, 50, DEFAULT_MARGINS.share) };
         this.matcher.margins = this.state.margins;
         this.save();
     }
@@ -310,6 +353,11 @@ export class Listener {
     }
 
     cancelMeasure(): void {
+        this.finishMeasure();
+        this.state.trace = null;
+    }
+
+    private finishMeasure(): void {
         this.endMeasure();
         this.measured = null;
         this.state.measuring = this.state.prompt = "";
@@ -326,10 +374,14 @@ export class Listener {
         this.matcher.clear();
         state.measuring = what;
         state.notice = "";
-        const attacks: number[] = this.measured = [];
-        const start = clickClock.now() + 200;
+        // Time to see the first bars come
+        const lead = what === "play" ? 1600 : 1200;
+        const start = clickClock.now() + lead;
         const times = what === "play" ? BEATS : CLICKS;
         const clicks = times.map((at) => start + at);
+        state.trace = { what, clicks, count: what === "play" ? COUNT : 0, attacks: [], latency: clickClock.latency() };
+        // The one of the state, so each note is seen as it is heard
+        const attacks: number[] = this.measured = state.trace.attacks;
         const stops = clicks.map((at) => clickClock.knock(at));
         const timers: ReturnType<typeof setTimeout>[] = [];
         if (what === "play") {
@@ -337,11 +389,11 @@ export class Listener {
             timers.push(...times.map((at, i) =>
                 setTimeout(() => {
                     state.prompt = i < COUNT ? `Wait… ${i + 1} of ${COUNT}` : `Play! ${i - COUNT + 1} of ${PLAYED}`;
-                }, 200 + at)
+                }, lead + at)
             ));
         }
         const isDone = await new Promise<boolean>((resolve) => {
-            timers.push(setTimeout(() => resolve(true), 200 + times.at(-1)! + MAX_DELAY_MS + 100));
+            timers.push(setTimeout(() => resolve(true), lead + times.at(-1)! + MAX_DELAY_MS + 100));
             this.endMeasure = () => {
                 stops.forEach((stop) => stop());
                 timers.forEach(clearTimeout);
@@ -351,19 +403,23 @@ export class Listener {
         if (!isDone) {
             return;
         }
-        this.cancelMeasure();
+        this.finishMeasure();
+        const trace = state.trace;
         if (what === "play") {
             const played = findPlayedDelay(clicks, attacks);
+            if (trace) trace.result = typeof played === "string" ? null : played.ms;
             if (typeof played === "string") {
                 state.notice = UNHEARD[played];
             } else {
-                // The count was not heard, so the app is not either
-                this.setEquipment({ delayMs: Math.round(played.ms * 10) / 10, leaks: false });
-                state.notice = `Measured with ${played.heard} of ${PLAYED} notes. If you always look early or late, correct it below.`;
+                this.setEquipment({ delayMs: Math.round(played.ms * 10) / 10, leaks: played.leaks });
+                state.notice = played.leaks
+                    ? `The input hears the app, so the delay was taken from ${played.heard} of ${BEATS.length} clicks. Notes that the app plays too are not judged: mute that track, or stop the computer's sound from going into the input.`
+                    : `Measured with ${played.heard} of ${PLAYED} notes.`;
             }
             return;
         }
         const delay = findDelay(clicks, attacks, what === "leak" ? LEAST_LEAKED : undefined);
+        if (trace) trace.result = delay?.ms ?? null;
         if (what === "leak") {
             this.setLeaks(delay !== null);
             state.notice = delay ? "The input hears the app. Only notes that the app does not play can be judged." : "The input does not hear the app.";
@@ -384,8 +440,7 @@ export class Listener {
     }
 
     private save(): void {
-        const { inputId, channel, margins } = this.state;
-        localStorage.setItem(KEY, JSON.stringify({ inputId, channel, margins }));
+        localStorage.setItem(KEY, JSON.stringify({ margins: this.state.margins }));
     }
 
     private setEquipment(equipment: Equipment | null): void {
@@ -563,9 +618,88 @@ export class Listener {
             return;
         }
         const { place, lap } = known;
-        this.lapOf(lap).judged.set(place.key, { bar: place.bar, comparison });
+        const judged = this.lapOf(lap).judged;
+        // What came after the note rang stays when its rhythm or its pitch change
+        const before = judged.get(place.key)?.comparison;
+        if (before?.technique && !comparison.technique) {
+            comparison = { ...comparison, technique: before.technique, ...before.technique.state !== "pending" && place.technique?.bend ? { pitch: before.pitch } : {} };
+        }
+        if (place.technique && !comparison.technique && "value" in comparison.timing) {
+            comparison = { ...comparison, technique: { state: "pending" } };
+            this.listenToTechnique(place, lap, comparison);
+        }
+        judged.set(place.key, { bar: place.bar, comparison });
         this.driver.onResult(place, comparison);
         this.tellLap(lap);
+    }
+
+    /** Once the note has rung, its piece goes to the analyzer: did it last, did the bend arrive in time, was there a vibrato? */
+    private listenToTechnique(place: TargetPlace, lap: number, comparison: Comparison): void {
+        const technique = place.technique!;
+        const timeline = this.scene?.judged;
+        const msOf = (ticks: number) => {
+            const from = timeline?.msAt(place.tick);
+            const to = timeline?.msAt(place.tick + ticks);
+            return from == null || to == null ? null : (to - from) / this.speed;
+        };
+        const written = msOf(technique.ticks);
+        if (written === null || !("value" in comparison.timing)) return;
+        const lengthMs = Math.min(MOST_MS, written);
+        const line = (technique.line ?? [[0, 0]]).flatMap(([tick, cents]): [number, number][] => {
+            const ms = msOf(tick);
+            return ms === null ? [] : [[Math.round(ms), cents]];
+        });
+        // On the clock of the input, where it was heard
+        const attack = comparison.target.at + comparison.timing.value + this.delay;
+        const end = attack + lengthMs + AROUND_MS;
+        const latest = () => this.lapOf(lap).judged.get(place.key)?.comparison;
+        const judged = (technique: Comparison["technique"], cents: number | null = null) => {
+            const now = latest();
+            if (now?.target.key !== comparison.target.key) return;
+            const pitch: Comparison["pitch"] = cents === null ? now.pitch : { state: Math.abs(cents) <= this.state.margins.cents ? "hit" : "off", value: cents };
+            this.keep({ ...now, pitch, technique });
+        };
+        let piece: { samples: Float32Array; rate: number } | null = null;
+        const run = async () => {
+            // Kept now, analyzed when the next attack is not near: its mark would come late (N09). In a fast run, at its end.
+            piece ??= await this.capture.piece(attack - AROUND_MS, end);
+            if (!piece) return judged({ state: "unjudged" });
+            const quiet = this.untilQuiet();
+            if (quiet > 0) return this.later(run, quiet);
+            // The note as it was struck: its bend is measured from there, whatever the tuning of the guitar
+            const pitch = latest()?.pitch;
+            const tuning = pitch && "value" in pitch && Math.abs(pitch.value) < 60 && !technique.bend ? pitch.value : 0;
+            try {
+                this.analyzer ??= new PitchClient();
+                const reports = await this.analyzer.measureNotes(piece.samples, piece.rate, [noteFor(technique, lengthMs)], tuning);
+                judged(judgeTechnique(technique, reports[0], lengthMs, line), attackCents(technique, reports[0]));
+            } catch (error) {
+                console.warn(error);
+                judged({ state: "unjudged" });
+            }
+        };
+        this.later(run, Math.max(0, end - clickClock.now()) + 100);
+    }
+
+    private later(run: () => void, ms: number): void {
+        const timer = setTimeout(() => {
+            this.techniqueTimers.delete(timer);
+            run();
+        }, ms);
+        this.techniqueTimers.add(timer);
+    }
+
+    /** How long until there is room for an analysis before the next attack: right after one there is */
+    private untilQuiet(): number {
+        const latency = this.scene?.latency() ?? 0;
+        const now = clickClock.now() - latency;
+        const anchor = this.anchors.at(-1);
+        if (!anchor) return 0;
+        const ms = anchor.ms + (now - anchor.at) * anchor.speed;
+        const next = this.targets.find((target) => target.ms > ms);
+        if (!next) return 0;
+        const wait = (next.ms - ms) / anchor.speed;
+        return wait < QUIET_MS ? wait + AFTER_ATTACK_MS : 0;
     }
 
     private keepExtra(at: number): void {

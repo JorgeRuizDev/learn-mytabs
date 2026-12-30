@@ -31,6 +31,14 @@ const tuning = (cents: number | null) => cents === null ? "–" : signed(cents, 
                 <dt>In tune</dt>
                 <dd>{{ lap.pitched ? `${lap.tuned} of ${lap.pitched}` : "–" }}</dd>
             </div>
+            <div v-if="lap.lengths">
+                <dt>Lasted</dt>
+                <dd>{{ lap.lengths - lap.short }} of {{ lap.lengths }}</dd>
+            </div>
+            <div v-if="lap.techniques">
+                <dt>Bends and vibratos</dt>
+                <dd>{{ lap.shaped }} of {{ lap.techniques }}</dd>
+            </div>
             <div>
                 <dt>Timing</dt>
                 <dd>{{ timing(lap.medianMs) }}</dd>

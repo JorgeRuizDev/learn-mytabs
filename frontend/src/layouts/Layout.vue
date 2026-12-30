@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { useRoute } from "vue-router";
 import { Notifications } from "@kyvg/vue3-notification";
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import TabDropZone from "../components/TabDropZone.vue";
+import { tuner } from "../tuner/state.ts";
+
+const Tuner = defineAsyncComponent(() => import("../components/Tuner.vue"));
 const route = useRoute();
 
 // @ts-ignore
@@ -25,6 +28,8 @@ const viewKey = computed(() => route.name === "editor" ? route.path : route.name
         </footer>
 
         <TabDropZone />
+
+        <Tuner v-if="tuner.isOpen" />
 
         <!-- The rehearsal bar is at the bottom, and nothing goes over it -->
         <notifications :position="route.path.startsWith('/tab/') ? 'top center' : 'bottom right'" />

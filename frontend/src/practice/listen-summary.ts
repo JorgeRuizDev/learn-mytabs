@@ -21,6 +21,12 @@ export interface Count {
     /** Notes whose pitch could be judged, and the ones in tune */
     pitched: number;
     tuned: number;
+    /** Bends and vibratos that could be judged, and the ones as written */
+    techniques: number;
+    shaped: number;
+    /** Single notes whose length could be judged, and the ones cut short */
+    lengths: number;
+    short: number;
     /** Positive is late, null without any */
     medianMs: number | null;
     /** Positive is high */
@@ -44,6 +50,8 @@ function count(judged: Judged[], extras: number): Count {
     const pitches = judged.map(({ comparison }) => comparison.pitch).flatMap((pitch) => "value" in pitch ? [pitch] : []);
     const played = timings.flatMap((timing) => "value" in timing ? [timing] : []);
     const missed = timings.filter(({ state }) => state === "missed").length;
+    const rung = judged.flatMap(({ comparison: { technique } }) => technique?.state === "hit" || technique?.state === "off" ? [technique] : []);
+    const techniques = rung.filter(({ shape }) => shape !== "none");
     return {
         targets: judged.length,
         evaluated: played.length + missed,
@@ -54,6 +62,10 @@ function count(judged: Judged[], extras: number): Count {
         extras,
         pitched: pitches.length,
         tuned: pitches.filter(({ state }) => state === "hit").length,
+        techniques: techniques.length,
+        shaped: techniques.filter(({ shape }) => shape === "good").length,
+        lengths: rung.length,
+        short: rung.filter(({ isShort }) => isShort).length,
         medianMs: median(played.map(({ value }) => value)),
         medianCents: median(pitches.map(({ value }) => value)),
     };

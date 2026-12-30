@@ -29,7 +29,7 @@ const valueOf = (event: Event) => (event.target as HTMLSelectElement).value;
 
 const panel = ref<HTMLElement>();
 function closeOutside({ target }: PointerEvent) {
-    if (target instanceof Element && !panel.value?.contains(target) && !target.closest(".settings-button, .toolbar")) emit("close");
+    if (target instanceof Element && !panel.value?.contains(target) && !target.closest(".settings-button:not(.tuner-button), .toolbar")) emit("close");
 }
 onMounted(() => {
     document.addEventListener("pointerdown", closeOutside, true);
@@ -80,7 +80,8 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", closeOutside, 
                 </select>
             </label>
 
-            <button type="button" class="switch" :aria-pressed="setting.showLyrics" @click="$emit('change', 'showLyrics', !setting.showLyrics)">Lyrics <span>{{ setting.showLyrics ? "On" : "Off" }}</span></button>
+            <button type="button" class="switch" :aria-pressed="setting.showLyrics"
+                @click="$emit('change', 'showLyrics', !setting.showLyrics)">Lyrics <span>{{ setting.showLyrics ? "On" : "Off" }}</span></button>
             <button v-if="hasCues" type="button" class="switch" :aria-pressed="setting.showCueMarks" @click="$emit('change', 'showCueMarks', !setting.showCueMarks)">Cue marks on the tab
                 <span>{{ setting.showCueMarks ? "On" : "Off" }}</span></button>
             <button type="button" class="switch" :aria-pressed="setting.scoreColor === 'dark'" @click="$emit('change', 'scoreColor', setting.scoreColor === 'dark' ? 'light' : 'dark')">Dark paper
@@ -128,7 +129,9 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", closeOutside, 
                     </template>
                 </dl>
             </details>
-            <p><router-link to="/settings">More settings</router-link></p>
+            <p>
+                <router-link to="/settings">More settings</router-link>
+            </p>
         </section>
     </div>
 </template>

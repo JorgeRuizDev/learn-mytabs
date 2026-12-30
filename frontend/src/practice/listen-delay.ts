@@ -39,22 +39,25 @@ export const BEATS = Array.from({ length: COUNT + PLAYED }, (_, i) => i * BEAT_M
 const AHEAD_MS = 150;
 /** Nobody plays as evenly as a click. Farther than this it is another thing. */
 const HUMAN_MS = 60;
-/** Half of the notes have to be this close to the usual one */
-const EVEN_MS = 20;
+/** Half of the notes have to be this close to the usual one. A late click makes playing on it harder. */
+const EVEN_MS = 30;
 const LEAST_PLAYED = 8;
 /** Clicks of the count that agree: the input hears them */
 const LEAST_COUNT = 2;
 
-export type PlayedDelay = Delay | "hears the clicks" | "too few" | "uneven";
+export type PlayedDelay = (Delay & { leaks: boolean }) | "too few" | "uneven";
 
 /**
  * For an input that cannot hear the app, as the cable of a guitar: the musician plays a note with each click.
  * It includes the habit of playing a bit before or after.
  */
 export function findPlayedDelay(beats: number[], attacks: number[]): PlayedDelay {
-    // With both sounds in the input nobody knows which one is the note
+    // An input that hears the clicks, as an interface that records what the computer plays: they give the delay
     if (findDelay(beats.slice(0, COUNT), attacks, LEAST_COUNT)) {
-        return "hears the clicks";
+        const heard = findDelay(beats, attacks);
+        if (heard) {
+            return { ...heard, leaks: true };
+        }
     }
     const offsets = beats.slice(COUNT).map((beat) => attacks.map((attack) => attack - beat).filter((offset) => offset >= -AHEAD_MS && offset <= MAX_DELAY_MS));
     const near = (center: number) => offsets.flatMap((all) => all.filter((one) => Math.abs(one - center) <= HUMAN_MS).sort((a, b) => Math.abs(a - center) - Math.abs(b - center)).slice(0, 1));
@@ -66,7 +69,7 @@ export function findPlayedDelay(beats: number[], attacks: number[]): PlayedDelay
     if (median(best.map((one) => Math.abs(one - ms))) > EVEN_MS) {
         return "uneven";
     }
-    return { ms: Math.max(0, ms), heard: best.length };
+    return { ms: Math.max(0, ms), heard: best.length, leaks: false };
 }
 
 function median(values: number[]): number {

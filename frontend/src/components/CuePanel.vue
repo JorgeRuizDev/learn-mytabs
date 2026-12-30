@@ -48,6 +48,8 @@ export default defineComponent({
             voices,
             selected: this.focus?.id ?? "",
             newLabel: "",
+            /** The name of the section, put in for the new cue: replaced while it is not edited */
+            sectionLabel: "",
             installing: null as number | null,
             notice: "",
             dismissed: false,
@@ -67,9 +69,13 @@ export default defineComponent({
             },
         },
         // Another bar on the score: a new cue there, unless the open one is in it
-        selectedBars(bars: number[]) {
-            this.dismissed = false;
-            if (this.cue && !bars.some((bar) => this.assigned.some((place) => place.bar === bar))) this.selected = "";
+        selectedBars: {
+            handler(bars: number[]) {
+                this.dismissed = false;
+                if (this.cue && !bars.some((bar) => this.assigned.some((place) => place.bar === bar))) this.selected = "";
+                this.suggestLabel();
+            },
+            immediate: true,
         },
     },
     computed: {
@@ -296,6 +302,12 @@ export default defineComponent({
             if (cues.length) {
                 this.$emit("change", [...this.cues, ...cues]);
             }
+        },
+        /** A bar where a section starts, as Pre-Chorus 1, gets that name */
+        suggestLabel() {
+            if (this.newLabel && this.newLabel !== this.sectionLabel) return;
+            const name = this.selectedBars.length === 1 ? this.map.sections().find((section) => section.index === this.cursorBar)?.name ?? "" : "";
+            this.newLabel = this.sectionLabel = name;
         },
         async install(id: string) {
             this.installing = 0;
@@ -532,8 +544,14 @@ export default defineComponent({
     .pop-new {
         display: flex;
         gap: 6px;
+        .form-control {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
         .btn {
+            flex: none;
             min-height: 34px;
+            white-space: nowrap;
         }
     }
     .pop-hint {
