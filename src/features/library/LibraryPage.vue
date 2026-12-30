@@ -23,30 +23,12 @@ import {
     tuningLabel,
     tuningsOf,
 } from "./catalog.ts";
-import { cloud, importGuests } from "./cloud.ts";
+import { adoptGuests, guestSongs, syncState } from "./sync.ts";
 import { exportSong } from "./files.ts";
 import { saveOrder } from "./order.ts";
 import { keepShell } from "./shell.ts";
 import { shownLists as lists } from "./shown-lists.ts";
-import {
-    changed,
-    createList,
-    deleteList,
-    deleteSong,
-    duplicateSong,
-    editSong,
-    list,
-    listLists,
-    listTrash,
-    moveInList,
-    moveList,
-    purgeSongs,
-    renameList,
-    restoreSong,
-    setInList,
-    type Song,
-    type SongList,
-} from "./store.ts";
+import { duplicateSong, library, type Song, type SongList } from "./library.ts";
 
 const PAGE = 50;
 const route = useRoute();
@@ -158,7 +140,7 @@ function toEntry({ id, data, createdAt, lastAccessAt }: Song): Entry {
 
 async function refresh() {
     try {
-        const [songs, trashed, saved] = await Promise.all([list(), listTrash(), listLists()]);
+        const [songs, trashed, saved] = await Promise.all([library.listSongs(), library.listTrash(), library.listLists()]);
         entries.value = songs.filter((song) => song.data).map(toEntry);
         deleted.value = trashed.map(toEntry);
         lists.value = saved;
@@ -185,7 +167,7 @@ async function run(failure: string, action: () => Promise<unknown>, success = ""
 const nameOf = (entry: Entry) => [entry.title, entry.arrangement].filter(Boolean).join(" · ");
 
 function toggleFav(entry: Entry) {
-    return run(`Could not update “${nameOf(entry)}”.`, () => editSong(entry.id, (data) => data.fav = !entry.fav));
+    return run(`Could not update “${nameOf(entry)}”.`, () => library.editSong(entry.id, (data) => data.fav = !entry.fav));
 }
 
 function remove(entry: Entry) {
@@ -195,12 +177,12 @@ function remove(entry: Entry) {
         affected.length ? "It will leave these lists: " + affected.join(", ") : "",
         "You can restore it from the trash.",
     ].filter(Boolean).join("\n");
-    if (confirm(question)) run(`Could not delete “${nameOf(entry)}”.`, () => deleteSong(entry.id), "Moved to the trash");
+    if (confirm(question)) run(`Could not delete “${nameOf(entry)}”.`, () => library.deleteSong(entry.id), "Moved to the trash");
 }
 
 function purge(entry: Entry) {
     if (confirm(`Delete “${nameOf(entry)}” and its audio permanently? This cannot be undone.`)) {
-        run(`Could not delete “${nameOf(entry)}”.`, () => purgeSongs([entry.id]));
+        run(`Could not delete “${nameOf(entry)}”.`, () => library.purgeSongs([entry.id]));
     }
 }
 
@@ -218,33 +200,33 @@ function download(entry: Entry, project: boolean) {
 
 const newList = ref("");
 async function addList() {
-    if (await run("Could not create the list.", () => createList(newList.value))) newList.value = "";
+    if (await run("Could not create the list.", () => library.createList(newList.value))) newList.value = "";
 }
 
 const renaming = ref<string | null>(null);
 async function rename() {
-    if (await run(`Could not rename “${heading.value}”.`, () => renameList(listId, renaming.value!))) renaming.value = null;
+    if (await run(`Could not rename “${heading.value}”.`, () => library.renameList(listId, renaming.value!))) renaming.value = null;
 }
 
 async function removeList() {
     const { name } = currentList.value!;
     const count = listEntries(currentList.value!).length;
     if (!confirm(`Delete the list “${name}”? It has ${count} ${count === 1 ? "reference" : "references"}. The tabs stay in the library.`)) return;
-    if (await run(`Could not delete “${name}”.`, () => deleteList(listId))) router.push("/");
+    if (await run(`Could not delete “${name}”.`, () => library.deleteList(listId))) router.push("/");
 }
 
 function moveCurrentList(offset: number) {
-    run(`Could not move “${heading.value}”.`, () => moveList(listId, offset));
+    run(`Could not move “${heading.value}”.`, () => library.moveList(listId, offset));
 }
 
 function removeFromList(entry: Entry) {
-    run(`Could not remove “${nameOf(entry)}” from “${heading.value}”.`, () => setInList(listId, entry.id, false));
+    run(`Could not remove “${nameOf(entry)}” from “${heading.value}”.`, () => library.setInList(listId, entry.id, false));
 }
 
 function moveEntry(entry: Entry, offset: number) {
     // The neighbor on screen, because a reference to a song in the trash is not shown
     const target = inView.value[inView.value.indexOf(entry) + offset];
-    if (target) run(`Could not move “${nameOf(entry)}” in “${heading.value}”.`, () => moveInList(listId, entry.id, target.id));
+    if (target) run(`Could not move “${nameOf(entry)}” in “${heading.value}”.`, () => library.moveInList(listId, entry.id, target.id));
 }
 
 const choosing = shallowRef<Entry>();
@@ -267,7 +249,7 @@ const uploading = ref(false);
 async function uploadLocal() {
     uploading.value = true;
     try {
-        await importGuests(selected.value);
+        await adoptGuests(selected.value);
         selected.value = [];
         uploadDialog.value!.close();
     } catch (error) {
@@ -278,7 +260,7 @@ async function uploadLocal() {
 }
 
 onMounted(async () => {
-    changed.addEventListener("refresh", refresh);
+    library.events.addEventListener("refresh", refresh);
     window.addEventListener("pagehide", saveState);
     const { scroll } = state;
     await refresh();
@@ -287,7 +269,7 @@ onMounted(async () => {
     void keepShell();
 });
 onBeforeUnmount(() => {
-    changed.removeEventListener("refresh", refresh);
+    library.events.removeEventListener("refresh", refresh);
     window.removeEventListener("pagehide", saveState);
     stopSaving();
 });
@@ -296,9 +278,9 @@ onBeforeUnmount(() => {
 <template>
     <div class="library">
         <dialog ref="uploadDialog" class="rounded border p-4">
-            <h4>Move local songs to {{ cloud.email }}</h4>
+            <h4>Move local songs to {{ syncState.email }}</h4>
             <p>Selected songs and their audio will sync with this account.</p>
-            <div class="mb-3" v-for="song in cloud.guests" :key="song.id">
+            <div class="mb-3" v-for="song in guestSongs" :key="song.id">
                 <label class="d-flex gap-2">
                     <input type="checkbox" v-model="selected" :value="song.id">
                     {{ [song.data!.title, song.data!.arrangement, song.data!.artist].filter(Boolean).join(" · ") }}
@@ -336,8 +318,8 @@ onBeforeUnmount(() => {
                         <button class="btn btn-secondary" :disabled="!newList.trim()">Create</button>
                     </form>
                 </div>
-                <div class="location">{{ cloud.connected ? cloud.email : "Kept in this browser" }}</div>
-                <button v-if="cloud.guests.length" class="btn btn-primary" @click="uploadDialog!.showModal()">Upload local songs ({{ cloud.guests.length }})</button>
+                <div class="location">{{ syncState.connected ? syncState.email : "Kept in this browser" }}</div>
+                <button v-if="syncState.guests.length" class="btn btn-primary" @click="uploadDialog!.showModal()">Upload local songs ({{ syncState.guests.length }})</button>
             </nav>
 
             <main class="home-col-tablist">
@@ -431,7 +413,7 @@ onBeforeUnmount(() => {
                             </tr>
                             <SongRow :entry="entry" :matches="matches" @mouseenter="pointed = entry" @focusin="pointed = entry" @fav="toggleFav(entry)">
                                 <template v-if='view === "trash"'>
-                                    <button class="btn btn-sm btn-primary" @click="run(`Could not restore “${nameOf(entry)}”.`, () => restoreSong(entry.id), 'Restored')">Restore</button>
+                                    <button class="btn btn-sm btn-primary" @click="run(`Could not restore “${nameOf(entry)}”.`, () => library.restoreSong(entry.id), 'Restored')">Restore</button>
                                     <button class="btn btn-sm btn-danger" @click="purge(entry)">Delete permanently</button>
                                 </template>
                                 <template v-else-if='view === "list" && state.sort === "list" && !filtered'>

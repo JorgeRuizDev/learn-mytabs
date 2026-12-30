@@ -16,7 +16,8 @@
         "check": "deno fmt --check && deno lint && deno check tests/unit crates"
     },
 
-    // The packages come from package.json
+    // The packages come from package.json; @/ is src/, as in Vite
+    "imports": { "@/": "./src/" },
     "nodeModulesDir": "manual",
     "lock": false,
     "unstable": ["fmt-component"],

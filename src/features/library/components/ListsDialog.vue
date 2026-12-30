@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from "vue";
 import { generalError } from "../../../app/app.ts";
-import { createList, listLists, setInList, type SongList } from "../store.ts";
+import { library, type SongList } from "../library.ts";
 
 /** The lists where a song is. Each change is saved at once. */
 const props = defineProps<{ id: string; name: string }>();
@@ -11,7 +11,7 @@ const dialog = ref<HTMLDialogElement>();
 const lists = shallowRef<SongList[]>([]);
 const newList = ref("");
 
-const refresh = async () => lists.value = await listLists();
+const refresh = async () => lists.value = await library.listLists();
 
 /** Saved whole or not at all, and the dialog always shows what is saved. */
 async function run(failure: string, action: () => Promise<unknown>) {
@@ -31,13 +31,13 @@ async function toggle(target: SongList, event: Event) {
     const box = event.target as HTMLInputElement;
     const saved = await run(
         `Could not ${box.checked ? "add" : "remove"} “${props.name}” ${box.checked ? "to" : "from"} “${target.name}”.`,
-        () => setInList(target.id, props.id, box.checked),
+        () => library.setInList(target.id, props.id, box.checked),
     );
     if (!saved) box.checked = !box.checked;
 }
 
 async function add() {
-    if (await run("Could not create the list.", () => createList(newList.value))) newList.value = "";
+    if (await run("Could not create the list.", () => library.createList(newList.value))) newList.value = "";
 }
 
 onMounted(() => {

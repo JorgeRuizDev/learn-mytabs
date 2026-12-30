@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { cloud, signIn, signOut, sync } from "../../features/library/cloud.ts";
+import { signIn, signOut, syncNow, syncState } from "../../features/library/sync.ts";
 import TopBar from "./TopBar.vue";
 
 const route = useRoute();
@@ -15,8 +15,8 @@ watch(() => route.fullPath, () => (showProviders.value = false));
 <template>
     <div>
         <TopBar v-if="!isSongPage()">
-            <div v-if="cloud.enabled" class="account">
-                <div v-if="!cloud.connected" class="dropdown">
+            <div v-if="syncState.enabled" class="account">
+                <div v-if="!syncState.connected" class="dropdown">
                     <button class="link dropdown-toggle" @click="showProviders = !showProviders" :aria-expanded="showProviders">Sign in</button>
                     <div class="dropdown-menu dropdown-menu-end" :class="{ show: showProviders }">
                         <button class="dropdown-item" @click="signIn('google')">Continue with Google</button>
@@ -24,13 +24,13 @@ watch(() => route.fullPath, () => (showProviders.value = false));
                     </div>
                 </div>
                 <template v-else>
-                    <a class="link" href="#" @click.prevent="sync" :title="cloud.email">{{ cloud.syncing ? "Syncing…" : "Sync now" }}</a>
+                    <a class="link" href="#" @click.prevent="syncNow" :title="syncState.email">{{ syncState.syncing ? "Syncing…" : "Sync now" }}</a>
                     <a class="link" href="#" @click.prevent="signOut">Sign out</a>
                 </template>
             </div>
         </TopBar>
 
-        <div v-if="cloud.error && !isSongPage()" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
+        <div v-if="syncState.error && !isSongPage()" class="alert alert-warning" role="alert">{{ syncState.error }}</div>
         <router-view />
     </div>
 </template>

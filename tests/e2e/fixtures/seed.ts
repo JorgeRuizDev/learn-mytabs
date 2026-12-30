@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { manifest } from "../../../src/features/library/gpc.ts";
-import { LIBRARY_DB } from "../../../src/features/library/store.ts";
+import { LIBRARY_DB } from "../../../src/data/indexeddb.ts";
 
 /** Songs saved without an account belong to the guest of the browser */
 const OWNER = "guest";

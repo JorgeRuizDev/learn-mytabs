@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { generalError } from "../app.ts";
 import { searchLibrary } from "../../features/library/order.ts";
 import { shownLists } from "../../features/library/shown-lists.ts";
-import { listLists } from "../../features/library/store.ts";
+import { library } from "../../features/library/library.ts";
 import { openTuner, tuner } from "../../features/tuner/state.ts";
 import { APP_NAME } from "@/shared/brand.ts";
 
@@ -23,7 +23,7 @@ function search() {
 }
 
 onMounted(async () => {
-    shownLists.value = await listLists().catch((error) => (generalError(error), []));
+    shownLists.value = await library.listLists().catch((error) => (generalError(error), []));
 });
 </script>
 

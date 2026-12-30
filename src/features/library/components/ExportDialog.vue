@@ -4,12 +4,12 @@ import { generalError } from "../../../app/app.js";
 import { exportCues } from "../import-tab.ts";
 import { pack } from "../gpc.ts";
 import { saveFile } from "../files.ts";
-import { loadSong } from "../store.ts";
+import { library } from "../library.ts";
 import type { CueLayout, CueReport } from "../../cues/cue-score.ts";
 import type { Cue } from "../../cues/cues.ts";
 
 type Format = "gpc" | "gp" | "original";
-type Song = Awaited<ReturnType<typeof loadSong>>;
+type Song = Awaited<ReturnType<typeof library.loadSong>>;
 
 /** Save a song with its cues (F27). Shows what a Guitar Pro copy cannot carry before writing it. */
 export default defineComponent({
@@ -68,7 +68,7 @@ export default defineComponent({
     async mounted() {
         (this.$refs.dialog as HTMLDialogElement).showModal();
         try {
-            this.song = await loadSong(this.id);
+            this.song = await library.loadSong(this.id);
         } catch (error) {
             generalError(error);
             this.$emit("close");

@@ -1,7 +1,7 @@
 import { notify } from "@kyvg/vue3-notification";
 import { checkScoreFile, MAX_SCORE_BYTES, SCORE_EXTENSIONS, scoreExtensionsText } from "./formats.ts";
 import { unpack } from "./gpc.ts";
-import { addSong, editSong, loadSong, setTracks } from "./store.ts";
+import { library, setTracks } from "./library.ts";
 import type { Blank, CatalogTrack, Entry } from "./catalog.ts";
 import { type Cue, type CueCandidate, cueFromCandidate, MAX_CUES, newCandidates } from "../cues/cues.ts";
 import type { CueLayout, CueReport } from "../cues/cue-score.ts";
@@ -77,10 +77,10 @@ export async function inspectTab(file: File, replacing = false, metadata?: { tit
  * @returns How many cues and strumming patterns wait
  */
 export async function replaceScore(id: string, file: File, inspected: Inspection): Promise<number> {
-    const { data: old, files: oldFiles } = await loadSong(id);
+    const { data: old, files: oldFiles } = await library.loadSong(id);
     const before = await inspectScore(new File([oldFiles.get(old.score.key)!], old.score.filename));
     let pending = 0;
-    await editSong(id, (data, files) => {
+    await library.editSong(id, (data, files) => {
         if (data.score.key !== old.score.key) throw new Error("The score was replaced in another window. Reload and try again.");
         files.delete(data.score.key);
         data.score = { key: crypto.randomUUID(), filename: file.name, size: file.size };
@@ -105,7 +105,7 @@ export async function createTab(blank: Blank, arrangement: string): Promise<stri
     const { tracks, content } = await inspectScore(file);
     const key = crypto.randomUUID();
     const artist = blank.artist.trim();
-    return addSong({
+    return library.addSong({
         version: 1,
         title: blank.title,
         artist,
@@ -124,9 +124,9 @@ export async function createTab(blank: Blank, arrangement: string): Promise<stri
 
 /** Read the tracks of a song saved before the library kept them. */
 export async function catalogSong(id: string): Promise<void> {
-    const { data, files } = await loadSong(id);
+    const { data, files } = await library.loadSong(id);
     const score = await inspectScore(new File([files.get(data.score.key)!], data.score.filename));
-    await editSong(id, (current) => {
+    await library.editSong(id, (current) => {
         // The file may have been replaced meanwhile
         if (current.score.key === data.score.key) setTracks(current, score);
     });
@@ -157,7 +157,7 @@ export async function importTab(file: File): Promise<ImportedTab | null> {
             files.set(data.score.key, inspected.file);
         }
         setTracks(data, inspected);
-        return { id: await addSong(data, files), name: data.title };
+        return { id: await library.addSong(data, files), name: data.title };
     }
     const score = await inspectTab(file);
     if (!score) return null;
@@ -165,7 +165,7 @@ export async function importTab(file: File): Promise<ImportedTab | null> {
     const key = crypto.randomUUID();
     const title = score.title.trim() || file.name;
     const artist = score.artist.trim();
-    const id = await addSong({
+    const id = await library.addSong({
         version: 1,
         title,
         artist,

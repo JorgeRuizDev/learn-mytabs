@@ -5,12 +5,13 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import { FontAwesomeIcon } from "./icon.ts";
 import { router } from "./router.ts";
-import { cloud, connect } from "../features/library/cloud.ts";
+import { startSync } from "../features/library/sync.ts";
 import { moveLegacyData } from "./legacy.ts";
 
-// Before anything opens the library under its new name
+// Before anything opens the library under its new name. It only waits once, and only for this browser.
 await moveLegacyData();
-await connect().catch((error) => (cloud.error = String(error)));
+// The library opens at once; the sync, if this copy has one, loads on its own afterwards
+startSync();
 
 createApp(App).use(router).component("FontAwesomeIcon", FontAwesomeIcon).mount("#app");
 

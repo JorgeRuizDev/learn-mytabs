@@ -8,7 +8,7 @@ import { audioExtensionsText, scoreExtensionsText } from "./formats.ts";
 import SyncOptions from "../sync/components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../../app/icon.ts";
 import { generalError } from "../../app/app.ts";
-import { editSong } from "./store.ts";
+import { library } from "./library.ts";
 import { type CatalogTrack, family, levels, tuningLabel } from "./catalog.ts";
 import { openLocal, saveLocalSync } from "./files.ts";
 import { mediaType } from "./gpc.ts";
@@ -56,7 +56,7 @@ async function saveInfo() {
         const top = folder.value.trim();
         const sub = subfolder.value.trim();
         if (!top && sub) throw new Error("Enter a folder before adding a subfolder");
-        await editSong(id, (data) => {
+        await library.editSong(id, (data) => {
             data.title = current.title;
             data.artist = current.artist;
             data.arrangement = current.arrangement;
@@ -90,7 +90,7 @@ async function saveSync(recording: Recording) {
 async function removeRecording(recording: Recording) {
     if (!confirm("Are you sure you want to remove this audio file?")) return;
     try {
-        await editSong(id, (data, files) => {
+        await library.editSong(id, (data, files) => {
             data.media = data.media.filter(({ key }) => key !== recording.key);
             files.delete(recording.key);
             if (data.practice.audio === "audio-" + recording.filename) data.practice.audio = "synth";
@@ -108,7 +108,7 @@ async function uploadRecording() {
     try {
         const type = mediaType(file.name);
         if (!type) throw new Error("Unsupported media format");
-        await editSong(id, (data, files) => {
+        await library.editSong(id, (data, files) => {
             const key = crypto.randomUUID();
             data.media.push({ key, filename: file.name, size: file.size, syncMethod: "simple", simpleSync: 0, advancedSync: "" });
             files.set(key, file.slice(0, file.size, type));

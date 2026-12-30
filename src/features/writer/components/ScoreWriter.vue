@@ -20,7 +20,7 @@ import * as chords from "../chords.ts";
 import { inspectScore, replaceScore } from "../../library/import-tab.ts";
 import { noteName } from "../../library/catalog.ts";
 import { saveFile } from "../../library/files.ts";
-import { duplicateSong, loadSong } from "../../library/store.ts";
+import { duplicateSong, library } from "../../library/library.ts";
 import { isTextField } from "../../player/shortcuts.ts";
 import { type Action, actionById, actionForKey, ACTIONS, keyLabel, keyOf, keysOf } from "../actions.ts";
 import { deleteDraft, type Draft, draftKey, listDrafts, packJson, saveDraft, unpackJson } from "../drafts.ts";
@@ -413,7 +413,7 @@ function say(text: string, error = false) {
 
 async function load() {
     try {
-        const { data, files } = await loadSong(id);
+        const { data, files } = await library.loadSong(id);
         Object.assign(song, { title: data.title, scoreKey: data.score.key, filename: data.score.filename });
         document.title = `Write · ${data.title} – ${APP_NAME}`;
         const bytes = new Uint8Array(await files.get(data.score.key)!.arrayBuffer());
@@ -852,7 +852,7 @@ async function downloadDraft(draft: Draft) {
 }
 
 async function downloadOriginal() {
-    const { data, files } = await loadSong(id);
+    const { data, files } = await library.loadSong(id);
     saveFile(files.get(data.score.key)!, data.score.filename);
 }
 
@@ -874,7 +874,7 @@ async function applyDraft(copy: boolean) {
             await router.push(`/tab/${target}/write`);
             return;
         }
-        const { data } = await loadSong(id);
+        const { data } = await library.loadSong(id);
         Object.assign(song, { scoreKey: data.score.key, filename: data.score.filename });
         Object.assign(base, { key: data.score.key, filename: data.score.filename, json });
         saveState.value = "unchanged";

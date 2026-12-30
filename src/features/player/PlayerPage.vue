@@ -4,7 +4,7 @@ import { Throttle, convertAlphaTexSyncPoint, findPreferredTrack, generalError, g
 import { defineComponent, markRaw } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { editSong, recordAccess } from "../library/store.ts";
+import { library } from "../library/library.ts";
 import { inspectScore } from "../library/import-tab.ts";
 import { checkClip, editableFields, openLocal, saveFile, saveGpc, saveLocalSync } from "../library/files.ts";
 import { getKeySignature } from "../../shared/music/key-signature.ts";
@@ -804,7 +804,7 @@ export default defineComponent({
             }
             this.scoreURL = URL.createObjectURL(local.score);
             this.pendingRange = this.editing ? null : this.tab.practice.range;
-            await recordAccess(this.tabID);
+            await library.recordAccess(this.tabID);
             this.openPlace = this.editing || this.writing ? null : readLastPractice(this.tabID)?.place ?? null;
             // Override trackID if provided in URL
             let requested;
@@ -3314,7 +3314,7 @@ export default defineComponent({
         async toggleFavorite() {
             const fav = !this.tab.fav;
             try {
-                await editSong(this.tabID, (data) => data.fav = fav);
+                await library.editSong(this.tabID, (data) => data.fav = fav);
                 this.tab.fav = fav;
             } catch (e) {
                 generalError(e);
@@ -3433,7 +3433,7 @@ export default defineComponent({
             const patch = JSON.parse(JSON.stringify(changes));
             if (Object.keys(patch).every((key) => JSON.stringify(this.tab.practice[key]) === JSON.stringify(patch[key]))) return;
             Object.assign(this.tab.practice, patch);
-            editSong(this.tabID, (data) => Object.assign(data.practice, patch)).catch(generalError);
+            library.editSong(this.tabID, (data) => Object.assign(data.practice, patch)).catch(generalError);
         },
         getConfig(key, defaultValue) {
             return this.tab.practice[key] ?? defaultValue;

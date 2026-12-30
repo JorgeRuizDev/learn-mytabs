@@ -2,13 +2,13 @@ import type { TrackExpression } from "../pitch/expression.ts";
 import type { StrumBook } from "../strum/strum.ts";
 import type { Cue } from "../cues/cues.ts";
 import { clipFormats, maxClipBytes, pack, type Manifest } from "./gpc.ts";
-import { editSong, loadSong } from "./store.ts";
+import { library } from "./library.ts";
 
 type Media = Manifest["media"][number] | Manifest["youtube"][number];
 
 export async function saveLocalSync(id: string, media: Media) {
     const { syncMethod, simpleSync, advancedSync, route } = media;
-    await editSong(id, data => {
+    await library.editSong(id, data => {
         const target = "videoID" in media ? data.youtube.find(y => y.videoID === media.videoID) : data.media.find(m => m.key === media.key);
         if (!target) throw new Error("Media unavailable");
         Object.assign(target, { syncMethod, simpleSync, advancedSync, route: syncMethod === "advanced" ? route : undefined });
@@ -39,7 +39,7 @@ export function editableFields(data: Manifest): GpcChanges {
 
 /** One library transaction, including recordings. Keep other practice settings and media. */
 export async function saveGpc(id: string, before: GpcChanges, changes: GpcChanges, clips: Map<string, Clip>) {
-    await editSong(id, (data, files) => {
+    await library.editSong(id, (data, files) => {
         if (JSON.stringify(editableFields(data)) !== JSON.stringify(before)) {
             throw new Error("This song changed elsewhere. Reopen it before saving.");
         }
@@ -58,7 +58,7 @@ export async function saveGpc(id: string, before: GpcChanges, changes: GpcChange
 }
 
 export async function openLocal(id: string) {
-    const { data, files } = await loadSong(id);
+    const { data, files } = await library.loadSong(id);
     const score = files.get(data.score.key)!;
     const audioList = data.media.map(media => ({
         ...media,
@@ -83,7 +83,7 @@ export function saveFile(blob: Blob, filename: string) {
 }
 
 export async function exportSong(id: string, packageFile: boolean) {
-    const { data, files } = await loadSong(id);
+    const { data, files } = await library.loadSong(id);
     if (packageFile) saveFile(await pack(data, files), data.title + ".gpc");
     else saveFile(files.get(data.score.key)!, data.score.filename);
 }

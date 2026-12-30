@@ -2,9 +2,9 @@
 /** What Tabula keeps in this browser, and how to free it. */
 import { onMounted, ref } from "vue";
 import { generalError, successMessage } from "../../../app/app.ts";
-import { cloud } from "../cloud.ts";
+import { syncState } from "../sync.ts";
 import { filesOf } from "../gpc.ts";
-import { list, listTrash, purgeSongs, type Song } from "../store.ts";
+import { library, type Song } from "../library.ts";
 import { clearHeard, heardBytes } from "../../sync/heard-cache.ts";
 import { clearSpeech, removeVoice, speechBytes, voiceBytes } from "../../voice/voice.ts";
 import { voices } from "../../voice/voice-list.ts";
@@ -36,9 +36,9 @@ function formatBytes(bytes: number): string {
 
 async function measure() {
     const [own, guests, trashed, speech, heard, estimate, ...models] = await Promise.all([
-        list(),
-        cloud.connected ? list("guest") : [],
-        listTrash(),
+        library.listSongs(),
+        syncState.connected ? library.listSongs("guest") : [],
+        library.listTrash(),
         speechBytes(),
         heardBytes(),
         navigator.storage?.estimate(),
@@ -56,7 +56,7 @@ async function measure() {
                 label: "Empty trash",
                 question: `Delete ${count(ids.length)} in the trash and their audio permanently? This cannot be undone.`,
                 done: "Trash emptied",
-                action: () => purgeSongs(ids),
+                action: () => library.purgeSongs(ids),
             },
         });
     }

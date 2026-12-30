@@ -6,6 +6,8 @@ node_modules
 /private/
 /*.exe
 .env
+.env.*
+!.env.example
 test-results/
 playwright-report/
 

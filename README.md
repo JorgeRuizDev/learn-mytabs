@@ -7,9 +7,8 @@
 
 </div>
 
-Tabula is a web app for guitar and bass players. It opens Guitar Pro scores, plays them with a synthesizer or
-along a recording or a YouTube video, and helps practise them part by part. Everything lives in the browser:
-there is no server and no account, and the library keeps working without a connection.
+Tabula is a web app for guitar and bass players. It opens Guitar Pro scores, plays them with a synthesizer or along a recording or a YouTube video, and helps practise them part by part. Everything
+lives in the browser: there is no server and no account, and the library keeps working without a connection.
 
 ## What it does
 
@@ -26,25 +25,36 @@ there is no server and no account, and the library keeps working without a conne
 
 ## The library
 
-Songs are kept in IndexedDB, for this browser profile and this site. Clearing the site's data removes them, so export
-what matters: **GP** downloads the score as it was imported, and **GPC** a ZIP with `manifest.json` and the score
-and recordings under `files/<uuid>`. Version 1 of the manifest holds the title, artist, arrangement, folder, tracks
-and their levels, cues, sync, YouTube videos and practice settings. A GPC goes up to 500 MiB, with a manifest of up
-to 1 MiB and a score of up to 16 MiB. Importing it makes a new song.
+Songs are kept in IndexedDB, for this browser profile and this site. Clearing the site's data removes them, so export what matters: **GP** downloads the score as it was imported, and **GPC** a ZIP
+with `manifest.json` and the score and recordings under `files/<uuid>`. Version 1 of the manifest holds the title, artist, arrangement, folder, tracks and their levels, cues, sync, YouTube videos and
+practice settings. A GPC goes up to 500 MiB, with a manifest of up to 1 MiB and a score of up to 16 MiB. Importing it makes a new song.
 
-Deleted songs wait in **Trash** until they are deleted for good. **Duplicate** makes an independent copy. The player
-remembers the loop, count-in, speed, track, mix and source of each song.
+Deleted songs wait in **Trash** until they are deleted for good. **Duplicate** makes an independent copy. The player remembers the loop, count-in, speed, track, mix and source of each song.
 
-A sync with a Supabase account is being prepared; until then, the library stays in the browser.
+### Data and sync
+
+The library works fully offline: the browser's copy is the only one the app reads. The code for it is in `src/data`:
+
+- `repository.ts`: what the app can do with the library. `indexeddb.ts` implements it.
+- `sync/`: optional. A sync makes the browser's copy match a server. It runs after the first page and never blocks it. Without settings, the sync is `noSync`. With `VITE_SUPABASE_URL` and
+  `VITE_SUPABASE_PUBLISHABLE_KEY` (see `.env.example`), `supabase.ts` is loaded and the account menu appears. The schema is in `supabase/migrations`.
+
+The sync compares the state of each song; there is no log of changes. Every edit gives a song a new `revision`. A song whose revision differs from the one the server last accepted is waiting to be
+sent. If two devices change the same song, the server's version is kept and the local one is saved as a copy marked "(conflict)".
+
+Other programs can change the library with the commands in `src/features/library/commands.ts`, for example an MCP server or a tool registered by the page. The commands are plain data: a name and an
+input checked with Zod. `describeCommands()` gives each command's JSON Schema, ready to list as MCP tools. `runCommand(library, name,
+input)` runs a command through the same repository as the pages,
+so it is checked the same way and synced like any other edit. A server-side MCP can instead write to the Supabase tables, if it follows the revision rules at the top of the migration.
 
 ## Keyboard
 
-| Key | In the player |
-| --- | --- |
-| Space | Play or pause |
-| ← / → | Previous or next bar |
-| ↑ | From the start of the loop again |
-| S | From the first bar with notes, two bars before |
+| Key   | In the player                                  |
+| ----- | ---------------------------------------------- |
+| Space | Play or pause                                  |
+| ← / → | Previous or next bar                           |
+| ↑     | From the start of the loop again               |
+| S     | From the first bar with notes, two bars before |
 
 ## Development
 
@@ -57,8 +67,7 @@ deno task build          # the site, in dist/
 deno task preview        # dist/ served as a CDN would
 ```
 
-The site can be served by any static host that falls back to `index.html` for the routes of the app, over HTTPS or
-from localhost.
+The site can be served by any static host that falls back to `index.html` for the routes of the app, over HTTPS or from localhost.
 
 ### Tests
 
@@ -73,9 +82,8 @@ Browser tests that measure time carry `{ tag: "@timing" }`: they run last, with 
 
 ### Rust
 
-The two engines that run in the browser as WebAssembly are in `crates/`: `audio-engine`, the guitar and bass
-synthesizer, and `pitch-analyzer`, which finds the pitch of a recording. Their builds are committed in
-`src/audio/wasm`, so working on the web needs no Rust. Each crate's README tells how to build it.
+The two engines that run in the browser as WebAssembly are in `crates/`: `audio-engine`, the guitar and bass synthesizer, and `pitch-analyzer`, which finds the pitch of a recording. Their builds are
+committed in `src/audio/wasm`, so working on the web needs no Rust. Each crate's README tells how to build it.
 
 ### Layout
 
@@ -83,8 +91,10 @@ synthesizer, and `pitch-analyzer`, which finds the pitch of a recording. Their b
 src/app         start, router, layout and settings
 src/features    one folder per part: library, player, rehearsal, sync, cues, strum, listen, pitch, voice, writer, tuner
 src/audio       the sound engine, its worklets and the WebAssembly builds
+src/data        the library in IndexedDB, the repository the app uses and the optional sync
 src/shared      styles, components and helpers that several parts use
 crates/         the Rust engines
+supabase/       the schema for the sync
 tests/          unit/ and e2e/
 tools/          scripts for the samples, the icons, the reports and the checks
 specs/          requirements and plans
