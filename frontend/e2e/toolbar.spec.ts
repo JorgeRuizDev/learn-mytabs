@@ -170,9 +170,12 @@ test("CA-R68 and N08 full-width score, anchored speed and compact controls", asy
     await expect(button("All controls")).toBeVisible();
     await expect(button("Pause")).toBeVisible();
     await page.keyboard.press("Escape");
+    // What fits stays in the line, and the rest is in "All controls"
+    await expect(button("Metronome")).toBeVisible();
+    await expect(button("Configure Transpose")).toBeHidden();
     await button("All controls").click();
-    await button("Configure Metronome").click();
-    const box = await page.getByRole("dialog", { name: "Metronome" }).boundingBox();
+    await button("Configure Transpose").click();
+    const box = await page.getByRole("dialog", { name: "Transpose" }).boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(512);
     expect(box!.y).toBeGreaterThanOrEqual(0);

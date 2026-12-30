@@ -17,7 +17,7 @@ import { readPreview } from "../practice/preview.ts";
 import { BarMap, loopLabel, readBarMap, routeOf } from "../practice/bar-map.ts";
 import { setupBeatCursor } from "../practice/beat-cursor.ts";
 import { setupStringNames } from "../practice/string-names.ts";
-import { readTextChords, separateTexts, setupChordMarks } from "../practice/chord-marks.ts";
+import { raiseEffects, readTextChords, separateTexts, setupChordMarks } from "../practice/chord-marks.ts";
 import { prepareLyrics, setupLyrics } from "../practice/lyrics.ts";
 import { CueGuide } from "../practice/cue-guide.ts";
 import { cuePlacements, expandCues, positionTicks } from "../practice/cues.ts";
@@ -69,6 +69,7 @@ import PitchEditor from "../components/PitchEditor.vue";
 import SyncTimeline from "../components/SyncTimeline.vue";
 import { reviewState } from "../practice/pitch-shape.ts";
 import TrackMixer from "../components/TrackMixer.vue";
+import ScoreWriter from "../components/ScoreWriter.vue";
 
 const alphaTab = await import("@coderline/alphatab");
 const { ScrollMode, StaveProfile, synth: { PlayerState } } = alphaTab;
@@ -159,6 +160,7 @@ export default defineComponent({
         SyncTimeline,
         TopBar,
         TrackMixer,
+        ScoreWriter,
     },
     data() {
         return {
@@ -235,6 +237,8 @@ export default defineComponent({
             instrument: newListenState(),
             sectionsList: sections,
             editing: this.$route.name === "editor",
+            /** Writing the score file, over the rehearsal view */
+            writing: this.$route.name === "writer",
             editor: null,
             section: "",
             editorBar: 0,
@@ -261,6 +265,8 @@ export default defineComponent({
             compactHeader: false,
             compactSongHeader: false,
             songHeaderHeight: 0,
+            /** Height of the compressed header, under which the writing bar sticks */
+            compactSongHeaderHeight: 49,
             saving: false,
             panelHeight: 48,
             // Counts the voices that become ready
@@ -305,6 +311,7 @@ export default defineComponent({
                     return;
                 }
                 if (this.editing) return this.editorKeys(e);
+                if (this.writing && !this.panel && this.$refs.writer?.handleKey(e)) return;
                 if (e.key === "Escape" && this.panel) {
                     e.preventDefault();
                     if (this.panel === "settings") {
@@ -313,6 +320,12 @@ export default defineComponent({
                     } else {
                         this.$refs.bar.closeWithFocus();
                     }
+                    return;
+                }
+                // E goes to writing the score, as it comes back from it (02 bis)
+                if (!this.writing && !serverMode && e.code === "KeyE" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !isTextField(e.target) && !e.repeat) {
+                    e.preventDefault();
+                    this.$router.push(`/tab/${this.tabID}/write`);
                     return;
                 }
                 const action = resolveShortcut(e);
@@ -795,7 +808,7 @@ export default defineComponent({
                 this.pendingRange = this.editing ? null : this.tab.practice.range;
                 await recordAccess(this.tabID);
             }
-            this.openPlace = this.editing ? null : readLastPractice(this.tabID)?.place ?? null;
+            this.openPlace = this.editing || this.writing ? null : readLastPractice(this.tabID)?.place ?? null;
             // Override trackID if provided in URL
             let requested;
             const trackParam = urlParams.get("track");
@@ -840,8 +853,9 @@ export default defineComponent({
 
         console.log("Mounted");
     },
-    beforeRouteLeave() {
+    async beforeRouteLeave() {
         if (this.saving) return false;
+        if (this.writing && this.$refs.writer && !(await this.$refs.writer.confirmLeave())) return false;
         return !this.editor?.dirty || window.confirm("Discard unsaved changes?");
     },
     beforeUnmount() {
@@ -1029,6 +1043,7 @@ export default defineComponent({
             if (!header) return;
             this._songHeaderObserver = new ResizeObserver(() => {
                 if (!this.compactSongHeader) this.songHeaderHeight = header.offsetHeight;
+                else this.compactSongHeaderHeight = header.offsetHeight;
             });
             this._songHeaderObserver.observe(header);
         },
@@ -1040,6 +1055,12 @@ export default defineComponent({
             const previous = this._songScrollTop ?? 0;
             if (Math.abs(top - previous) <= 3 && top > 0) return;
             this._songScrollTop = top;
+            // Writing, the bar goes under the header as soon as the page moves: the header is
+            // compressed at once and stays so, and the bar sticks under it without moving
+            if (this.writing) {
+                this.compactSongHeader = top > 0;
+                return;
+            }
             if (top < this.songHeaderHeight) {
                 this.compactSongHeader = false;
             } else if (top > previous) {
@@ -1390,12 +1411,6 @@ export default defineComponent({
             await this.listener.toggle();
             // What is missing is in its panel
             if (this.instrument.problem || (this.instrument.status === "on" && !this.instrument.equipment)) this.setPanel("listen");
-        },
-
-        loopBar(index) {
-            this.selectionController.setLoop({ from: index, to: index });
-            this.isLooping = true;
-            this.goToSection(index);
         },
 
         /** The bars, the selection or the source changed. */
@@ -2563,6 +2578,7 @@ export default defineComponent({
                 setupBeatCursor(this.api);
                 setupStringNames(alphaTab.Environment, alphaTab.model.Font.withFamilyList(['"Archivo Variable"', "Arial"], 13, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
                 separateTexts(alphaTab);
+                raiseEffects(alphaTab);
                 setupChordMarks(this.$refs.bassTabContainer, this.api, alphaTab.NotationElement.EffectChordNames, {
                     press: this.toggleChord,
                     enter: (chord) => this.isOpenChord(chord) || this.showChord(chord),
@@ -2752,6 +2768,11 @@ export default defineComponent({
 
                 // Score Loaded
                 this.api.scoreLoaded.on(async (score) => {
+                    if (this._writerReload) {
+                        this._writerReload = false;
+                        this.writerLoaded(score);
+                        return;
+                    }
                     console.log("Score loaded");
                     readTextChords(score, alphaTab.model.Chord);
                     this.scoreWarnings = [...routeProblems(score), ...scoreWarnings(score)];
@@ -3271,6 +3292,58 @@ export default defineComponent({
             this.setConfig("defaultTrack", this.defaultTrack);
         },
 
+        /** The draft of the score writer takes the place of the score, keeping how it is played */
+        writerRender(score) {
+            if (!this.api) return;
+            if (this.selectedTrack >= score.tracks.length) this.selectedTrack = score.tracks.length - 1;
+            const shown = (this.shownTracks ?? [this.selectedTrack]).filter((id) => id < score.tracks.length);
+            const tracks = (shown.length ? shown : [this.selectedTrack]).map((id) => score.tracks[id]);
+            prepareLyrics(tracks, score.tracks);
+            this._writerReload = true;
+            this.api.renderScore(score, tracks.map((track) => track.index));
+        },
+
+        /** What the view keeps of a score changed by the writer: only the drawing and the track list */
+        writerLoaded(score) {
+            readTextChords(score, alphaTab.model.Chord);
+            this.applyColors(score);
+            this.overrideHiddenStaves(score);
+            if (this.shownTracks) this.shownTracks = this.shownTracks.filter((id) => id < score.tracks.length);
+            this.applyStaveProfile();
+            if (score.masterBars[0]?.tempoAutomations.length) score.masterBars[0].tempoAutomations[0].isVisible = true;
+            const names = score.tracks.map((track) => (track.name ?? "").trim() || (track.shortName ?? "").trim() || instrument(track));
+            if (names.join("\n") !== this.tracks.map((track) => track.name).join("\n")) {
+                this.tracks = score.tracks.map((track, i) => ({
+                    drums: track.staves.some((s) => s.isPercussion),
+                    instrument: instrument(track),
+                    id: track.index,
+                    name: names[i],
+                    program: track.playbackInfo.program,
+                }));
+                this.mixer = new Mixer(
+                    score.tracks.map((track) => ({
+                        index: track.index,
+                        name: (track.name ?? "").trim(),
+                        program: track.playbackInfo.program,
+                        isPercussion: track.staves.some((staff) => staff.isPercussion),
+                        tuning: [...track.staves[0].tuning],
+                    })),
+                    this.getConfig("mix"),
+                );
+            }
+            this.keySignature = getKeySignature(score.tracks[this.selectedTrack].staves[0].bars[0]);
+        },
+
+        /** The writer asks for another track */
+        writerTrack(index) {
+            if (index === this.selectedTrack || !this.api?.score?.tracks[index]) return;
+            this.changeTrack(index);
+        },
+
+        rehearseDraft() {
+            this.$router.push(`/tab/${this.tabID}`);
+        },
+
         displayedTracks() {
             return (this.shownTracks ?? [this.selectedTrack]).map((id) => this.api.score.tracks[id]);
         },
@@ -3526,7 +3599,7 @@ export default defineComponent({
 <template>
     <div
         class="main rehearsal"
-        :class='{ editing, light: setting.scoreColor === "light", "with-corner": isVideo || isGuideShown, "corner-left": cornerSide === "left", "corner-wide": hasWideCorner }'
+        :class='{ editing, writing, light: setting.scoreColor === "light", "with-corner": isVideo || isGuideShown, "corner-left": cornerSide === "left", "corner-wide": hasWideCorner }'
         :style="{ '--panel-size': panelHeight + '%', '--bar-height': `${barHeight}px`, '--dock-height': `${dockHeight}px` }"
     >
         <header ref="editorHeader" class="editor-header rehearsal-dark" :class="{ compact: compactHeader }" v-if="editing && editor">
@@ -3565,10 +3638,12 @@ export default defineComponent({
         </header>
         <!-- Fixed, so changing its size does not move the score: the space keeps its place at the top -->
         <div v-if="!editing" class="song-header-space" :style="{ height: `${songHeaderHeight}px` }"></div>
-        <div v-if="!editing" ref="songHeader" class="song-header" :class="{ compact: compactSongHeader }">
+        <div v-if="!editing" ref="songHeader" class="song-header" :class="{ compact: compactSongHeader, writing }">
             <TopBar is-song :library-path="libraryPath" :settings='panel === "settings"' @settings='setPanel(panel === "settings" ? null : "settings")' />
             <div class="heading">
-                <router-link class="compact-only back" :to="libraryPath" aria-label="Library"><font-awesome-icon icon="arrow-left" /></router-link>
+                <router-link class="compact-only back" :to="libraryPath" aria-label="Library">
+                    <font-awesome-icon icon="arrow-left" />
+                </router-link>
                 <div class="names">
                     <h1>{{ tab.title }}</h1>
                     <h2 v-if="tab.artist || tab.arrangement">
@@ -3585,14 +3660,21 @@ export default defineComponent({
                             @click="toggleFavorite()"><font-awesome-icon :icon='[tab.fav ? "fas" : "far", "star"]' /> <span>Favorite</span></button>
                         <button type="button" class="secondary" aria-label="Lists" @click="isChoosingLists = true"><font-awesome-icon icon="list" /> <span>Lists</span></button>
                     </template>
-                    <button type="button" class="secondary" v-if="isLoggedIn" aria-label="Edit" @click="edit()"><font-awesome-icon icon="pen" /> <span>Edit</span></button>
+                    <button type="button" class="secondary" v-if="isLoggedIn" aria-label="Sync and video" title="Edit the video, the sync with the score and the cues"
+                        @click="edit()"><font-awesome-icon icon="stopwatch" /> <span>Sync & video</span></button>
+                    <router-link v-if="!serverMode && !writing" class="secondary" :to="`/tab/${tabID}/write`" aria-label="Score"
+                        title="Write notes and rhythm in the score file"><font-awesome-icon icon="guitar" /> <span>Score</span></router-link>
+                    <router-link v-if="writing" class="secondary" :to="`/tab/${tabID}`" aria-label="Back to rehearsal"
+                        title="Back to rehearsal, keeping the draft (E)"><font-awesome-icon icon="play" /> <span>Rehearse</span></router-link>
                     <template v-if="!serverMode">
-                        <router-link class="secondary" :to="`/tab/${tabID}/edit/info`">Edit details</router-link>
+                        <router-link class="secondary" :to="`/tab/${tabID}/edit/info`" title="Title, artist, arrangement and the other details">Details</router-link>
                         <button type="button" class="secondary" aria-label="Export" @click="openExport()"><font-awesome-icon icon="arrow-up-from-bracket" /> <span>Export</span></button>
-                        <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`" aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
+                        <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`"
+                            aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
                         <router-link v-if="neighbors.next" :to="`/tab/${neighbors.next}`" aria-label="Next song"><span>Next</span> <font-awesome-icon icon="chevron-right" /></router-link>
                     </template>
-                    <button type="button" class="compact-only" :aria-expanded='panel === "settings"' aria-label="Settings" @click='setPanel(panel === "settings" ? null : "settings")'><font-awesome-icon icon="gear" /></button>
+                    <button type="button" class="compact-only" :aria-expanded='panel === "settings"' aria-label="Settings"
+                        @click='setPanel(panel === "settings" ? null : "settings")'><font-awesome-icon icon="gear" /></button>
                 </div>
             </div>
             <SettingsPanel
@@ -3614,8 +3696,12 @@ export default defineComponent({
             />
         </div>
 
+        <ScoreWriter v-if="writing && ready && api" ref="writer" :api="api" :host="$refs.scoreHost" :song-id="tabID" :track="selectedTrack" :playing="playing"
+            :header-height="compactSongHeader ? compactSongHeaderHeight : songHeaderHeight"
+            @render="writerRender" @track="writerTrack" @rehearse="rehearseDraft" />
+
         <div class="score-area" @scroll.passive="editorScroll">
-            <div class="score-host">
+            <div class="score-host" ref="scoreHost">
                 <div ref="bassTabContainer" v-pre></div>
                 <EditorSelection v-if="editing && ready && barCount" :api="api" :track="selectedTrack" :count="barCount" :section="section" :book="strumBook" :place="tapPlace"
                     :measured="measuredDots" :focus="pitchFocus" :pins="syncPins" :selected-pin="pinned ? selectedMark : -1"
@@ -3868,8 +3954,6 @@ export default defineComponent({
                 @leaks="listener.setLeaks($event)"
                 @margin="listener.setMargins($event)"
                 @mute="toggleTrackMix('mute')"
-                @go="goToSection"
-                @loop="loopBar"
                 @close="closeAllList()"
             />
 
@@ -4258,6 +4342,13 @@ export default defineComponent({
     padding-bottom: calc(var(--bar-height) + var(--dock-height) + 20px);
 }
 
+// Writing, the layers of the score (selection, its close button) stay under the writing bar
+.main.writing .score-host {
+    isolation: isolate;
+    // Room for the favorites of the writing bar, on the left side
+    margin-left: 52px;
+}
+
 // Over the score, so its size can change without moving it
 .song-header {
     position: fixed;
@@ -4351,6 +4442,11 @@ export default defineComponent({
             background: var(--raised);
         }
     }
+}
+
+// Writing, the bar sticks right under it: sliding in would show the page between both
+.song-header.compact.writing {
+    animation: none;
 }
 
 @keyframes song-header-in {

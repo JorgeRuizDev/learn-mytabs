@@ -110,6 +110,27 @@ export function separateTexts(library: object): void {
 }
 
 /**
+ * alphaTab writes crescendos, dynamics and the sustain pedal under the staff, and
+ * without the score staff they end up under the stems of the tab. They go over it,
+ * with the other marks, as in the tabs people are used to read.
+ */
+export function raiseEffects(library: object): void {
+    const { Environment, NotationElement: names } = library as Pick<typeof alphaTab, "NotationElement"> & { Environment?: unknown };
+    const elements = [names.EffectCrescendo, names.EffectDynamics, names.EffectSustainPedal];
+    // The values of alphaTab's EffectBandMode
+    const SHARED_TOP = 2;
+    const SHARED_BOTTOM = 3;
+    const { defaultRenderers = [] } = (Environment ?? {}) as { defaultRenderers?: { effectBands: { effect: { notationElement: number }; mode: number }[] }[] };
+    for (const { effectBands } of defaultRenderers) {
+        for (const band of effectBands ?? []) {
+            if (band.mode === SHARED_BOTTOM && elements.includes(band.effect.notationElement)) {
+                band.mode = SHARED_TOP;
+            }
+        }
+    }
+}
+
+/**
  * Some files write part of their chords as loose texts, which go in small letters, in
  * a line of their own and without fingering. In a staff that has chords, they are too.
  */

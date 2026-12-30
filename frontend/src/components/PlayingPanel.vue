@@ -23,8 +23,6 @@ defineEmits<{
     leaks: [leaks: boolean];
     margin: [margins: { ms?: number; cents?: number }];
     mute: [];
-    go: [bar: number];
-    loop: [bar: number];
 }>();
 
 const isOn = computed(() => props.state.status === "on");
@@ -112,7 +110,7 @@ const signal = computed(() => ({
             </div>
         </details>
 
-        <LapSummary :laps="state.laps" @go="$emit('go', $event)" @loop="$emit('loop', $event)" />
+        <LapSummary :laps="state.laps" />
     </section>
 </template>
 

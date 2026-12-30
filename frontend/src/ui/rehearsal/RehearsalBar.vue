@@ -27,9 +27,6 @@ const emit = defineEmits<{
     "update:panel": [panel: Panel | null];
 }>();
 
-/** Everything fits in a line from here on. Without cues it needs less. */
-const WIDE = 1240;
-const WIDE_WITHOUT_CUES = 1080;
 /** Their bars are chosen on the score, so they stay open until closed */
 const STAYING: Panel[] = ["cues", "strum", "sync", "listen"];
 const GAP = 10;
@@ -37,7 +34,10 @@ const GAP = 10;
 const bar = ref<HTMLElement>();
 const popup = ref<HTMLElement>();
 const tip = ref<HTMLElement>();
-const narrow = ref(false);
+const row = ref<HTMLElement>();
+/** The tools that do not fit in the line, which go to "All controls" from the last one */
+const hidden = ref<string[]>([]);
+const narrow = computed(() => hidden.value.length > 0);
 
 /** The song from left to right, in written bars */
 const parts = computed(() => {
@@ -157,6 +157,40 @@ const tools = computed<Control[]>(() => {
     ];
 });
 
+const overflow = computed(() => tools.value.filter(({ key }) => hidden.value.includes(key)));
+/** With "All controls" open, the ones out of sight are only there, and not twice */
+const inLine = computed(() => props.panel === "more" ? tools.value.filter(({ key }) => !hidden.value.includes(key)) : tools.value);
+
+/** Until it is seen, about the width of "All controls" */
+let moreWidth = 80;
+
+/**
+ * The tools come into sight one by one as the window grows, in their order, and what
+ * does not fit goes to "All controls". Each one is measured at its own width, without
+ * what it takes of the room left, and the room is the one the button would leave.
+ */
+function measure() {
+    const line = row.value;
+    const controls = line?.parentElement;
+    // Open, they are only in it, and the line stays as it was measured
+    if (props.panel === "more" || !line || !controls) return;
+    const more = controls.querySelector<HTMLElement>(".more-button");
+    if (more?.offsetWidth) moreWidth = more.offsetWidth;
+    const transport = controls.querySelector<HTMLElement>(".transport")!;
+    const main = controls.querySelector<HTMLElement>(".main")!;
+    // Over the transport in a small window, and beside it in a large one
+    const beside = main.offsetTop === transport.offsetTop ? main.getBoundingClientRect().width : 0;
+    const room = controls.clientWidth - parseFloat(getComputedStyle(transport).minWidth) - beside;
+    const items = [...line.children] as HTMLElement[];
+    line.classList.add("measuring");
+    const widths = items.map((item) => item.getBoundingClientRect().width);
+    line.classList.remove("measuring");
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    let used = 0;
+    const out = total <= room + .5 ? [] : items.filter((_, i) => (used += widths[i]) > room - moreWidth + .5).map((item) => item.dataset.control!);
+    if (out.join() !== hidden.value.join()) hidden.value = out;
+}
+
 function activate(control: ButtonControl) {
     if (control.command) {
         emit("command", control.command);
@@ -170,7 +204,7 @@ function open(panel: Panel) {
 function anchor(panel: Panel) {
     const key = panel === "sync" ? "audio" : panel;
     const control = bar.value?.querySelector<HTMLElement>('[data-control="' + key + '"]');
-    if (control?.offsetWidth && !control.closest(".in-more")) return control;
+    if (control?.offsetWidth && !control.closest(".in-more") && !hidden.value.includes(key)) return control;
     return bar.value?.querySelector<HTMLElement>('[data-control="more"]');
 }
 
@@ -197,7 +231,8 @@ function place() {
 function resize() {
     listed.value = small.matches;
     if (!listed.value && props.panel === "sections") emit("update:panel", null);
-    narrow.value = window.innerWidth < (props.state.hasCues ? WIDE : WIDE_WITHOUT_CUES);
+    // What fits is measured again, or once "All controls" is closed
+    measure();
     nextTick(place);
 }
 
@@ -216,6 +251,9 @@ function closeWithFocus() {
     nextTick(() => trigger?.focus({ preventScroll: true }));
 }
 
+watch(() => props.panel, (panel, before) => {
+    if (before === "more") nextTick(measure);
+});
 watch(() => props.panel, async (panel) => {
     if (!panel || panel === "settings") return;
     await nextTick();
@@ -225,19 +263,21 @@ watch(() => props.panel, async (panel) => {
     else popup.value?.focus({ preventScroll: true });
     if (panel === "sections") popup.value?.querySelector<HTMLElement>("[aria-current]")?.focus();
 });
-watch(() => props.state.hasCues, resize);
+watch(() => props.state.hasCues, () => nextTick(resize));
 watch([narrow, () => props.state.compact, () => props.state.video, () => props.state.strumming, () => props.state.pitch], () => {
     if (!narrow.value && props.panel === "more") emit("update:panel", null);
     nextTick(place);
 });
 
 const sizes = new ResizeObserver(() => {
+    measure();
     if (bar.value) emit("height", bar.value.offsetHeight);
     place();
 });
 onMounted(() => {
     resize();
     sizes.observe(bar.value!);
+    sizes.observe(row.value!);
     window.addEventListener("resize", resize);
     document.addEventListener("pointerdown", closeOutside, true);
 });
@@ -268,12 +308,21 @@ defineExpose({ closeWithFocus, place });
                     @activate="activate(control)" @configure="open(control.panel!)"
                 />
             </div>
-            <div v-for="group in narrow ? [main] : [main, tools]" :key="group[0].key" class="tools" :class="{ main: group === main }">
-                <template v-for="control in group" :key="control.key">
-                    <ControlButton v-if="control.kind === 'button'" :data-control="control.key" :class="{ 'audio-selector': control.key === 'audio' }" :control="control"
+            <div class="tools main">
+                <template v-for="control in main" :key="control.key">
+                    <ControlButton v-if="control.kind === 'button'" :data-control="control.key" :control="control"
                         :expanded="!!panel && panel === control.panel" @activate="activate(control)" @configure="open(control.panel!)" />
                     <ValueControl v-else :data-control="control.key" :control="control" :expanded="!!panel && panel === control.panel" @command="(command, value) => emit('command', command, value)"
                         @configure="open(control.panel!)" />
+                </template>
+            </div>
+            <div ref="row" class="tools line">
+                <template v-for="control in inLine" :key="control.key">
+                    <ControlButton v-if="control.kind === 'button'" :data-control="control.key" :class="{ 'audio-selector': control.key === 'audio', out: hidden.includes(control.key) }"
+                        :control="control" :inert="hidden.includes(control.key) || undefined"
+                        :expanded="!!panel && panel === control.panel" @activate="activate(control)" @configure="open(control.panel!)" />
+                    <ValueControl v-else :data-control="control.key" :class="{ out: hidden.includes(control.key) }" :control="control" :inert="hidden.includes(control.key) || undefined"
+                        :expanded="!!panel && panel === control.panel" @command="(command, value) => emit('command', command, value)" @configure="open(control.panel!)" />
                 </template>
             </div>
             <ControlButton v-if="narrow" class="more-button" data-control="more"
@@ -282,7 +331,7 @@ defineExpose({ closeWithFocus, place });
         </div>
 
         <div v-if="narrow && panel === 'more'" class="in-more" role="dialog" aria-label="All controls">
-            <template v-for="control in tools" :key="control.key">
+            <template v-for="control in overflow" :key="control.key">
                 <ControlButton v-if="control.kind === 'button'" :data-control="control.key" :class="{ 'audio-selector': control.key === 'audio' }" :control="control" :expanded="false"
                     @activate="activate(control)" @configure="open(control.panel!)" />
                 <ValueControl v-else :data-control="control.key" :control="control" :expanded="false" @command="(command, value) => emit('command', command, value)" @configure="open(control.panel!)" />
@@ -330,6 +379,13 @@ defineExpose({ closeWithFocus, place });
         :deep(.control:not([data-control="track"]) .caption) {
             display: none;
         }
+        // Without its name under it, the icon is in the middle of what the strip leaves
+        :deep(.cap + .top) {
+            margin-bottom: auto;
+        }
+        .more-button :deep(.caption) {
+            display: none;
+        }
     }
 }
 
@@ -339,18 +395,39 @@ defineExpose({ closeWithFocus, place });
     display: flex;
 }
 
+// The track, the start and the play first, and the rest for the tools
 .transport {
     flex: 1 1 0;
-    min-width: 0;
+    // The narrowest track, the start and the play
+    min-width: 212px;
 }
 
 .tools {
     flex: none;
 }
 
+// As wide as the tools in sight, which share what is left. The others are only measured.
+.line {
+    flex: 1000 1 0;
+    min-width: 0;
+    max-width: max-content;
+
+    // Never narrower than they are, so that they are measured whole
+    > :deep(.control) {
+        flex: 1 0 auto;
+    }
+    &.measuring > :deep(.control) {
+        flex-grow: 0;
+    }
+    > .out {
+        position: absolute;
+        visibility: hidden;
+    }
+}
+
 .track-selector {
     flex: 1;
-    min-width: 96px;
+    min-width: 88px;
     border-left: 0;
     :deep(.button) {
         align-items: flex-start;
@@ -489,7 +566,10 @@ defineExpose({ closeWithFocus, place });
     border-width: 0 1px 1px 0;
 }
 
+// A menu with names, of the same size with the bar small or large
 .in-more {
+    --row-height: 76px;
+    --tab-height: 28px;
     position: absolute;
     bottom: 100%;
     left: 0;
@@ -530,9 +610,19 @@ defineExpose({ closeWithFocus, place });
     .controls {
         flex-wrap: wrap;
     }
-    // With a width of its own it goes to the second row, and not to the end of the first one
-    .transport {
-        flex-basis: 60%;
+    // Next to the transport, with the icon and its strip
+    .line {
+        --tab-height: 22px;
+        height: 60px;
+        :deep(.control) {
+            height: 60px;
+        }
+        :deep(.caption) {
+            display: none;
+        }
+        :deep(.fields input) {
+            width: 34px;
+        }
     }
     :deep(.help) {
         display: none !important;
@@ -559,6 +649,17 @@ defineExpose({ closeWithFocus, place });
     }
     .toolbar.compact .main {
         border-bottom: 0;
+    }
+    .toolbar.compact {
+        .transport :deep(.control),
+        .more-button,
+        .line,
+        .line :deep(.control) {
+            height: 48px;
+        }
+        .more-button :deep(.caption) {
+            display: none;
+        }
     }
 }
 
