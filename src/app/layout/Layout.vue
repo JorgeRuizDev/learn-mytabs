@@ -1,10 +1,11 @@
-<!-- The frame of every page: the page itself, the drop zone for files, the tuner and the notices -->
+<!-- The frame of every page: the page itself, the drop zone for files, the tuner, the notices and the new version -->
 <script setup lang="ts">
 import { Notifications } from "@kyvg/vue3-notification";
 import { computed, defineAsyncComponent } from "vue";
 import { useRoute } from "vue-router";
 import TabDropZone from "../../features/library/components/TabDropZone.vue";
 import { tuner } from "../../features/tuner/state.ts";
+import UpdatePrompt from "./UpdatePrompt.vue";
 
 const Tuner = defineAsyncComponent(() => import("../../features/tuner/Tuner.vue"));
 const route = useRoute();
@@ -24,6 +25,7 @@ const version = __APP_VERSION__;
     <footer v-if="!route.meta.hideFooter">Tabula <span class="version">{{ version }}</span></footer>
     <TabDropZone />
     <Tuner v-if="tuner.isOpen" />
+    <UpdatePrompt />
     <!-- In the player the rehearsal bar is at the bottom, and nothing covers it -->
     <Notifications :position="isPlayer ? 'top center' : 'bottom right'" />
 </template>

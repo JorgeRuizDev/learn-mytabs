@@ -345,7 +345,7 @@ test("moves the library saved before Tabula to its new name, upgrades it and rea
         await new Promise((resolve) => tx.oncomplete = resolve);
         db.close();
         // And what else the browser kept under the old names
-        localStorage.setItem("mytabs-writer-mode", "\"tab\"");
+        localStorage.setItem("mytabs-writer-mode", '"tab"');
         await (await caches.open("mytabs-heard")).put("/heard/1", new Response("old"));
     }, [...buffer]);
     await page.goto("/");
@@ -361,7 +361,7 @@ test("moves the library saved before Tabula to its new name, upgrades it and rea
         mode: localStorage.getItem("tabula:writer-mode"),
         oldMode: localStorage.getItem("mytabs-writer-mode"),
     }));
-    expect(left).toEqual({ databases: ["tabula-library"], heard: "old", oldCache: false, mode: "\"tab\"", oldMode: null });
+    expect(left).toEqual({ databases: ["tabula-library"], heard: "old", oldCache: false, mode: '"tab"', oldMode: null });
 });
 
 test("CA-N05 searches 10,000 arrangements in 200 ms", { tag: "@timing" }, async ({ page }) => {
@@ -420,7 +420,7 @@ test("CA-N05 searches 10,000 arrangements in 200 ms", { tag: "@timing" }, async 
 test.describe("static hosting", () => {
     test.use({ serviceWorkers: "allow" });
 
-    test("CA-N15 the library is light and opens again without a connection", async ({ page }) => {
+    test("CA-N15 the library is light, installable, and opens again without a connection", async ({ page }) => {
         // The connection goes away on purpose
         test.info().annotations.push({ type: "expect-errors" });
         const dist = new URL("../../dist/", import.meta.url);
@@ -449,7 +449,16 @@ test.describe("static hosting", () => {
             await page.getByLabel("New list name").fill("Repaso");
             await page.getByRole("button", { name: "Create" }).first().click();
             await expect(page.getByRole("link", { name: "Repaso 0" })).toBeVisible();
-            await expect.poll(() => page.evaluate(async () => !!navigator.serviceWorker.controller && !!await caches.match("/"))).toBe(true);
+            // The service worker keeps the whole app, the player included, and not the voice runtime
+            await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30000 }).toBe(true);
+            const kept = await page.evaluate(async () => {
+                const urls: string[] = [];
+                for (const name of await caches.keys()) urls.push(...(await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname));
+                return urls;
+            });
+            expect(kept).toContain("/index.html");
+            expect(kept.some((path) => /\/assets\/PlayerPage-[\w-]+\.js$/.test(path))).toBe(true);
+            expect(kept.some((path) => path.includes("ort-wasm"))).toBe(false);
         } finally {
             server.closeAllConnections();
             await new Promise((resolve) => server.close(resolve));
@@ -458,6 +467,19 @@ test.describe("static hosting", () => {
         await expect(page.getByRole("link", { name: "Repaso 0" })).toBeVisible();
         await page.getByRole("link", { name: "Repaso 0" }).click();
         await expect(page.getByRole("heading", { name: "Repaso" })).toBeVisible();
+        // Any address opens without a connection, not only the one that was visited
+        await page.goto(page.url().replace(/\/list\/.*/, "/new-tab"));
+        await expect(page.getByRole("heading", { name: "Import tabs" })).toBeVisible();
+    });
+
+    test("the app describes itself to be installed", async ({ page }) => {
+        await page.goto("/");
+        const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+        const manifest = await (await page.request.get(href!)).json();
+        expect(manifest).toMatchObject({ name: "Tabula", start_url: "/", display: "standalone" });
+        expect(manifest.icons.map(({ sizes }: { sizes: string }) => sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
+        expect(manifest.icons.some(({ purpose }: { purpose?: string }) => purpose === "maskable")).toBe(true);
+        expect(manifest.file_handlers[0].accept["application/x-guitar-pro"]).toContain(".gp");
     });
 });
 

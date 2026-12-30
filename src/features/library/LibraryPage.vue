@@ -26,7 +26,6 @@ import {
 import { adoptGuests, guestSongs, syncState } from "./sync.ts";
 import { exportSong } from "./files.ts";
 import { saveOrder } from "./order.ts";
-import { keepShell } from "./shell.ts";
 import { shownLists as lists } from "./shown-lists.ts";
 import { duplicateSong, library, type Song, type SongList } from "./library.ts";
 
@@ -266,7 +265,6 @@ onMounted(async () => {
     await refresh();
     await nextTick();
     window.scrollTo(0, scroll);
-    void keepShell();
 });
 onBeforeUnmount(() => {
     library.events.removeEventListener("refresh", refresh);

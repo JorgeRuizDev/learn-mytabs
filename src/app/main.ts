@@ -7,6 +7,7 @@ import { FontAwesomeIcon } from "./icon.ts";
 import { router } from "./router.ts";
 import { startSync } from "../features/library/sync.ts";
 import { moveLegacyData } from "./legacy.ts";
+import { startPwa } from "./pwa.ts";
 
 // Before anything opens the library under its new name. It only waits once, and only for this browser.
 await moveLegacyData();
@@ -14,6 +15,7 @@ await moveLegacyData();
 startSync();
 
 createApp(App).use(router).component("FontAwesomeIcon", FontAwesomeIcon).mount("#app");
+startPwa(router);
 
 // alphaTab keeps its workers and audio across a hot update: the player starts again from a clean page
 if (import.meta.hot) {

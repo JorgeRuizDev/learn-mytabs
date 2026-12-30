@@ -6,7 +6,7 @@
 export const LEGACY_DATABASES: Record<string, string> = { "mytabs-library": "tabula-library", "mytabs-score-drafts": "tabula-score-drafts" };
 export const LEGACY_CACHES: Record<string, string> = { "mytabs-heard": "tabula-heard", "mytabs-voice-models": "tabula-voice-models", "mytabs-voice-speech": "tabula-voice-speech" };
 /** Kept by a service worker that no longer exists */
-const STALE_CACHES = ["mytabs-shell"];
+const STALE_CACHES = ["mytabs-shell", "tabula-shell"];
 export const LEGACY_SETTINGS: Record<string, string> = {
     "mytabs:hybrid": "tabula:hybrid",
     "mytabs-writer-mode": "tabula:writer-mode",

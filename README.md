@@ -69,6 +69,10 @@ deno task preview        # dist/ served as a CDN would
 
 The site can be served by any static host that falls back to `index.html` for the routes of the app, over HTTPS or from localhost.
 
+Once opened, Tabula installs as an app and works offline. The build makes a service worker (`vite-plugin-pwa`) that keeps the app, alphaTab, its workers, the soundfont and the WebAssembly engines. The
+piano, strings and drum samples, and the voice runtime, are kept the first time they are used. A new version waits until you choose to reload, so a song that is playing is not cut off. The installed
+app opens Guitar Pro files and GPC packages from the system. `public/_headers` tells Cloudflare Pages or Netlify which files may be cached for good.
+
 ### Tests
 
 ```sh
