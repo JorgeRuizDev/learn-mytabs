@@ -16,6 +16,7 @@ const Settings = () => import("./pages/Settings.vue");
 const TabNew = () => import("./pages/TabNew.vue");
 
 const Tab = () => import("./pages/Tab.vue");
+// Writing the score is apart from the project editor (sync, cues, pitch, strumming)
 
 const libraryRoutes: RouteRecordRaw[] = [
     { name: "home", path: "/", component: Library, meta: { library: "all" } },
@@ -54,12 +55,19 @@ const routes: RouteRecordRaw[] = [
                         path: "/new-tab",
                         component: TabNew,
                     },
-                    ...(!serverMode ? [{
-                        name: "editor",
-                        path: "/tab/:id/edit",
-                        component: Tab,
-                        meta: { hideFooter: true },
-                    }] : []),
+                    ...(!serverMode
+                        ? [{
+                            name: "editor",
+                            path: "/tab/:id/edit",
+                            component: Tab,
+                            meta: { hideFooter: true },
+                        }, {
+                            name: "writer",
+                            path: "/tab/:id/write",
+                            component: Tab,
+                            meta: { hideFooter: true },
+                        }]
+                        : []),
                     {
                         name: "tab",
                         path: "/tab/:id/:slug?",
@@ -97,7 +105,7 @@ export const router = createRouter({
 
 router.afterEach((to) => {
     applyTheme(to.name === "tab" || to.name === "editor");
-    if (to.name !== "tab" && to.name !== "editor") document.title = "Learn MyTabs";
+    if (to.name !== "tab" && to.name !== "editor" && to.name !== "writer") document.title = "Learn MyTabs";
 });
 
 // The login pages lead nowhere when the login is disabled
