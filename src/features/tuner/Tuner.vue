@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { listInputs, Meter, missingSupport, Steady, TunerError } from "./meter.ts";
 import { tuner } from "./state.ts";
 import { chooseAudioInput, watchAudioInput } from "../../audio/audio-input.ts";
-import { centsFrom, closestString, hzOf, midiOf, noteOf, readTunerSettings, REFERENCES, saveTunerSettings, spell, targetHz, type TunedString, type Tuning, TUNINGS } from "./tunings.ts";
+import { hzOf, midiOf, noteOf } from "@/shared/music/pitch.ts";
+import { centsFrom, closestString, readTunerSettings, REFERENCES, saveTunerSettings, spell, targetHz, type TunedString, type Tuning, TUNINGS } from "./tunings.ts";
 
 /**
  * A tuner for the whole instrument: the strings of a tuning in a row, the one that is played lit, and a meter that
@@ -71,7 +73,7 @@ const isInTune = computed(() => cents.value !== null && Math.abs(cents.value) <=
 /** Further than a quarter tone: another note is played */
 const played = computed(() => hz.value !== null && cents.value !== null && Math.abs(cents.value) > 50 ? noteOf(midiOf(hz.value, settings.reference)) : null);
 const note = computed(() => target.value ? noteOf(target.value.midi) : null);
-const needle = computed(() => cents.value === null ? 0 : Math.max(-SCALE, Math.min(SCALE, cents.value)) / SCALE);
+const needle = computed(() => cents.value === null ? 0 : clamp(cents.value, -SCALE, SCALE) / SCALE);
 const segments = computed(() => {
     const count = 41;
     const at = cents.value === null ? null : Math.round(needle.value * (count >> 1));
@@ -249,13 +251,13 @@ function editStrings(): void {
 
 function nudgeNote(index: number, step: number): void {
     if (draft.value) {
-        draft.value[index].midi = Math.max(18, Math.min(84, draft.value[index].midi + step));
+        draft.value[index].midi = clamp(draft.value[index].midi + step, 18, 84);
     }
 }
 
 function setCents(index: number, value: number): void {
     if (draft.value && Number.isFinite(value)) {
-        draft.value[index].cents = Math.max(-50, Math.min(50, Math.round(value * 10) / 10));
+        draft.value[index].cents = clamp(Math.round(value * 10) / 10, -50, 50);
     }
 }
 
@@ -286,7 +288,7 @@ function removeCustom(): void {
 
 function setReference(value: number): void {
     if (Number.isFinite(value)) {
-        settings.reference = Math.max(REFERENCES.min, Math.min(REFERENCES.max, Math.round(value * 10) / 10));
+        settings.reference = clamp(Math.round(value * 10) / 10, REFERENCES.min, REFERENCES.max);
     }
 }
 

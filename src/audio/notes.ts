@@ -1,4 +1,5 @@
 /** The piano and the strings of the Rust engine: a few recorded notes that reach the ones between them. */
+import { midiOf } from "@/shared/music/pitch.ts";
 import { NOTE_TAKES } from "./note-takes.ts";
 import { between, type RecordedVoice, type Recording, RECORDING_RATE } from "./recordings.ts";
 
@@ -20,8 +21,6 @@ const CHARACTERS: Record<"piano" | "strings", Character> = {
 
 /** Seconds that a loop takes to go from its end to its start */
 const CROSS = 0.6;
-
-const midiOf = (hz: number) => 69 + 12 * Math.log2(hz / 440);
 
 export class Notes {
     constructor(private name: "piano" | "strings", private recording: Recording, private rate: number) {}

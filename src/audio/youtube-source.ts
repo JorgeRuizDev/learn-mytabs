@@ -2,6 +2,7 @@
  * YouTube through its official player (R54, R55, N13). It only gives position,
  * state and speed: no sound or image is ever read from it.
  */
+import { clamp } from "@/shared/math.ts";
 import type { MediaReading } from "./media-click.ts";
 import type { MediaEvents, MediaHandler, MediaSource } from "./media-source.ts";
 
@@ -267,7 +268,7 @@ export class YoutubeSource implements MediaSource {
     moveBy(ms: number): void {
         const duration = this.player.getDuration() * 1000;
         const position = this.player.getCurrentTime() * 1000 + ms;
-        this.target = Math.max(0, Math.min(position, duration || Infinity));
+        this.target = clamp(position, 0, duration || Infinity);
         this.pendingSeek = null;
         const state = this.player.getPlayerState();
         this.player.seekTo(this.target / 1000, true);

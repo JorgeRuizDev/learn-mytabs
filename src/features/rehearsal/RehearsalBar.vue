@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { BarMap, LoopRange } from "../player/bar-map.ts";
 import { FULL_VOLUME } from "../../audio/mixer.ts";
@@ -89,7 +90,17 @@ const main = computed<Control[]>(() => {
                 { command: "speed", label: "Speed in percent", value: s.speed, unit: "%", min: MIN_SPEED, max: MAX_SPEED },
             ],
         },
-        { kind: "button", key: "loop", label: "Loop", icon: "repeat", command: "loop", pressed: s.loop, value: s.loopLabel, detail: "Drag on the score to choose the notes", shortcut: actionKeys.loop },
+        {
+            kind: "button",
+            key: "loop",
+            label: "Loop",
+            icon: "repeat",
+            command: "loop",
+            pressed: s.loop,
+            value: s.loopLabel,
+            detail: "Drag on the score to choose the notes",
+            shortcut: actionKeys.loop,
+        },
         {
             kind: "button",
             key: "countIn",
@@ -149,7 +160,17 @@ const tools = computed<Control[]>(() => {
             ? [
                 { kind: "button", key: "cues", label: "Cues", icon: "comment", command: "cues", panel: "cues", pressed: s.cues, value: s.cueCount ? String(s.cueCount) : "" },
                 { kind: "button", key: "strum", label: "Strumming", icon: "guitar", command: "strumming", panel: "strum", pressed: s.strumming },
-                { kind: "button", key: "listen", label: "Listen", icon: "microphone", command: "listen", panel: "listen", pressed: s.listening, value: s.listenResult, detail: "Compares what you play with the score" },
+                {
+                    kind: "button",
+                    key: "listen",
+                    label: "Listen",
+                    icon: "microphone",
+                    command: "listen",
+                    panel: "listen",
+                    pressed: s.listening,
+                    value: s.listenResult,
+                    detail: "Compares what you play with the score",
+                },
                 { kind: "button", key: "pitch", label: "Pitch", icon: "wave-square", command: "pitch", pressed: s.pitch, detail: "Bends, vibrato and tremolo as a line" },
             ] as ButtonControl[]
             : []),
@@ -216,7 +237,7 @@ function place() {
     const rect = button.getBoundingClientRect();
     const middle = rect.left + rect.width / 2;
     const { min, max, lift } = freeSpace(box.offsetWidth);
-    const left = Math.max(min, Math.min(middle - box.offsetWidth / 2, max - box.offsetWidth));
+    const left = clamp(middle - box.offsetWidth / 2, min, max - box.offsetWidth);
     const base = bar.value.offsetHeight - (rect.top - bar.value.getBoundingClientRect().top);
     // Without a dock under it, it rests on its button, over the strip
     const bottom = lift ? bar.value.offsetHeight + lift : base + GAP;
@@ -296,7 +317,8 @@ defineExpose({ closeWithFocus, place });
 
 <template>
     <div ref="bar" class="toolbar rehearsal-dark" :class="{ compact: state.compact, narrow }" aria-label="Rehearsal controls" role="group">
-        <PositionStrip :parts="parts" :current="current" :listed="listed" :expanded="panel === 'sections'" :bar-count="barCount" :loop="loop" :compact="state.compact" :get-map="getMap" :get-tick="getTick"
+        <PositionStrip :parts="parts" :current="current" :listed="listed" :expanded="panel === 'sections'" :bar-count="barCount" :loop="loop" :compact="state.compact" :get-map="getMap"
+            :get-tick="getTick"
             @section="emit('section', $event)" @list="open('sections')" @resize="emit('command', 'resize')" />
         <div class="controls">
             <div class="transport">
@@ -334,7 +356,8 @@ defineExpose({ closeWithFocus, place });
             <template v-for="control in overflow" :key="control.key">
                 <ControlButton v-if="control.kind === 'button'" :data-control="control.key" :class="{ 'audio-selector': control.key === 'audio' }" :control="control" :expanded="false"
                     @activate="activate(control)" @configure="open(control.panel!)" />
-                <ValueControl v-else :data-control="control.key" :control="control" :expanded="false" @command="(command, value) => emit('command', command, value)" @configure="open(control.panel!)" />
+                <ValueControl v-else :data-control="control.key" :control="control" :expanded="false" @command="(command, value) => emit('command', command, value)"
+                    @configure="open(control.panel!)" />
             </template>
         </div>
 
@@ -481,15 +504,21 @@ defineExpose({ closeWithFocus, place });
 }
 
 @media (min-width: 1310px) {
-    .toolbar { --button-width: 72px; }
+    .toolbar {
+        --button-width: 72px;
+    }
 }
 
 @media (min-width: 1440px) {
-    .toolbar { --button-width: 82px; }
+    .toolbar {
+        --button-width: 82px;
+    }
 }
 
 @media (min-width: 1680px) {
-    .toolbar { --button-width: 100px; }
+    .toolbar {
+        --button-width: 100px;
+    }
 }
 
 .popup {

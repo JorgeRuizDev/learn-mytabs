@@ -3,7 +3,7 @@ import { defineComponent } from "vue";
 import { generalError } from "../../../app/app.js";
 import { exportCues } from "../import-tab.ts";
 import { pack } from "../gpc.ts";
-import { saveFile } from "../files.ts";
+import { saveFile } from "@/shared/download.ts";
 import { library } from "../library.ts";
 import type { CueLayout, CueReport } from "../../cues/cue-score.ts";
 import type { Cue } from "../../cues/cues.ts";

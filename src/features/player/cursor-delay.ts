@@ -5,12 +5,13 @@
  * The value belongs to this device: it is kept out of the user settings, which
  * can be copied to the server and loaded on another one.
  */
+import { clamp } from "@/shared/math.ts";
 const STORAGE_KEY = "audioLatencyMs";
 export const MAX_LATENCY_MS = 500;
 
 export function clampLatency(value: unknown): number {
     const latency = Number(value);
-    return Number.isFinite(latency) ? Math.min(MAX_LATENCY_MS, Math.max(0, Math.round(latency))) : 0;
+    return Number.isFinite(latency) ? clamp(Math.round(latency), 0, MAX_LATENCY_MS) : 0;
 }
 
 export function getAudioLatency(): number {

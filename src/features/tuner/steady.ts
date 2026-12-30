@@ -1,4 +1,5 @@
 /** Readings of the tuner, made calm enough to read. No DOM here. */
+import { median } from "@/shared/math.ts";
 
 /** Readings that do not agree by more than this are another note */
 const SAME_CENTS = 35;
@@ -44,10 +45,4 @@ export class Steady {
     clear(): void {
         [this.kept, this.pending, this.eased] = [[], [], null];
     }
-}
-
-function median(values: number[]): number {
-    const sorted = [...values].sort((a, b) => a - b);
-    const half = sorted.length >> 1;
-    return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 }

@@ -1,4 +1,5 @@
 /** Practice speed (R16). The percentage keeps its decimals: rounding it would break exact BPM steps. */
+import { clamp } from "@/shared/math.ts";
 export const MIN_SPEED = 20;
 export const MAX_SPEED = 1000;
 export const NORMAL_SPEED = 100;
@@ -8,7 +9,7 @@ export function clampSpeed(value: unknown): number {
     if (typeof speed !== "number" || !Number.isFinite(speed)) {
         return NORMAL_SPEED;
     }
-    return Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed));
+    return clamp(speed, MIN_SPEED, MAX_SPEED);
 }
 
 export function effectiveBpm(writtenBpm: number, speed: number): number {

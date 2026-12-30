@@ -1,3 +1,4 @@
+import { hzOf, midiOf, noteOf } from "@/shared/music/pitch.ts";
 import { readAudioInput } from "../../audio/audio-input.ts";
 
 /**
@@ -25,21 +26,6 @@ export interface Tuning {
     isCustom?: boolean;
     /** Why the cents */
     about?: string;
-}
-
-const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-
-export function noteOf(midi: number): { name: string; octave: number } {
-    const rounded = Math.round(midi);
-    return { name: NAMES[((rounded % 12) + 12) % 12], octave: Math.floor(rounded / 12) - 1 };
-}
-
-export function hzOf(midi: number, reference = 440): number {
-    return reference * 2 ** ((midi - 69) / 12);
-}
-
-export function midiOf(hz: number, reference = 440): number {
-    return 69 + 12 * Math.log2(hz / reference);
 }
 
 /** What a string has to sound */

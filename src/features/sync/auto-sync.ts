@@ -4,6 +4,7 @@
  * It listens to a piece of the start and to another near the end. If both have the same tempo, as in a song
  * recorded with a click, the rest is known. Otherwise it goes on by the widest unknown gap.
  */
+import { clamp } from "@/shared/math.ts";
 import type { SyncMark } from "./sync-map.ts";
 import type { FoundBeat, Piece } from "../pitch/pitch.ts";
 import type { TabBeat } from "./score-notes.ts";
@@ -129,7 +130,7 @@ function nextPiece(stretches: Stretch[], pieces: Piece[], sampleRate: number, du
             : to <= before
             ? [from, (from + to - wanted) / 2]
             : [0.5, 0.25, 0.75].map((part) => from + (to - from) * part - wanted / 2);
-        const place = places.map((from) => Math.max(0, Math.min(from, last))).find(isNew);
+        const place = places.map((from) => clamp(from, 0, last)).find(isNew);
         if (place !== undefined) return at(place);
     }
     return null;

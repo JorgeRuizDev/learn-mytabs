@@ -258,7 +258,19 @@ const MIX_FORMATS = [MIX_FORMAT, "mytabs-mix"];
 export function exportMix(mix: SavedMix): string {
     const keys = trackKeys(mix.tracks);
     const byTrack = (value: (track: SavedMix["tracks"][number]) => number) => Object.fromEntries(mix.tracks.map((track, i) => [keys[i], value(track)]));
-    return JSON.stringify({ format: MIX_FORMAT, version: 3, metronome: mix.metronome, instruments: mix.instruments, cues: mix.cues, levels: byTrack(({ volume }) => volume), pan: byTrack(({ pan }) => pan) }, null, 4);
+    return JSON.stringify(
+        {
+            format: MIX_FORMAT,
+            version: 3,
+            metronome: mix.metronome,
+            instruments: mix.instruments,
+            cues: mix.cues,
+            levels: byTrack(({ volume }) => volume),
+            pan: byTrack(({ pan }) => pan),
+        },
+        null,
+        4,
+    );
 }
 
 /**

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { AlphaTabApi, model } from "@coderline/alphatab";
 import type { StrumBook } from "../../strum/strum.ts";
@@ -144,7 +145,7 @@ const popoverAt = computed(() => {
         const bounds = props.api.boundsLookup?.findMasterBarByIndex(current.value)?.realBounds;
         if (!place || !bounds) return null;
         const width = layer.value?.clientWidth ?? 1000;
-        return { left: Math.max(150, Math.min(width - 150, bounds.x + Math.min(bounds.w / 2, 140))), top: place.bottom + 6 };
+        return { left: clamp(bounds.x + Math.min(bounds.w / 2, 140), 150, width - 150), top: place.bottom + 6 };
     }
     if (props.section !== "youtube") return null;
     const mark = props.pins?.[props.selectedPin ?? -1];
@@ -155,7 +156,7 @@ const popoverAt = computed(() => {
         return bounds ? bounds.x + bounds.w / 2 : place.x;
     })();
     const width = layer.value?.clientWidth ?? 1000;
-    return { left: Math.max(150, Math.min(width - 150, x)), top: place.bottom + 6 };
+    return { left: clamp(x, 150, width - 150), top: place.bottom + 6 };
 });
 
 watch(() => props.focus, (focus) => {
@@ -169,9 +170,11 @@ watch(() => props.focus, (focus) => {
     if (bounds && viewport && (bounds.y < viewport.scrollTop || bounds.y > viewport.scrollTop + viewport.clientHeight - 60)) viewport.scrollTop = Math.max(0, bounds.y - 48);
 });
 
-const beats = computed(() => props.api.score.tracks[props.track].staves[0].bars.flatMap((bar) =>
-    bar.voices.flatMap((voice) => voice.beats.filter((beat) => beat.notes.length > 0))
-).sort((a, b) => a.voice.bar.index - b.voice.bar.index || a.displayStart - b.displayStart));
+const beats = computed(() =>
+    props.api.score.tracks[props.track].staves[0].bars.flatMap((bar) => bar.voices.flatMap((voice) => voice.beats.filter((beat) => beat.notes.length > 0))).sort((a, b) =>
+        a.voice.bar.index - b.voice.bar.index || a.displayStart - b.displayStart
+    )
+);
 
 /** The note to tap now. Between notes, the one before. */
 const placeBounds = computed(() => {
@@ -194,7 +197,7 @@ function chooseBeat(beat: model.Beat) {
     note.value = beat;
     const bar = beat.voice.bar;
     const length = bar.masterBar.calculateDuration();
-    emit("note", bar.index, length ? Math.max(0, Math.min(1, beat.playbackStart / length)) : 0);
+    emit("note", bar.index, length ? clamp(beat.playbackStart / length, 0, 1) : 0);
 }
 
 function choose(bar: number, extend: boolean, toggle: boolean) {
@@ -228,9 +231,7 @@ function pick(event: MouseEvent) {
     const y = event.clientY - rect.top;
     const lookup = props.api.boundsLookup;
     const beat = lookup?.getBeatAtPos(x, y);
-    const bar = beat?.voice.bar.index ?? lookup?.staffSystems.flatMap((system) => system.bars).find(({ realBounds: b }) =>
-        x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
-    )?.index;
+    const bar = beat?.voice.bar.index ?? lookup?.staffSystems.flatMap((system) => system.bars).find(({ realBounds: b }) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)?.index;
     if (picksNotes.value) {
         clearTimeout(clickTimer);
         if (event.detail === 2 && bar !== undefined) {
@@ -266,7 +267,7 @@ function key(event: KeyboardEvent) {
         const length = picksNotes.value ? beats.value.length : props.count;
         if (!length) return;
         const index = picksNotes.value ? beats.value.indexOf(note.value!) : current.value;
-        const next = key === "Home" ? 0 : key === "End" ? length - 1 : Math.max(0, Math.min(length - 1, index + (forward ? 1 : -1)));
+        const next = key === "Home" ? 0 : key === "End" ? length - 1 : clamp(index + (forward ? 1 : -1), 0, length - 1);
         if (picksNotes.value) chooseBeat(beats.value[next]);
         else choose(next, shiftKey, toggle);
         const bounds = highlights.value.at(-1);
@@ -315,8 +316,23 @@ function toggleMulti() {
 </template>
 
 <style scoped lang="scss">
-.selection-layer { position: absolute; inset: 0; cursor: pointer; z-index: 4; }
-.alias { position: absolute; pointer-events: none; padding: 1px 5px; background: var(--surface); color: var(--ink); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.selection-layer {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    z-index: 4;
+}
+.alias {
+    position: absolute;
+    pointer-events: none;
+    padding: 1px 5px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: .75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .pin {
     position: absolute;
     transform: translate(-50%, -100%);
@@ -411,8 +427,31 @@ function toggleMulti() {
 .dot.edited {
     background: #4d9fe8;
 }
-.selection-layer i { position: absolute; pointer-events: none; background: #3697eb38; outline: 2px solid #3697eb; border-radius: 4px; }
-.selection-layer .place { background: #d9a44155; outline-color: #d9a441; }
-.selection-layer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.selection-tools { position: sticky; bottom: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; background: var(--surface); color: var(--ink); }
+.selection-layer i {
+    position: absolute;
+    pointer-events: none;
+    background: #3697eb38;
+    outline: 2px solid #3697eb;
+    border-radius: 4px;
+}
+.selection-layer .place {
+    background: #d9a44155;
+    outline-color: #d9a441;
+}
+.selection-layer:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+.selection-tools {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    background: var(--surface);
+    color: var(--ink);
+}
 </style>

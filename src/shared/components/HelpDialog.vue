@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-/** A question mark that opens what would be too much text next to the controls. */
-defineProps<{ title: string }>();
+/** A question mark that opens what would be too much text next to the controls. `large` next to tabs. */
+defineProps<{ title: string; large?: boolean }>();
 const dialog = ref<HTMLDialogElement>();
 </script>
 
 <template>
-    <button class="btn help" type="button" :aria-label="`Help with ${title}`" :title="`Help with ${title}`" @click="dialog!.showModal()">
+    <button class="btn help" :class="{ large }" type="button" :aria-label="`Help with ${title}`" :title="`Help with ${title}`" @click="dialog!.showModal()">
         <font-awesome-icon icon="circle-question" />
     </button>
     <dialog ref="dialog" :aria-label="`Help with ${title}`" @keydown.stop @click.self="dialog!.close()">
@@ -25,6 +25,10 @@ const dialog = ref<HTMLDialogElement>();
     padding: 2px 6px;
     color: var(--accent);
     font-size: 1.05rem;
+}
+.help.large {
+    padding: 5px 9px;
+    font-size: 1.15rem;
 }
 .help:hover {
     background: var(--raised);

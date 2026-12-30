@@ -3,6 +3,7 @@
  * The lyrics over the track that is read, whichever it is (F05). Files keep them in
  * the track of the voice, and alphaTab only writes them there.
  */
+import { clamp } from "@/shared/math.ts";
 import type * as alphaTab from "@coderline/alphatab";
 
 type Beat = alphaTab.model.Beat;
@@ -73,7 +74,7 @@ export function placeLyrics(tracks: Track[], all: Track[]): Map<Beat, Syllable[]
         // The note that sounds when it is sung
         const under = beats.findLast(({ displayStart }) => displayStart <= beat.displayStart) ?? beats[0];
         if (under) {
-            const at = Math.max(0, Math.min(1, (beat.displayStart - under.displayStart) / (under.displayDuration || 1)));
+            const at = clamp((beat.displayStart - under.displayStart) / (under.displayDuration || 1), 0, 1);
             beat.lyrics?.forEach((text, line) => text.trim() && add(under, { text: text.trim(), line, at }));
         }
     }

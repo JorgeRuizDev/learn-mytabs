@@ -5,6 +5,7 @@
  * pitch-track.ts. A note is trusted when most of it has a clear pitch, and no longer when its line is not smooth:
  * a gap where the guitar is covered for a moment does not throw the whole note away.
  */
+import { clamp, upperMedian } from "@/shared/math.ts";
 import type { Flag, Note, Report } from "./pitch.ts";
 import { calibrate, EARLY_S, follow, type Followed, HOP_S, Spectrogram, type Wanted } from "./pitch-track.ts";
 
@@ -24,12 +25,6 @@ const MIN_TUNING_NOTES = 5;
 
 const finite = (v: number) => !Number.isNaN(v);
 
-function median(values: number[]): number {
-    if (!values.length) return NaN;
-    values.sort((a, b) => a - b);
-    return values[values.length >> 1];
-}
-
 /** Median of the first voiced points */
 function settle(values: Iterable<number>): number {
     const found: number[] = [];
@@ -37,12 +32,12 @@ function settle(values: Iterable<number>): number {
         if (finite(v)) found.push(v);
         if (found.length === 8) break;
     }
-    return median(found);
+    return upperMedian(found);
 }
 
 /** Short pieces apart from the rest: an echo, or another instrument louder for a moment */
 function dropStrays(curve: Float32Array): void {
-    const shortest = Math.max(6, Math.min(20, Math.floor(curve.length / 8)));
+    const shortest = clamp(Math.floor(curve.length / 8), 6, 20);
     let [from, points, last] = [0, 0, NaN];
     for (let i = 0; i <= curve.length; i++) {
         const v = i < curve.length ? curve[i] : Infinity;
@@ -300,10 +295,10 @@ function measure(note: Note, followed: Followed, audioEnd: number): Report {
     for (let i = length - 1; i >= 0 && lastPoints.length < 8; i--) {
         if (finite(trend[i])) lastPoints.push(trend[i]);
     }
-    const end = median(lastPoints);
+    const end = upperMedian(lastPoints);
     let peak = 0;
     for (let i = 1; i < length; i++) if (!finite(trend[peak]) || Math.abs(trend[i]) > Math.abs(trend[peak])) peak = i;
-    const peakStart = Math.max(0, Math.min(peak - 4, length - 9));
+    const peakStart = clamp(peak - 4, 0, length - 9);
     const top = settle(trend.subarray(peakStart, peakStart + 9));
     const bends = Math.abs(top - start) >= MIN_BEND;
     const releases = Math.abs(top - end) >= MIN_BEND;
@@ -443,6 +438,6 @@ export class Measurer {
             return report.flags.some((flag) => flag === "unreliable" || flag === "jumps" || flag === "bendUnwritten") ? [] : [report.startCents];
         });
         // The loudness was taken in the tuning of the tab: it is taken again in the one found
-        return found.length < MIN_TUNING_NOTES ? 0 : median(found);
+        return found.length < MIN_TUNING_NOTES ? 0 : upperMedian(found);
     }
 }

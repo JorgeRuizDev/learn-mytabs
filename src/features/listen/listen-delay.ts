@@ -2,6 +2,7 @@
  * Delay of the equipment (R44): from a sound of the app until it comes back through the input. One for each pair of
  * input and output, kept only in this device. It has nothing to do with the one of the cursor.
  */
+import { median } from "@/shared/math.ts";
 
 /** Between clicks, in ms. They are uneven so that a click cannot pass for the next one. */
 const GAPS = [430, 570, 490, 640, 450, 600, 520];
@@ -70,11 +71,6 @@ export function findPlayedDelay(beats: number[], attacks: number[]): PlayedDelay
         return "uneven";
     }
     return { ms: Math.max(0, ms), heard: best.length, leaks: false };
-}
-
-function median(values: number[]): number {
-    const sorted = [...values].sort((a, b) => a - b);
-    return (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2;
 }
 
 export interface Equipment {

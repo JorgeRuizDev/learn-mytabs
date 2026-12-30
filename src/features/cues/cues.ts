@@ -2,6 +2,7 @@
  * Cues (R51, R52, R61, R62): what they are, how they are edited and how they are written as text.
  * Plain data: no DOM, no player. `cue-plan.ts` works out when they sound.
  */
+import { clamp } from "@/shared/math.ts";
 import type { BarMap, PlayedBar } from "../player/bar-map.ts";
 import { TICKS_PER_QUARTER } from "../player/bar-map.ts";
 
@@ -106,7 +107,7 @@ export function withClicks(clicks: number): Pick<Cue, "clicks" | "lead"> {
 
 /** Beats of a bar, up to four, for the clicks of a new cue. */
 export function usualClicks(bar: Pick<PlayedBar, "numerator" | "denominator"> | undefined): number {
-    return bar ? Math.max(1, Math.min(4, Math.round((bar.numerator * TICKS_PER_WHOLE) / bar.denominator / beatLength(bar)))) : 4;
+    return bar ? clamp(Math.round((bar.numerator * TICKS_PER_WHOLE) / bar.denominator / beatLength(bar)), 1, 4) : 4;
 }
 
 export function speechOf(cue: Cue): string {
@@ -239,10 +240,12 @@ export function cueFromCandidate({ text, bar, position, track }: CueCandidate): 
 /** The candidates that the cues do not have yet. Importing the same file twice adds nothing. */
 export function newCandidates(candidates: CueCandidate[], cues: Cue[], trackNames: string[]): CueCandidate[] {
     const key = (text: string, bar: number, position: Fraction, track?: number) => JSON.stringify([text, bar, positionTicks(position), track ?? -1]);
-    const known = new Set(expandCues(cues).flatMap((cue) => {
-        const texts = [cueText(cue, cue.track === undefined ? "" : trackNames[cue.track]), ...(cue.source ? [cue.source] : [])];
-        return texts.map((text) => key(text, cue.bar, cue.position, cue.track));
-    }));
+    const known = new Set(
+        expandCues(cues).flatMap((cue) => {
+            const texts = [cueText(cue, cue.track === undefined ? "" : trackNames[cue.track]), ...(cue.source ? [cue.source] : [])];
+            return texts.map((text) => key(text, cue.bar, cue.position, cue.track));
+        }),
+    );
     return candidates.filter(({ text, bar, position, track }) => {
         const id = key(text, bar, position, track);
         return !known.has(id) && known.add(id);

@@ -2,6 +2,7 @@ import type { TrackExpression } from "../pitch/expression.ts";
 import type { StrumBook } from "../strum/strum.ts";
 import type { Cue } from "../cues/cues.ts";
 import { clipFormats, type Manifest, maxClipBytes, pack } from "./gpc.ts";
+import { saveFile } from "@/shared/download.ts";
 import { library } from "./library.ts";
 
 type Media = Manifest["media"][number] | Manifest["youtube"][number];
@@ -72,14 +73,6 @@ export async function openLocal(id: string) {
         youtubeList: data.youtube,
         dispose: () => audioList.forEach((media) => URL.revokeObjectURL(media.url)),
     };
-}
-
-export function saveFile(blob: Blob, filename: string) {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = filename;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
 export async function exportSong(id: string, packageFile: boolean) {

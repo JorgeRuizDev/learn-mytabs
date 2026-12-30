@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 /** What came of each note, under it on the tab (R48): rhythm and pitch apart, in words and not only with color. */
+import { clamp } from "@/shared/math.ts";
 import type { AlphaTabApi } from "@coderline/alphatab";
 import { cardOf } from "./listen-card.ts";
 import type { Comparison, Margins } from "./listen-match.ts";
@@ -64,7 +65,7 @@ export function setupListenMarks(container: HTMLElement, api: AlphaTabApi, margi
         card.hidden = false;
         const box = mark.element.getBoundingClientRect();
         const { offsetWidth: width, offsetHeight: height } = card;
-        const left = Math.max(8, Math.min(innerWidth - width - 8, box.left + box.width / 2 - width / 2));
+        const left = clamp(box.left + box.width / 2 - width / 2, 8, innerWidth - width - 8);
         const above = box.top - height - 8;
         card.style.left = `${left}px`;
         card.style.top = `${above >= 8 ? above : box.bottom + 8}px`;

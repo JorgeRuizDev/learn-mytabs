@@ -1,4 +1,5 @@
 /** What came of a lap (R50). In memory only: it is gone with the page. */
+import { median } from "@/shared/math.ts";
 import type { Comparison } from "./listen-match.ts";
 
 export interface Judged {
@@ -40,10 +41,7 @@ export interface LapSummary extends Count {
     bars: (Count & { bar: number })[];
 }
 
-function median(values: number[]): number | null {
-    const sorted = values.sort((a, b) => a - b);
-    return sorted.length ? (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2 : null;
-}
+const medianOrNull = (values: number[]) => (values.length ? median(values) : null);
 
 function count(judged: Judged[], extras: number): Count {
     const timings = judged.map(({ comparison }) => comparison.timing);
@@ -66,8 +64,8 @@ function count(judged: Judged[], extras: number): Count {
         shaped: techniques.filter(({ shape }) => shape === "good").length,
         lengths: rung.length,
         short: rung.filter(({ isShort }) => isShort).length,
-        medianMs: median(played.map(({ value }) => value)),
-        medianCents: median(pitches.map(({ value }) => value)),
+        medianMs: medianOrNull(played.map(({ value }) => value)),
+        medianCents: medianOrNull(pitches.map(({ value }) => value)),
     };
 }
 

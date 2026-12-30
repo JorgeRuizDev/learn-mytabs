@@ -3,15 +3,11 @@
  * The microphone or interface of the musician (R44, N10). Its samples go from the audio thread to a worker of this
  * browser and nowhere else. It is only opened when asked, and let go when it stops.
  */
+import { type Input, listInputs, missingSupport, openInput } from "../../audio/input.ts";
 import { clickClock } from "../player/count-in.ts";
 import type { Heard } from "./listen-detect.ts";
 import type { ListenMessage, ListenRequest } from "./listen-worker.ts";
 import workletUrl from "./listen-worklet.ts?worker&url";
-
-export interface Input {
-    id: string;
-    name: string;
-}
 
 /** Times in milliseconds of the audio clock, as they came in. */
 export interface CaptureEvents {
@@ -23,27 +19,7 @@ export interface CaptureEvents {
 }
 
 export class ListenError extends Error {}
-
-const REASONS: Record<string, string> = {
-    NotAllowedError: "The browser did not give access to the microphone. Allow it in the settings of this site and turn Listen on again.",
-    NotFoundError: "No microphone or interface was found. Connect one and try again.",
-    OverconstrainedError: "The input that was chosen is not connected. Choose another one.",
-    NotReadableError: "Another program is using the input. Close it and try again.",
-};
-
-/** Why there can be no microphone here, empty when there can. */
-export function missingSupport(): string {
-    if (!window.isSecureContext) {
-        return "The browser only gives the microphone to pages with HTTPS, or opened as localhost.";
-    }
-    return !navigator.mediaDevices?.getUserMedia || !("AudioWorkletNode" in window) ? "This browser cannot listen to a microphone." : "";
-}
-
-/** The names are empty until the microphone was allowed once. */
-export async function listInputs(): Promise<Input[]> {
-    const devices = await navigator.mediaDevices?.enumerateDevices() ?? [];
-    return devices.filter(({ kind, deviceId }) => kind === "audioinput" && deviceId).map(({ deviceId, label }, i) => ({ id: deviceId, name: label || `Input ${i + 1}` }));
-}
+export { type Input, listInputs, missingSupport };
 
 /** What the sound goes out through: the delay depends on it too. */
 export async function outputName(): Promise<string> {
@@ -95,20 +71,7 @@ export class Capture {
     async start(inputId: string, channel: number): Promise<boolean> {
         this.stop();
         const run = this.run;
-        const missing = missingSupport();
-        if (missing) {
-            throw new ListenError(missing);
-        }
-        let stream: MediaStream;
-        try {
-            stream = await navigator.mediaDevices.getUserMedia({
-                // Made for speech: they erase notes and change their level
-                audio: { deviceId: inputId ? { exact: inputId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
-            });
-        } catch (error) {
-            const name = error instanceof DOMException ? error.name : "";
-            throw new ListenError(REASONS[name] ?? `The input does not open: ${error instanceof Error ? error.message : error}`);
-        }
+        const stream = await openInput(inputId, "turn Listen on again", ListenError);
         const letGo = () => stream.getTracks().forEach((track) => track.stop());
         if (run !== this.run) {
             letGo();

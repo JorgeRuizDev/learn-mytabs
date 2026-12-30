@@ -5,6 +5,7 @@
  * alphaTab stretches a line of one pixel, which cannot have a border. This
  * handler gives the element its real size and only takes the positions from it.
  */
+import { clamp } from "@/shared/math.ts";
 import type * as alphaTab from "@coderline/alphatab";
 
 type BeatBounds = alphaTab.rendering.BeatBounds;
@@ -23,7 +24,7 @@ const TO_NEXT_BEAT = 1;
  */
 export function aim(from: number, next: number, duration: number, limit: number, isPassing: boolean): { x: number; duration: number } {
     const distance = Math.max(0, next - from);
-    const x = Math.max(from, Math.min(from + distance * (isPassing ? 2 : 1), limit));
+    const x = clamp(from + distance * (isPassing ? 2 : 1), from, limit);
     return { x, duration: distance ? (duration * (x - from)) / distance : 0 };
 }
 

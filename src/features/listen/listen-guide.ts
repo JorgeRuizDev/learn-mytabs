@@ -3,6 +3,7 @@
  * Listens to the musician while the music plays (F22): joins the input, what the score asks for and where the music is.
  * The page gives the score and draws the results.
  */
+import { clamp } from "@/shared/math.ts";
 import type { model } from "@coderline/alphatab";
 import { clickClock } from "../player/count-in.ts";
 import { chooseAudioInput, readAudioInput, watchAudioInput } from "../../audio/audio-input.ts";
@@ -101,13 +102,14 @@ function readSettings(): { inputId: string; channel: number; margins: Margins } 
     return {
         // Shared with the Tuner
         ...readAudioInput(),
-        margins: { ms: clamp(ms, 10, 120, DEFAULT_MARGINS.ms), cents: clamp(cents, 5, 50, DEFAULT_MARGINS.cents), share: clamp(share, 10, 50, DEFAULT_MARGINS.share) },
+        margins: { ms: numberWithin(ms, 10, 120, DEFAULT_MARGINS.ms), cents: numberWithin(cents, 5, 50, DEFAULT_MARGINS.cents), share: numberWithin(share, 10, 50, DEFAULT_MARGINS.share) },
     };
 }
 
-function clamp(value: unknown, min: number, max: number, usual: number): number {
+/** A stored number kept in its range, or the usual one if it is not a number */
+function numberWithin(value: unknown, min: number, max: number, usual: number): number {
     const number = Math.round(Number(value));
-    return value !== undefined && Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : usual;
+    return value !== undefined && Number.isFinite(number) ? clamp(number, min, max) : usual;
 }
 
 export function newListenState(): ListenState {
@@ -335,14 +337,14 @@ export class Listener {
 
     setMargins(margins: Partial<Margins>): void {
         const { ms, cents, share } = { ...this.state.margins, ...margins };
-        this.state.margins = { ms: clamp(ms, 10, 120, DEFAULT_MARGINS.ms), cents: clamp(cents, 5, 50, DEFAULT_MARGINS.cents), share: clamp(share, 10, 50, DEFAULT_MARGINS.share) };
+        this.state.margins = { ms: numberWithin(ms, 10, 120, DEFAULT_MARGINS.ms), cents: numberWithin(cents, 5, 50, DEFAULT_MARGINS.cents), share: numberWithin(share, 10, 50, DEFAULT_MARGINS.share) };
         this.matcher.margins = this.state.margins;
         this.save();
     }
 
     setDelay(ms: number): void {
         if (Number.isFinite(ms)) {
-            this.setEquipment({ delayMs: Math.max(0, Math.min(MAX_DELAY_MS, Math.round(ms * 10) / 10)), leaks: this.state.equipment?.leaks ?? true });
+            this.setEquipment({ delayMs: clamp(Math.round(ms * 10) / 10, 0, MAX_DELAY_MS), leaks: this.state.equipment?.leaks ?? true });
         }
     }
 

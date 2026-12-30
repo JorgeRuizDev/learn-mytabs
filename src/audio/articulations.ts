@@ -8,6 +8,7 @@
  * note arrives. It relies on internals of alphaTab 1.8.4, as `track-bus.ts`.
  */
 
+import { clamp } from "@/shared/math.ts";
 import { bentPitch, isDrawn, type Segment, shakenPitch } from "./finger-pitch.ts";
 
 export const PALM_MUTE = 1;
@@ -83,7 +84,7 @@ function slideOf(note: Note): number {
     const out = note.slideOutType ?? 0;
     // From 5 on, it is the pick that scrapes the string
     if (note.hasBend || note.beat.hasWhammyBar || !(note.slideInType || (out && out < 5))) return 0;
-    const to = (from: Note) => 32 + Math.max(-29, Math.min(29, (from.slideTarget?.realValue ?? from.realValue ?? 0) - (from.realValue ?? 0)));
+    const to = (from: Note) => 32 + clamp((from.slideTarget?.realValue ?? from.realValue ?? 0) - (from.realValue ?? 0), -29, 29);
     const isJoined = (from: Note) => from.slideOutType === 1 || from.slideOutType === 2;
     const end = isJoined(note) ? to(note) : out === 3 ? SLIDE_UP : out === 4 ? SLIDE_DOWN : 0;
     // The note where a legato slide ends is not picked, so its own slide belongs to this one

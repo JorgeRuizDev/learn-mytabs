@@ -16,7 +16,8 @@ const change = (command: Command, value: number) => !props.control.reason && emi
     <div class="control value-control" :class="{ disabled: control.reason }" role="group" :aria-label="control.label" @contextmenu="contextMenu">
         <div class="steps">
             <button type="button" class="step" :aria-label="control.less" :disabled="!!control.reason" @click="change(control.step, -1)">−</button>
-            <button type="button" class="configure" :class="{ expanded }" :aria-label="'Configure ' + control.label" :aria-expanded="expanded" @click="$emit('configure')"><i class="arrow" aria-hidden="true"></i></button>
+            <button type="button" class="configure" :class="{ expanded }" :aria-label="'Configure ' + control.label" :aria-expanded="expanded"
+                @click="$emit('configure')"><i class="arrow" aria-hidden="true"></i></button>
             <button type="button" class="step" :aria-label="control.more" :disabled="!!control.reason" @click="change(control.step, 1)">+</button>
         </div>
         <div class="fields">
@@ -29,7 +30,8 @@ const change = (command: Command, value: number) => !props.control.reason && emi
             </div>
             <span class="caption" aria-hidden="true">{{ control.label }}</span>
         </div>
-        <ControlHelp v-if="!expanded" :action="control.reason || 'Write the ' + control.label.toLowerCase()" :label="control.label" :shortcut="control.shortcut" :settings-key="control.settingsKey" configurable />
+        <ControlHelp v-if="!expanded" :action="control.reason || 'Write the ' + control.label.toLowerCase()" :label="control.label" :shortcut="control.shortcut" :settings-key="control.settingsKey"
+            configurable />
     </div>
 </template>
 

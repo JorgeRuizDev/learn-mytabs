@@ -5,6 +5,9 @@
  * alphaTab only counts one bar, and only with the synthesizer, so every source
  * uses this one. The clicks are scheduled on the audio clock, not with timers.
  */
+import { audioContext } from "@/audio/context.ts";
+import { clamp } from "@/shared/math.ts";
+
 export const MAX_COUNT_IN_BARS = 8;
 
 export interface CountInSettings {
@@ -22,7 +25,7 @@ export function readCountIn(enabled: unknown, saved: { bars?: unknown; lapMode?:
 
 export function clampCountInBars(value: unknown): number {
     const bars = Math.round(Number(value));
-    return Number.isFinite(bars) ? Math.min(MAX_COUNT_IN_BARS, Math.max(1, bars)) : 1;
+    return Number.isFinite(bars) ? clamp(bars, 1, MAX_COUNT_IN_BARS) : 1;
 }
 
 /** Resolve the settings to bars. Without an initial count-in there is none between laps. */
@@ -227,7 +230,7 @@ class WebAudioClock implements ClickClock {
     async ready(): Promise<void> {
         try {
             if (!this.context) {
-                this.context = new AudioContext();
+                this.context = audioContext();
                 this.output = this.context.createGain();
                 this.output.gain.value = this.level;
                 this.output.connect(this.context.destination);

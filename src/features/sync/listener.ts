@@ -4,6 +4,7 @@
  * YouTube gives no sound to the page, so it is captured from the tab as it plays, at normal speed: only the
  * pieces that are needed, in memory, and nothing of it is kept or sent.
  */
+import { clamp } from "@/shared/math.ts";
 import type { Piece } from "../pitch/pitch.ts";
 import type { Listener } from "./auto-sync.ts";
 import type { MediaReading } from "../../audio/media-click.ts";
@@ -273,7 +274,7 @@ export class TabListener implements Listener {
                 lastMs = ms;
             }
             const position = origin.value === null ? -1 : now - origin.value;
-            if (position >= 0) onHeard(Math.max(0, Math.min(seconds, position / 1000 - from)));
+            if (position >= 0) onHeard(clamp(position / 1000 - from, 0, seconds));
             if (state === "stopped" && origin.value !== null) break;
             if (position >= end) break;
             if (now - begin > START_TIMEOUT_MS + (seconds + LEAD_S) * 1000) throw new ListenError("The video does not play. Press play in the video once, and try again.");

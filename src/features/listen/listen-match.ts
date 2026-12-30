@@ -2,6 +2,8 @@
  * Puts what was heard next to what was written (R48, R49). Times are milliseconds of one clock, already without
  * the delay of the equipment. Rhythm and pitch are told apart, and what cannot be judged is never a mistake.
  */
+import { hzOf } from "@/shared/music/pitch.ts";
+import { clamp } from "@/shared/math.ts";
 import { centsBetween } from "./listen-detect.ts";
 import type { TechniqueVerdict } from "./listen-technique.ts";
 
@@ -26,7 +28,7 @@ export interface Margins {
 
 /** The margin of a note this far from the closest one, in ms */
 export function marginFor(margins: Margins, interval: number): number {
-    return Math.max(5, Math.min(margins.ms, Number.isFinite(interval) ? interval * margins.share / 100 : Infinity));
+    return clamp(Number.isFinite(interval) ? interval * margins.share / 100 : Infinity, 5, margins.ms);
 }
 
 export type Unjudged =
@@ -235,7 +237,7 @@ export class Matcher {
             slot.timing = { state: "unjudged", reason: target.noRhythm };
             slot.pitch = { state: "unjudged", reason: target.noRhythm };
         } else if (attack) {
-            const cents = attack.hz !== null && target.midi !== null ? centsBetween(attack.hz, 440 * 2 ** ((target.midi - 69) / 12)) : null;
+            const cents = attack.hz !== null && target.midi !== null ? centsBetween(attack.hz, hzOf(target.midi)) : null;
             // The app cannot have played it: it has the pitch of the target, and the app has not
             const isTheirs = !this.leak || (cents !== null && Math.abs(cents) <= OTHER_NOTE_CENTS && this.isSilentAt(attack.at, target.midi!));
             if (isTheirs) {

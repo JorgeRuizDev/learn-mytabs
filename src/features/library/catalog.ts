@@ -1,7 +1,8 @@
 /**
  * What the library knows of each arrangement and how it searches, filters and sorts it (R01-R04, N05).
- * It has no dependencies, so opening the library does not load the score engine (N15).
+ * It only needs the names of the notes, so opening the library does not load the score engine (N15).
  */
+import { noteName } from "@/shared/music/pitch.ts";
 export const levels = ["beginner", "intermediate", "advanced"] as const;
 export type Level = typeof levels[number];
 
@@ -63,11 +64,6 @@ export function family(track: CatalogTrack): Family {
     if (track.program >= 32 && track.program <= 39) return "bass";
     if (track.program <= 7 || (track.program >= 16 && track.program <= 23)) return "keys";
     return "other";
-}
-
-const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-export function noteName(note: number): string {
-    return noteNames[note % 12] + (Math.floor(note / 12) - 1);
 }
 
 /** Standard tuning by number of strings, highest string first */

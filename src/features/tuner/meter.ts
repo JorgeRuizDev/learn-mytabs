@@ -3,12 +3,12 @@
  * Hears the microphone or interface while the tuner is open, and nothing else. Nothing is kept or sent:
  * each reading is a window of the last samples, and it is forgotten after its note was read.
  */
-import { missingSupport } from "../listen/listen-capture.ts";
+import { openInput } from "../../audio/input.ts";
 import { readPitch } from "../listen/listen-detect.ts";
 
 export { Steady } from "./steady.ts";
 
-export { listInputs, missingSupport } from "../listen/listen-capture.ts";
+export { listInputs, missingSupport } from "../../audio/input.ts";
 
 /** Two cycles of a low B of a bass need about 65 ms */
 const WINDOW_S = 0.085;
@@ -22,13 +22,6 @@ export interface Reading {
 }
 
 export class TunerError extends Error {}
-
-const REASONS: Record<string, string> = {
-    NotAllowedError: "The browser did not give access to the microphone. Allow it in the settings of this site and try again.",
-    NotFoundError: "No microphone or interface was found. Connect one and try again.",
-    OverconstrainedError: "The input that was chosen is not connected. Choose another one.",
-    NotReadableError: "Another program is using the input. Close it and try again.",
-};
 
 /** The input as long as the tuner is open */
 export class Meter {
@@ -50,20 +43,7 @@ export class Meter {
     async start(inputId: string, channel: number, onLost: () => void): Promise<boolean> {
         this.stop();
         const run = this.run;
-        const missing = missingSupport();
-        if (missing) {
-            throw new TunerError(missing);
-        }
-        let stream: MediaStream;
-        try {
-            stream = await navigator.mediaDevices.getUserMedia({
-                // Made for speech: they erase notes and change their level
-                audio: { deviceId: inputId ? { exact: inputId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
-            });
-        } catch (error) {
-            const name = error instanceof DOMException ? error.name : "";
-            throw new TunerError(REASONS[name] ?? `The input does not open: ${error instanceof Error ? error.message : error}`);
-        }
+        const stream = await openInput(inputId, "try again", TunerError);
         if (run !== this.run) {
             stream.getTracks().forEach((track) => track.stop());
             return false;

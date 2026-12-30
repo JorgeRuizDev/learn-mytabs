@@ -5,6 +5,7 @@
  * Without a rise, as with distortion, it is a sudden change of the spectrum.
  * It is dated at the sample where it starts, however long it takes to notice it. No DOM and no clock here.
  */
+import { clamp } from "@/shared/math.ts";
 import { Flux } from "./listen-flux.ts";
 
 export interface Attack {
@@ -94,7 +95,7 @@ function similarity(samples: Float32Array, lag: number): number {
 /** Offset of the top of a parabola through three points, from -0.5 to 0.5, and its height. */
 function top(before: number, middle: number, after: number): { offset: number; value: number } {
     const bend = before - 2 * middle + after;
-    const offset = bend < 0 ? Math.max(-0.5, Math.min(0.5, (before - after) / (2 * bend))) : 0;
+    const offset = bend < 0 ? clamp((before - after) / (2 * bend), -0.5, 0.5) : 0;
     return { offset, value: middle - ((before - after) * offset) / 4 };
 }
 

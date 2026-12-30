@@ -1,3 +1,4 @@
+import { clamp } from "@/shared/math.ts";
 import type { TickRange } from "./bar-map.ts";
 
 /** alphaTab tells its position in steps. Between them the cursor goes on, but not for longer than this. */
@@ -16,6 +17,6 @@ export class HeardTick {
             this.last = { tick, at: now };
         }
         const guess = tick + (Math.min(now - this.last.at, MAX_GUESS_MS) - latency) * rate;
-        return rate ? Math.max(range?.startTick ?? 0, Math.min(guess, range?.endTick ?? Infinity)) : tick;
+        return rate ? clamp(guess, range?.startTick ?? 0, range?.endTick ?? Infinity) : tick;
     }
 }

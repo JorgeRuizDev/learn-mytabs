@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { MUSIC_FONT_SOURCES } from "../../../shared/music/font.ts";
 import * as alphaTab from "@coderline/alphatab";
 import { AlphaTabApi, type model } from "@coderline/alphatab";
@@ -65,7 +66,7 @@ function selectTrack(index: number) {
 
 function selectBar(number: number, note?: number) {
     const start = firstBar.value;
-    bar.value = Math.max(1, Math.min(inspection.bars, Math.round(number)));
+    bar.value = clamp(Math.round(number), 1, inspection.bars);
     selectedNote.value = note;
     if (start !== firstBar.value) render();
 }

@@ -3,6 +3,7 @@
  * What is seen over a mark of Listen (R48): where the attack fell in its margin, how far the pitch was, and the
  * note as it sounded over the one written, with its bend and its length.
  */
+import { clamp } from "@/shared/math.ts";
 import { type Comparison, type Margins, REACH_MS } from "./listen-match.ts";
 import { CURVE_STEP_MS, type Heard } from "./listen-technique.ts";
 
@@ -28,7 +29,7 @@ function svg(tag: string, attributes: Record<string, string | number>): SVGEleme
 function scale(value: number | null, margin: number, range: number, label: string): HTMLElement {
     const row = element("div", "card-row");
     const picture = svg("svg", { viewBox: `0 0 ${SCALE_WIDTH} 18`, width: SCALE_WIDTH, height: 18, "aria-hidden": "true" });
-    const x = (v: number) => SCALE_WIDTH / 2 + Math.max(-1, Math.min(1, v / range)) * (SCALE_WIDTH / 2 - 6);
+    const x = (v: number) => SCALE_WIDTH / 2 + clamp(v / range, -1, 1) * (SCALE_WIDTH / 2 - 6);
     picture.append(
         svg("line", { x1: 4, x2: SCALE_WIDTH - 4, y1: 9, y2: 9, class: "axis" }),
         svg("rect", { x: x(-margin), width: x(margin) - x(-margin), y: 4, height: 10, rx: 2, class: "band" }),

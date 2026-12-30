@@ -4,7 +4,7 @@
  * where alphaTab writes "TAB". From them the tuning can be read at any point.
  */
 import type * as alphaTab from "@coderline/alphatab";
-import { noteName } from "../library/catalog.ts";
+import { noteName } from "@/shared/music/pitch.ts";
 
 /** What is used of the internal parts of alphaTab. If they change, "TAB" is written again. */
 interface Glyph {

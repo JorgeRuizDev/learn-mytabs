@@ -17,6 +17,7 @@
  * It relies on internals of alphaTab 1.8.4. `test/track-bus_test.ts` runs it
  * against the real synthesizer, so an update that breaks them does not go unseen.
  */
+import { clamp } from "@/shared/math.ts";
 import { ArticulationTable } from "./articulations.ts";
 import { DrumKit } from "./drums.ts";
 import { Notes } from "./notes.ts";
@@ -178,7 +179,7 @@ interface Bus {
  * from the center, so nothing is lost at the ends.
  */
 export function panGains(pan: number, samplePan = 0): [left: number, right: number] {
-    const position = Math.min(1, Math.max(-1, pan + 2 * samplePan * (1 - Math.abs(pan))));
+    const position = clamp(pan + 2 * samplePan * (1 - Math.abs(pan)), -1, 1);
     return [Math.sqrt((1 - position) / 2), Math.sqrt((1 + position) / 2)];
 }
 

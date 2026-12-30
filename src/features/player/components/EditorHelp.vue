@@ -1,21 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
+import HelpDialog from "../../../shared/components/HelpDialog.vue";
 import type { Section } from "../gpc-editor.ts";
 
+/** The help of each section of the project editor */
 const props = defineProps<{ section: Section }>();
-const dialog = ref<HTMLDialogElement>();
 const title = computed(() => ({ youtube: "YouTube", cues: "Cues", pitch: "Pitch", strumming: "Strumming" })[props.section]);
 </script>
 
 <template>
-    <button class="btn help" type="button" :aria-label="`Help with ${title}`" :title="`Help with ${title}`" @click="dialog!.showModal()">
-        <font-awesome-icon icon="circle-question" />
-    </button>
-    <dialog ref="dialog" :aria-label="`Help with ${title}`" @keydown.stop>
-        <header>
-            <strong>{{ title }}</strong>
-            <button type="button" class="btn-close" aria-label="Close help" @click="dialog!.close()"></button>
-        </header>
+    <HelpDialog :title="title" large>
         <template v-if="section === 'youtube'">
             <p><strong>Listen.</strong> It plays a few parts of the video, finds the beats of the tab in them and places the marks. It can also measure how the bends, vibrato and tremolo of the track were played. The Pitch button shows them while rehearsing. If a song was recorded without a click, it needs to listen to more. Check the marks with Listen to mark.</p>
             <p><strong>Tap sync.</strong> Move the video to a few seconds before the song starts and press Tap. Tap about 8 beats, drum hits or notes of a riff, with the space bar or the button. Then do the same with the last section: the score gives the rest. Tap other sections only if they sound off.</p>
@@ -42,24 +36,5 @@ const title = computed(() => ({ youtube: "YouTube", cues: "Cues", pitch: "Pitch"
             </template>
         </template>
         <p><strong>Save</strong> keeps the changes. History restores a saved version for editing. The history is temporary and can be lost on reload.</p>
-    </dialog>
+    </HelpDialog>
 </template>
-
-<style scoped>
-.help { flex: none; color: var(--accent); font-size: 1.15rem; padding: 5px 9px; }
-.help:hover { background: var(--raised); color: var(--ink); }
-dialog {
-    width: 460px;
-    max-width: calc(100vw - 24px);
-    max-height: 85dvh;
-    border: 1px solid var(--edge);
-    border-radius: 8px;
-    padding: 18px;
-    background: var(--surface);
-    color: var(--ink);
-}
-dialog::backdrop { background: rgb(0 0 0 / 65%); }
-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
-p { line-height: 1.5; margin-bottom: 12px; }
-p:last-child { margin-bottom: 0; }
-</style>

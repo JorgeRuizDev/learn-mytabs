@@ -14,7 +14,6 @@ import {
     levels,
     matchingTracks,
     normalize,
-    noteName,
     searchText,
     type Sort,
     sortEntries,
@@ -23,6 +22,7 @@ import {
     tuningLabel,
     tuningsOf,
 } from "./catalog.ts";
+import { noteName } from "@/shared/music/pitch.ts";
 import { adoptGuests, guestSongs, syncState } from "./sync.ts";
 import { saveOrder } from "./order.ts";
 import { shownLists as lists } from "./shown-lists.ts";

@@ -2,7 +2,8 @@
 import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
 import { chooseAudioInput, readAudioInput, watchAudioInput } from "../../src/audio/audio-input.ts";
 import { Steady } from "../../src/features/tuner/steady.ts";
-import { centsFrom, closestString, hzOf, readTunerSettings, saveTunerSettings, spell, targetHz, tuningOfSong, TUNINGS } from "../../src/features/tuner/tunings.ts";
+import { hzOf } from "../../src/shared/music/pitch.ts";
+import { centsFrom, closestString, readTunerSettings, saveTunerSettings, spell, targetHz, tuningOfSong, TUNINGS } from "../../src/features/tuner/tunings.ts";
 
 const standard = TUNINGS.find(({ id }) => id === "standard")!;
 const cents = (hz: number, by: number) => hz * 2 ** (by / 1200);

@@ -6,6 +6,7 @@
  * missing bends and jumps that were never played. So each bar is tried a bit earlier and later, and it keeps
  * the place where its notes sound as they are written, as long as the bars around it agree.
  */
+import { mean } from "@/shared/math.ts";
 import type { Note, Report } from "../pitch/pitch.ts";
 
 /** Seconds a bar is moved by in each try */
@@ -58,11 +59,12 @@ export async function realign(placed: Placed[], analyze: (notes: Note[]) => Prom
     });
     const groups = [...byGroup.keys()];
     const members = [...byGroup.values()];
-    const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+    // 0 for a piece without bars
+    const meanOf = (values: number[]) => (values.length ? mean(values) : 0);
     const steps = Array.from({ length: 2 * STEPS + 1 }, (_, i) => i - STEPS);
 
     // How well each bar sounds at each step. Null where it falls out of its piece.
-    const scores: (number | null)[][] = members.map((list) => steps.map((step) => step === 0 ? mean(list.map((i) => fitness(base[i]))) : null));
+    const scores: (number | null)[][] = members.map((list) => steps.map((step) => step === 0 ? meanOf(list.map((i) => fitness(base[i]))) : null));
     /** What each note sounds like at each step */
     const heard = placed.map(() => new Map<number, number>());
     base.forEach((report, i) => heard[i].set(0, fitness(report)));
@@ -80,7 +82,7 @@ export async function realign(placed: Placed[], analyze: (notes: Note[]) => Prom
             // Only the score survives a trial. Release the curves before the next shift.
             const values = (await analyze(notes as Note[])).map(fitness);
             values.forEach((value, k) => heard[list[k]].set(step, value));
-            scores[g][step + STEPS] = mean(values);
+            scores[g][step + STEPS] = meanOf(values);
         }
     }
 

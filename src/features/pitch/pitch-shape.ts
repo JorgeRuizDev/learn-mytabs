@@ -2,6 +2,7 @@
  * How a measured note is drawn and corrected: a few points joined smoothly, with a vibrato over them.
  * The kept curve is made again from that shape, so it has no jumps, holes or wrong octaves.
  */
+import { clamp, median } from "@/shared/math.ts";
 import { CURVE_MS, differences, MAX_CURVE, type MeasuredNote } from "./expression.ts";
 
 /** Milliseconds from the start of the note, and cents over the fret */
@@ -34,14 +35,8 @@ export function lengthOf(note: Pick<MeasuredNote, "durationMs" | "curve">): numb
     return Math.max(CURVE_MS * 2, note.durationMs ?? note.curve.length * CURVE_MS);
 }
 
-const clampCents = (cents: number) => Math.max(-MAX_CENTS, Math.min(MAX_CENTS, cents));
+const clampCents = (cents: number) => clamp(cents, -MAX_CENTS, MAX_CENTS);
 const ease = (a: number) => a * a * (3 - 2 * a);
-
-function median(values: number[]): number {
-    const sorted = [...values].sort((a, b) => a - b);
-    const middle = sorted.length >> 1;
-    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
 
 /**
  * The readings that can be trusted: wrong octaves folded back or dropped, single spikes dropped, short holes
@@ -80,7 +75,7 @@ export function cleanCurve(curve: (number | null)[]): (number | null)[] {
 
 /** The keys in order, inside the note, far enough apart, with the ends at 0 and at the length. */
 export function tidyKeys(keys: Key[], length: number): Key[] {
-    const sorted = keys.map(([ms, cents]): Key => [Math.max(0, Math.min(length, Math.round(ms))), Math.round(clampCents(cents))]).sort((a, b) => a[0] - b[0]);
+    const sorted = keys.map(([ms, cents]): Key => [clamp(Math.round(ms), 0, length), Math.round(clampCents(cents))]).sort((a, b) => a[0] - b[0]);
     const tidy: Key[] = [];
     for (const key of sorted) {
         const last = tidy.at(-1);
@@ -122,7 +117,7 @@ export function shapeAt(shape: Shape, ms: number): number {
 
 /** A point every CURVE_MS, as kept in the project */
 export function renderShape(shape: Shape, length: number): number[] {
-    const count = Math.min(MAX_CURVE, Math.max(2, Math.round(length / CURVE_MS)));
+    const count = clamp(Math.round(length / CURVE_MS), 2, MAX_CURVE);
     return Array.from({ length: count }, (_, i) => Math.round(clampCents(shapeAt(shape, i * CURVE_MS))));
 }
 
@@ -237,7 +232,7 @@ export function estimateShape(note: MeasuredNote): Shape {
     const found = estimateVibrato(clean, (t) => keysAt(shape.keys, t), from, releaseAt);
     const vibrato = found ?? (note.vibrato ? { hz: note.vibrato.hz, cents: note.vibrato.cents } : null);
     if (vibrato && releaseAt - from >= FADE_IN_MS + FADE_OUT_MS) shape.vibrato = { from, to: releaseAt, ...vibrato };
-    if (note.tremolo) shape.tremolo = { hz: Number(Math.min(30, Math.max(0.1, note.tremolo.hz)).toFixed(1)), db: Number(Math.min(60, Math.max(0, note.tremolo.db)).toFixed(1)) };
+    if (note.tremolo) shape.tremolo = { hz: Number(clamp(note.tremolo.hz, 0.1, 30).toFixed(1)), db: Number(clamp(note.tremolo.db, 0, 60).toFixed(1)) };
     return shape;
 }
 
@@ -270,13 +265,13 @@ export function applyShape(note: MeasuredNote, shape: Shape): MeasuredNote {
     if (last + 1 < keys.length && Math.abs(peak - end) >= MIN_BEND / 2) result.release = [keys[last][0], keys[last + 1][0]];
     if (shape.vibrato && shape.vibrato.cents >= 1 && shape.vibrato.to > shape.vibrato.from) {
         result.vibrato = {
-            from: Math.max(0, Math.min(60000, Math.round(shape.vibrato.from))),
-            to: Math.max(0, Math.min(60000, Math.round(shape.vibrato.to))),
-            hz: Number(Math.min(30, Math.max(0.1, shape.vibrato.hz)).toFixed(1)),
-            cents: Math.round(Math.min(600, Math.max(1, shape.vibrato.cents))),
+            from: clamp(Math.round(shape.vibrato.from), 0, 60000),
+            to: clamp(Math.round(shape.vibrato.to), 0, 60000),
+            hz: Number(clamp(shape.vibrato.hz, 0.1, 30).toFixed(1)),
+            cents: Math.round(clamp(shape.vibrato.cents, 1, 600)),
         };
     }
-    if (shape.tremolo) result.tremolo = { hz: Number(Math.min(30, Math.max(0.1, shape.tremolo.hz)).toFixed(1)), db: Number(Math.min(60, Math.max(0, shape.tremolo.db)).toFixed(1)) };
+    if (shape.tremolo) result.tremolo = { hz: Number(clamp(shape.tremolo.hz, 0.1, 30).toFixed(1)), db: Number(clamp(shape.tremolo.db, 0, 60).toFixed(1)) };
     return result;
 }
 
@@ -286,7 +281,7 @@ export function moveKey(shape: Shape, index: number, ms: number, cents: number, 
     const isEnd = index === 0 || index === keys.length - 1;
     const low = index === 0 ? 0 : keys[index - 1][0] + MIN_GAP_MS;
     const high = index === keys.length - 1 ? length : keys[index + 1][0] - MIN_GAP_MS;
-    keys[index] = [isEnd ? keys[index][0] : Math.round(Math.max(low, Math.min(high, ms))), Math.round(clampCents(cents))];
+    keys[index] = [isEnd ? keys[index][0] : Math.round(clamp(ms, low, high)), Math.round(clampCents(cents))];
     return { ...shape, keys };
 }
 
@@ -313,10 +308,10 @@ export function withVibrato(shape: Shape, change: Partial<NonNullable<Shape["vib
     }
     const base = shape.vibrato ?? { from: shape.keys.length > 2 ? shape.keys[2][0] : 0, to: length, hz: 5.5, cents: 20 };
     const next = { ...base, ...change };
-    next.from = Math.max(0, Math.min(length - FADE_IN_MS, Math.round(next.from)));
-    next.to = Math.max(next.from + FADE_IN_MS, Math.min(length, Math.round(next.to)));
-    next.hz = Number(Math.min(VIBRATO_HZ[1], Math.max(VIBRATO_HZ[0], next.hz)).toFixed(1));
-    next.cents = Math.round(Math.min(200, Math.max(2, next.cents)));
+    next.from = clamp(Math.round(next.from), 0, length - FADE_IN_MS);
+    next.to = clamp(Math.round(next.to), next.from + FADE_IN_MS, length);
+    next.hz = Number(clamp(next.hz, VIBRATO_HZ[0], VIBRATO_HZ[1]).toFixed(1));
+    next.cents = Math.round(clamp(next.cents, 2, 200));
     return { ...shape, vibrato: next };
 }
 
@@ -326,7 +321,7 @@ export function withTremolo(shape: Shape, change: Partial<NonNullable<Shape["tre
         return rest;
     }
     const next = { hz: 8, db: 6, ...shape.tremolo, ...change };
-    return { ...shape, tremolo: { hz: Number(Math.min(30, Math.max(1, next.hz)).toFixed(1)), db: Number(Math.min(60, Math.max(0.5, next.db)).toFixed(1)) } };
+    return { ...shape, tremolo: { hz: Number(clamp(next.hz, 1, 30).toFixed(1)), db: Number(clamp(next.db, 0.5, 60).toFixed(1)) } };
 }
 
 /** Points where the readings were thrown away by cleanCurve: wrong octaves and spikes */

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 /**
@@ -18,7 +19,7 @@ const emit = defineEmits<{ pin: [index: number]; seek: [ms: number] }>();
 
 const totalTicks = computed(() => props.bars.at(-1)?.end || 1);
 const totalMs = computed(() => Math.max(props.durationMs, ...props.pins.map(({ ms }) => ms + 1000), 1000));
-const percent = (part: number, whole: number) => `${Math.max(0, Math.min(100, (part / whole) * 100))}%`;
+const percent = (part: number, whole: number) => `${clamp((part / whole) * 100, 0, 100)}%`;
 
 const barLabels = computed(() => {
     const step = Math.max(1, Math.ceil(props.bars.length / 14));

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { defineComponent, type PropType } from "vue";
 import { MIN_MARKS, parseMarks, resolveMarks, type StoredSync, type SyncMark } from "../sync-map.ts";
 import { type BarMap, routeOf } from "../../player/bar-map.ts";
@@ -34,13 +35,16 @@ export default defineComponent({
     emits: ["preview", "stop", "confirm", "close", "draft", "listen", "select", "play", "unpin", "roll", "halt", "audition", "point"],
     data() {
         // A new video has a zero offset, but no user mark at 00:00.
-        const marks = this.media.syncMethod === "advanced" ? parseMarks(this.media.advancedSync).marks :
-            this.direct && !this.media.simpleSync ? [] : [{ bar: 0, pass: 0, position: 0, ms: this.media.simpleSync }];
+        const marks = this.media.syncMethod === "advanced"
+            ? parseMarks(this.media.advancedSync).marks
+            : this.direct && !this.media.simpleSync
+            ? []
+            : [{ bar: 0, pass: 0, position: 0, ms: this.media.simpleSync }];
         return { marks, next: { bar: this.firstBar, pass: 0, position: 0 }, hasListened: false, needsPass: false, videoOffsets, listening: -1, dismissed: false, isFine: false };
     },
     computed: {
         activeIndex(): number {
-            return Math.max(0, Math.min(this.selectedIndex, this.marks.length - 1));
+            return clamp(this.selectedIndex, 0, this.marks.length - 1);
         },
         selectedMark(): SyncMark | undefined {
             return this.marks[this.activeIndex];
@@ -92,7 +96,7 @@ export default defineComponent({
         },
         positionOf(mark: Omit<SyncMark, "ms">, beat: number): number {
             const bar = barOfMark(this.bars, mark);
-            return bar ? Math.min(1, Math.max(0, ((beat - 1) * beatTicks(bar)) / (bar.end - bar.start))) : 0;
+            return bar ? clamp(((beat - 1) * beatTicks(bar)) / (bar.end - bar.start), 0, 1) : 0;
         },
         edit(mark: Partial<SyncMark>, field: "bar" | "pass" | "beat" | "seconds", text: string) {
             const value = Number(text);
@@ -187,128 +191,132 @@ export default defineComponent({
         <TapSync v-if="direct" :marks="marks" :bars="bars" :tracks="tracks" :tap-time="tapTime" :is-previewing="isPreviewing"
             @marks="replace" @stop="$emit('stop')" @halt="$emit('halt')" @point="$emit('point', $event)"
             @roll="(from, rate) => $emit('roll', from, rate)" @audition="(window, ms, rate) => $emit('audition', window, ms, rate)" />
-        <button v-if="direct" type="button" class="btn btn-secondary btn-sm fine" :aria-expanded="isFine" @click="isFine = !isFine">Fine adjustment · {{ marks.length }} {{ marks.length === 1 ? "mark" : "marks" }}</button>
+        <button v-if="direct" type="button" class="btn btn-secondary btn-sm fine" :aria-expanded="isFine"
+            @click="isFine = !isFine">Fine adjustment · {{ marks.length }} {{ marks.length === 1 ? "mark" : "marks" }}</button>
         <div v-show="!direct || isFine">
-        <p class="hint" v-if="direct">Select a note and press Mark now. Double-click a bar to play from there.</p>
-        <p class="hint" v-else>Choose a time, select a note and press Mark now.</p>
-        <p class="warning" v-if="changedBar !== null" role="status">
+            <p class="hint" v-if="direct">Select a note and press Mark now. Double-click a bar to play from there.</p>
+            <p class="hint" v-else>Choose a time, select a note and press Mark now.</p>
+            <p class="warning" v-if="changedBar !== null" role="status">
             The score changed around bar {{ changedBar + 1 }}. Check the marks from there on, and the earlier ones if you added or removed bars.
         </p>
 
-        <div class="next">
-            <label>Bar <NumberField class="form-control" min="1" :max="bars.barCount" :value="next.bar + 1" @commit='edit(next, "bar", $event)' /></label>
-            <label v-if="hasRepeats && (note || needsPass)">Pass
+            <div class="next">
+                <label>Bar <NumberField class="form-control" min="1" :max="bars.barCount" :value="next.bar + 1" @commit='edit(next, "bar", $event)' /></label>
+                <label v-if="hasRepeats && (note || needsPass)">Pass
                 <select class="form-select" :value="needsPass ? '' : next.pass" @change="next.pass = Number(($event.target as HTMLSelectElement).value); needsPass = false">
                     <option value="" disabled>Choose</option>
                     <option v-for="i in bars.bars.filter(item => item.index === next.bar).length" :key="i" :value="i - 1">{{ i }}</option>
                 </select>
             </label>
-            <label v-else-if="hasRepeats">Pass <NumberField class="form-control" min="1" :value="next.pass + 1" @commit='edit(next, "pass", $event)' /></label>
-            <label>Beat <NumberField class="form-control" min="1" step="any" :value="beatOf(next)" @commit='edit(next, "beat", $event)' /></label>
-            <button type="button" class="btn btn-primary" :disabled="needsPass || !barOfMark(bars, next)" @click="markNow()">Mark now</button>
-        </div>
+                <label v-else-if="hasRepeats">Pass <NumberField class="form-control" min="1" :value="next.pass + 1" @commit='edit(next, "pass", $event)' /></label>
+                <label>Beat <NumberField class="form-control" min="1" step="any" :value="beatOf(next)" @commit='edit(next, "beat", $event)' /></label>
+                <button type="button" class="btn btn-primary" :disabled="needsPass || !barOfMark(bars, next)" @click="markNow()">Mark now</button>
+            </div>
 
-        <table>
-            <thead v-if="!direct">
-                <tr>
-                    <th scope="col">Bar</th>
-                    <th scope="col" v-if="hasRepeats">Pass</th>
-                    <th scope="col">Beat</th>
-                    <th scope="col">Seconds</th>
-                    <td></td>
-                </tr>
-            </thead>
-            <tbody>
-                <tr v-for="(mark, i) in marks" :key="i" :class="{ affected: changedBar !== null && mark.bar >= changedBar, selected: direct && activeIndex === i }"
-                    @click="direct && $emit('select', i)" @focusin="direct && $emit('select', i)">
-                    <td v-if="direct" class="mark-radio">
-                        <input type="radio" class="form-check-input" name="sync-mark" :checked="activeIndex === i" :aria-label="`Select mark ${i + 1}`" @change="$emit('select', i)" />
-                    </td>
-                    <td>
-                        <span v-if="direct">Bar</span>
-                        <NumberField class="form-control" min="1" :aria-label="`Bar of mark ${i + 1}`" :value="mark.bar + 1" @commit='edit(mark, "bar", $event)' />
-                    </td>
-                    <td v-if="hasRepeats">
-                        <span v-if="direct">Pass</span>
-                        <NumberField class="form-control" min="1" :aria-label="`Pass of mark ${i + 1}`" :value="mark.pass + 1" @commit='edit(mark, "pass", $event)' />
-                    </td>
-                    <td>
-                        <span v-if="direct">Beat</span>
-                        <NumberField class="form-control" min="1" step="any" :aria-label="`Beat of mark ${i + 1}`" :value="beatOf(mark)" @commit='edit(mark, "beat", $event)' />
-                    </td>
-                    <td>
-                        <span v-if="direct">Video (s)</span>
-                        <NumberField class="form-control time" step="0.001" :aria-label="`Seconds of mark ${i + 1}`" :value="mark.ms / 1000" @commit='edit(mark, "seconds", $event)' />
-                    </td>
-                    <td><button type="button" class="btn btn-secondary" :aria-label="`Delete mark ${i + 1}`" @click.stop="remove(mark)">×</button></td>
-                    <td v-if="direct" class="mark-actions">
-                        <button type="button" class="btn btn-primary" @click="listen(mark, i)">{{ isPreviewing && listening === i ? "Stop" : "Listen to mark" }}</button>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+            <table>
+                <thead v-if="!direct">
+                    <tr>
+                        <th scope="col">Bar</th>
+                        <th scope="col" v-if="hasRepeats">Pass</th>
+                        <th scope="col">Beat</th>
+                        <th scope="col">Seconds</th>
+                        <td></td>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="(mark, i) in marks" :key="i" :class="{ affected: changedBar !== null && mark.bar >= changedBar, selected: direct && activeIndex === i }"
+                        @click="direct && $emit('select', i)" @focusin="direct && $emit('select', i)">
+                        <td v-if="direct" class="mark-radio">
+                            <input type="radio" class="form-check-input" name="sync-mark" :checked="activeIndex === i" :aria-label="`Select mark ${i + 1}`" @change="$emit('select', i)" />
+                        </td>
+                        <td>
+                            <span v-if="direct">Bar</span>
+                            <NumberField class="form-control" min="1" :aria-label="`Bar of mark ${i + 1}`" :value="mark.bar + 1" @commit='edit(mark, "bar", $event)' />
+                        </td>
+                        <td v-if="hasRepeats">
+                            <span v-if="direct">Pass</span>
+                            <NumberField class="form-control" min="1" :aria-label="`Pass of mark ${i + 1}`" :value="mark.pass + 1" @commit='edit(mark, "pass", $event)' />
+                        </td>
+                        <td>
+                            <span v-if="direct">Beat</span>
+                            <NumberField class="form-control" min="1" step="any" :aria-label="`Beat of mark ${i + 1}`" :value="beatOf(mark)" @commit='edit(mark, "beat", $event)' />
+                        </td>
+                        <td>
+                            <span v-if="direct">Video (s)</span>
+                            <NumberField class="form-control time" step="0.001" :aria-label="`Seconds of mark ${i + 1}`" :value="mark.ms / 1000" @commit='edit(mark, "seconds", $event)' />
+                        </td>
+                        <td><button type="button" class="btn btn-secondary" :aria-label="`Delete mark ${i + 1}`" @click.stop="remove(mark)">×</button></td>
+                        <td v-if="direct" class="mark-actions">
+                            <button type="button" class="btn btn-primary" @click="listen(mark, i)">{{ isPreviewing && listening === i ? "Stop" : "Listen to mark" }}</button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
 
-        <!-- The actions of the selection, under it on the score -->
-        <Teleport v-if="direct && !dismissed && (pinned ? selectedMark : isFine && note)" defer to="#score-popover">
-            <div class="score-popover rehearsal-dark" role="dialog" :aria-label="pinned && selectedMark ? `Mark ${activeIndex + 1}` : 'New mark'">
-                <div class="pop-header">
-                    <strong
-                        v-if="pinned && selectedMark">Mark · bar {{ selectedMark.bar + 1 }}<template v-if="hasRepeats">, pass {{ selectedMark.pass + 1 }}</template>, beat {{ beatOf(selectedMark) }}</strong>
-                    <strong v-else>Bar {{ next.bar + 1 }}, beat {{ beatOf(next) }}</strong>
-                    <button type="button" class="btn-close btn-close-white" aria-label="Close" @click='dismissed = true; $emit("unpin")'></button>
-                </div>
-                <template v-if="pinned && selectedMark">
-                    <div class="pop-time">{{ timeOf(selectedMark.ms) }}</div>
-                    <div class="pop-steps" role="group" :aria-label="`Video adjustment for mark ${activeIndex + 1} in milliseconds`">
-                        <button v-for="ms in [-50, -10, 10, 50]" :key="ms" type="button" class="btn btn-secondary"
-                            :aria-label="`Video ${ms < 0 ? 'earlier' : 'later'} by ${Math.abs(ms)} ms for mark ${activeIndex + 1}`"
-                            @click="nudge(ms)">{{ ms < 0 ? "−" : "+" }}{{ Math.abs(ms) }}</button>
+            <!-- The actions of the selection, under it on the score -->
+            <Teleport v-if="direct && !dismissed && (pinned ? selectedMark : isFine && note)" defer to="#score-popover">
+                <div class="score-popover rehearsal-dark" role="dialog" :aria-label="pinned && selectedMark ? `Mark ${activeIndex + 1}` : 'New mark'">
+                    <div class="pop-header">
+                        <strong
+                            v-if="pinned && selectedMark">Mark · bar {{ selectedMark.bar + 1 }}<template v-if="hasRepeats">, pass {{ selectedMark.pass + 1 }}</template>, beat {{ beatOf(selectedMark) }}</strong>
+                        <strong v-else>Bar {{ next.bar + 1 }}, beat {{ beatOf(next) }}</strong>
+                        <button type="button" class="btn-close btn-close-white" aria-label="Close" @click='dismissed = true; $emit("unpin")'></button>
                     </div>
-                    <div class="pop-actions">
-                        <button type="button" class="btn btn-primary" @click="listen(selectedMark, activeIndex)">{{ isPreviewing && listening === activeIndex ? "Stop" : "Listen to mark" }}</button>
-                        <button type="button" class="btn btn-secondary danger" @click="remove(selectedMark)">Delete</button>
-                    </div>
-                    <p class="pop-hint">Alt + ← / → moves it 10 ms. The note stays in place.</p>
-                </template>
-                <template v-else>
-                    <label v-if="hasRepeats && needsPass" class="pop-pass">Pass
+                    <template v-if="pinned && selectedMark">
+                        <div class="pop-time">{{ timeOf(selectedMark.ms) }}</div>
+                        <div class="pop-steps" role="group" :aria-label="`Video adjustment for mark ${activeIndex + 1} in milliseconds`">
+                            <button v-for="ms in [-50, -10, 10, 50]" :key="ms" type="button" class="btn btn-secondary"
+                                :aria-label="`Video ${ms < 0 ? 'earlier' : 'later'} by ${Math.abs(ms)} ms for mark ${activeIndex + 1}`"
+                                @click="nudge(ms)">{{ ms < 0 ? "−" : "+" }}{{ Math.abs(ms) }}</button>
+                        </div>
+                        <div class="pop-actions">
+                            <button type="button" class="btn btn-primary"
+                                @click="listen(selectedMark, activeIndex)">{{ isPreviewing && listening === activeIndex ? "Stop" : "Listen to mark" }}</button>
+                            <button type="button" class="btn btn-secondary danger" @click="remove(selectedMark)">Delete</button>
+                        </div>
+                        <p class="pop-hint">Alt + ← / → moves it 10 ms. The note stays in place.</p>
+                    </template>
+                    <template v-else>
+                        <label v-if="hasRepeats && needsPass" class="pop-pass">Pass
                         <select class="form-select form-select-sm" value="" @change="next.pass = Number(($event.target as HTMLSelectElement).value); needsPass = false">
                             <option value="" disabled>Choose</option>
                             <option v-for="i in bars.bars.filter(item => item.index === next.bar).length" :key="i" :value="i - 1">{{ i }}</option>
                         </select>
                     </label>
-                    <div class="pop-actions">
-                        <button type="button" class="btn btn-primary" :disabled="needsPass || !barOfMark(bars, next)" @click="markNow()">Mark now <kbd>M</kbd></button>
-                        <button type="button" class="btn btn-secondary" @click='$emit("play", next.bar)'>Play from the bar</button>
-                    </div>
-                    <p class="pop-hint">Press Mark now on the beat while the video plays. The next bar is then ready.</p>
-                </template>
+                        <div class="pop-actions">
+                            <button type="button" class="btn btn-primary" :disabled="needsPass || !barOfMark(bars, next)" @click="markNow()">Mark now <kbd>M</kbd></button>
+                            <button type="button" class="btn btn-secondary" @click='$emit("play", next.bar)'>Play from the bar</button>
+                        </div>
+                        <p class="pop-hint">Press Mark now on the beat while the video plays. The next bar is then ready.</p>
+                    </template>
+                </div>
+            </Teleport>
+            <div v-if="!direct" class="buttons" role="group" aria-label="Move all the marks">
+                <span>Move all</span>
+                <button v-for="ms in [-50, -10, 10, 50]" :key="ms" type="button" class="btn btn-secondary btn-sm" @click="shift(ms)">{{ ms > 0 ? "+" : "−" }}{{ Math.abs(ms) }} ms</button>
             </div>
-        </Teleport>
-        <div v-if="!direct" class="buttons" role="group" aria-label="Move all the marks">
-            <span>Move all</span>
-            <button v-for="ms in [-50, -10, 10, 50]" :key="ms" type="button" class="btn btn-secondary btn-sm" @click="shift(ms)">{{ ms > 0 ? "+" : "−" }}{{ Math.abs(ms) }} ms</button>
-        </div>
 
-        <ul class="problems" v-if="!direct && problems.length > 0" role="status">
-            <li v-for="problem in problems" :key="problem">{{ problem }}</li>
-        </ul>
+            <ul class="problems" v-if="!direct && problems.length > 0" role="status">
+                <li v-for="problem in problems" :key="problem">{{ problem }}</li>
+            </ul>
 
-        <div v-if="!direct" class="buttons" role="group" aria-label="Listen with the click">
-            <span>Listen</span>
-            <button type="button" class="btn btn-secondary" :disabled="problems.length > 0" @click="preview(0)">Start</button>
-            <button type="button" class="btn btn-secondary" :disabled="problems.length > 0" @click="preview(0.5)">Middle</button>
-            <button type="button" class="btn btn-secondary" :disabled="problems.length > 0" @click="preview(1)">End</button>
-            <button type="button" class="btn btn-secondary" v-if="isPreviewing" @click='$emit("stop")'>Stop</button>
-        </div>
+            <div v-if="!direct" class="buttons" role="group" aria-label="Listen with the click">
+                <span>Listen</span>
+                <button type="button" class="btn btn-secondary" :disabled="problems.length > 0" @click="preview(0)">Start</button>
+                <button type="button" class="btn btn-secondary" :disabled="problems.length > 0" @click="preview(0.5)">Middle</button>
+                <button type="button" class="btn btn-secondary" :disabled="problems.length > 0" @click="preview(1)">End</button>
+                <button type="button" class="btn btn-secondary" v-if="isPreviewing" @click='$emit("stop")'>Stop</button>
+            </div>
 
-        <button v-if="!direct" type="button" class="btn btn-primary w-100" :disabled="problems.length > 0 || !hasListened" @click='$emit("confirm", resolved.marks)'>Confirm</button>
-        <p class="hint" v-if="!direct && problems.length === 0 && !hasListened">Listen to the click over the recording before confirming.</p>
+            <button v-if="!direct" type="button" class="btn btn-primary w-100" :disabled="problems.length > 0 || !hasListened" @click='$emit("confirm", resolved.marks)'>Confirm</button>
+            <p class="hint" v-if="!direct && problems.length === 0 && !hasListened">Listen to the click over the recording before confirming.</p>
         </div>
     </div>
 </template>
 
 <style scoped lang="scss">
+@use "../../../shared/styles/popover.scss" as *;
+
 .sync-editor {
     width: 100%;
     min-width: 0;
@@ -352,7 +360,10 @@ export default defineComponent({
 }
 
 .direct {
-    table, tbody { display: block; }
+    table,
+    tbody {
+        display: block;
+    }
     tr {
         display: flex;
         align-items: end;
@@ -363,41 +374,46 @@ export default defineComponent({
         border: 1px solid var(--line);
         border-radius: 6px;
         cursor: pointer;
-        &.selected { background: var(--soft-accent); border-color: var(--accent); }
-        &:hover:not(.selected) { background: var(--raised); }
+        &.selected {
+            background: var(--soft-accent);
+            border-color: var(--accent);
+        }
+        &:hover:not(.selected) {
+            background: var(--raised);
+        }
     }
-    td { padding: 0; }
-    td span { font-size: .8rem; color: var(--muted); }
-    .mark-radio { align-self: center; }
-    .form-check-input { margin: 0; cursor: pointer; }
-    .form-control { width: 54px; }
-    .time { width: 84px; }
+    td {
+        padding: 0;
+    }
+    td span {
+        font-size: .8rem;
+        color: var(--muted);
+    }
+    .mark-radio {
+        align-self: center;
+    }
+    .form-check-input {
+        margin: 0;
+        cursor: pointer;
+    }
+    .form-control {
+        width: 54px;
+    }
+    .time {
+        width: 84px;
+    }
     .mark-actions {
         flex: 1 1 100%;
-        .btn { padding: 4px 10px; font-size: .85rem; }
+        .btn {
+            padding: 4px 10px;
+            font-size: .85rem;
+        }
     }
 }
 
 .score-popover {
-    position: absolute;
-    top: 0;
-    left: 0;
-    transform: translateX(-50%);
-    width: 290px;
-    max-width: calc(100vw - 24px);
-    box-sizing: border-box;
-    padding: 10px 12px 12px;
-    border: 1px solid var(--edge);
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
-    font-size: .9rem;
+    @include score-popover(290px);
     .pop-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
         margin-bottom: 8px;
     }
     .pop-time {
@@ -461,8 +477,17 @@ export default defineComponent({
     padding: 6px 10px 8px;
     background: var(--surface);
     border-top: 1px solid var(--edge);
-    span { grid-column: 1 / -1; font-size: .85rem; color: var(--accent); }
-    .btn { min-height: 34px; padding: 4px 2px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+    span {
+        grid-column: 1 / -1;
+        font-size: .85rem;
+        color: var(--accent);
+    }
+    .btn {
+        min-height: 34px;
+        padding: 4px 2px;
+        font-size: .9rem;
+        font-variant-numeric: tabular-nums;
+    }
 }
 
 table {
@@ -489,9 +514,16 @@ table {
 }
 
 @media (max-width: 740px) {
-    .header, .hint { margin-bottom: 4px; }
-    .next { gap: 5px; }
-    .next .form-control { width: 60px; }
+    .header,
+    .hint {
+        margin-bottom: 4px;
+    }
+    .next {
+        gap: 5px;
+    }
+    .next .form-control {
+        width: 60px;
+    }
 }
 .warning,
 .problems {

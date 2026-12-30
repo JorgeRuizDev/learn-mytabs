@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
+import { useClickOutside } from "@/shared/composables/useClickOutside.ts";
 import NumberField from "../../shared/components/NumberField.vue";
 import { MAX_LATENCY_MS } from "../player/cursor-delay.ts";
 import { SHORTCUT_HELP } from "../player/shortcuts.ts";
@@ -28,14 +29,9 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const valueOf = (event: Event) => (event.target as HTMLSelectElement).value;
 
 const panel = ref<HTMLElement>();
-function closeOutside({ target }: PointerEvent) {
-    if (target instanceof Element && !panel.value?.contains(target) && !target.closest(".settings-button:not(.tuner-button), .toolbar")) emit("close");
-}
-onMounted(() => {
-    document.addEventListener("pointerdown", closeOutside, true);
-    panel.value!.focus({ preventScroll: true });
-});
-onBeforeUnmount(() => document.removeEventListener("pointerdown", closeOutside, true));
+// The button that opened it closes it by itself
+useClickOutside(panel, ".settings-button:not(.tuner-button), .toolbar", () => emit("close"));
+onMounted(() => panel.value!.focus({ preventScroll: true }));
 </script>
 
 <template>

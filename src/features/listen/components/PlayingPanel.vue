@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { computed } from "vue";
 import { marginFor } from "../listen-match.ts";
 import { MAX_DELAY_MS } from "../listen-delay.ts";
 import type { ListenState, Measure } from "../listen-guide.ts";
 import DelayLane from "./DelayLane.vue";
-import HelpDialog from "./HelpDialog.vue";
+import HelpDialog from "../../../shared/components/HelpDialog.vue";
 import LapSummary from "./LapSummary.vue";
 import NumberField from "../../../shared/components/NumberField.vue";
 
@@ -38,7 +39,7 @@ const marginExample = computed(() => {
 });
 const valueOf = (event: Event) => (event.target as HTMLSelectElement).value;
 /** From -60 dB to full scale */
-const shown = computed(() => Math.max(0, Math.min(100, 100 + (100 / 60) * 20 * Math.log10(Math.max(props.state.level, 1e-6)))));
+const shown = computed(() => clamp(100 + (100 / 60) * 20 * Math.log10(Math.max(props.state.level, 1e-6)), 0, 100));
 const signal = computed(() => ({
     silent: "No signal. Play a note, and check the input and its cable.",
     good: "The signal is good.",
@@ -141,7 +142,6 @@ const signal = computed(() => ({
 </template>
 
 <style scoped lang="scss">
-
 @use "../../rehearsal/panel";
 
 .problem,

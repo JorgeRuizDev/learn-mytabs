@@ -92,7 +92,8 @@ function mix(change: () => void) {
         </template>
 
         <template v-else-if="panel === 'countIn'">
-            <button type="button" class="switch" :aria-pressed="countIn.enabled" @click="updateCountIn({ enabled: !countIn.enabled })">Count in <span>{{ countIn.enabled ? "On" : "Off" }}</span></button>
+            <button type="button" class="switch" :aria-pressed="countIn.enabled"
+                @click="updateCountIn({ enabled: !countIn.enabled })">Count in <span>{{ countIn.enabled ? "On" : "Off" }}</span></button>
             <div class="field">
                 <label for="countInBars">Bars before starting</label>
                 <NumberField id="countInBars" class="form-control" min="0" :max="MAX_COUNT_IN_BARS" step="1" :value="countIn.enabled ? countIn.bars : 0" @commit="setBars" />
@@ -107,14 +108,16 @@ function mix(change: () => void) {
         </template>
 
         <template v-else-if="panel === 'metronome'">
-            <button type="button" class="switch" :aria-pressed="metronome" :disabled="!!metronomeReason" @click="$emit('toggleMetronome')">Metronome <span>{{ metronome ? "On" : "Off" }}</span></button>
+            <button type="button" class="switch" :aria-pressed="metronome" :disabled="!!metronomeReason"
+                @click="$emit('toggleMetronome')">Metronome <span>{{ metronome ? "On" : "Off" }}</span></button>
             <p v-if="metronomeReason">{{ metronomeReason }}</p>
             <div class="label" id="subdivisionLabel">Beat division</div>
             <div class="choices" role="group" aria-labelledby="subdivisionLabel">
                 <button v-for="value in SUBDIVISIONS" :key="value" type="button" :title="SUBDIVISION_HINTS[value]" :aria-pressed="metronomeStyle.subdivision === value"
                     @click="updateStyle({ subdivision: value })">{{ SUBDIVISION_NAMES[value] }}</button>
             </div>
-            <button type="button" class="switch" :aria-pressed="metronomeStyle.accent" @click="updateStyle({ accent: !metronomeStyle.accent })">Accent each new bar <span>{{ metronomeStyle.accent ? "On" : "Off" }}</span></button>
+            <button type="button" class="switch" :aria-pressed="metronomeStyle.accent"
+                @click="updateStyle({ accent: !metronomeStyle.accent })">Accent each new bar <span>{{ metronomeStyle.accent ? "On" : "Off" }}</span></button>
             <p>The first beat of a bar sounds louder and higher; the clicks between beats, softer.</p>
             <label class="level" for="clickLevel">Metronome and lead-in <strong>{{ mixer.metronome }}%</strong></label>
             <input id="clickLevel" type="range" min="0" :max="FULL_VOLUME" :value="mixer.metronome" @input="mix(() => mixer.setMetronome(valueOf($event)))" />
@@ -124,7 +127,8 @@ function mix(change: () => void) {
             <label class="level" for="everything">Everything <strong>{{ master }}%</strong></label>
             <input id="everything" type="range" min="0" :max="FULL_VOLUME" :value="master" @input="$emit('master', valueOf($event))" />
             <label class="level" for="instruments">All instruments <strong>{{ shownVolume(mixer.instruments) }}%</strong></label>
-            <input id="instruments" type="range" min="0" :max="FULL_VOLUME" :disabled="!!blocked" :value="shownVolume(mixer.instruments)" @input="mix(() => mixer.setInstruments(fromShownVolume(valueOf($event))))" />
+            <input id="instruments" type="range" min="0" :max="FULL_VOLUME" :disabled="!!blocked" :value="shownVolume(mixer.instruments)"
+                @input="mix(() => mixer.setInstruments(fromShownVolume(valueOf($event))))" />
             <label class="level" for="clickLevel">Metronome and lead-in <strong>{{ mixer.metronome }}%</strong></label>
             <input id="clickLevel" type="range" min="0" :max="FULL_VOLUME" :value="mixer.metronome" @input="mix(() => mixer.setMetronome(valueOf($event)))" />
             <template v-if="hasGuide">

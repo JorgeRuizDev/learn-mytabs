@@ -15,7 +15,10 @@ const { tracks } = importer.ScoreLoader.loadAlphaTex(
     ].join("\n"),
     new Settings(),
 );
-const read = (shown: number[]) => [...placeLyrics(shown.map((i) => tracks[i]), tracks)].map(([beat, syllables]) => [beat.voice.bar.staff.track.index, beat.voice.bar.index, beat.index, ...syllables.map(({ text, at }) => `${text}@${at}`)]);
+const read = (shown: number[]) =>
+    [...placeLyrics(shown.map((i) => tracks[i]), tracks)].map((
+        [beat, syllables],
+    ) => [beat.voice.bar.staff.track.index, beat.voice.bar.index, beat.index, ...syllables.map(({ text, at }) => `${text}@${at}`)]);
 
 Deno.test("each syllable goes over the note that sounds when it is sung", () => {
     assertEquals(read([0]), [

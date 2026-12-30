@@ -8,14 +8,14 @@ import {
     divisionOf,
     divisionsFor,
     fits,
-    type GuideStep,
-    patternFor,
-    patternText,
-    parsePattern,
     guideFor,
+    type GuideStep,
     MAX_PATTERNS,
     newPattern,
     parseBars,
+    parsePattern,
+    patternFor,
+    patternText,
     removePattern,
     strokes,
     type StrumAssignment,
@@ -186,7 +186,8 @@ export default defineComponent({
 
         <ul v-if="book.patterns.length">
             <li v-for="item in book.patterns" :key="item.id">
-                <button type="button" class="btn" :class='item.id === selected ? "btn-primary" : "btn-secondary"' :aria-pressed="item.id === selected" @click="selected = item.id">{{ item.name }}</button>
+                <button type="button" class="btn" :class='item.id === selected ? "btn-primary" : "btn-secondary"' :aria-pressed="item.id === selected"
+                    @click="selected = item.id">{{ item.name }}</button>
                 <span>{{ item.numerator }}/{{ item.denominator }} · {{ barsOf(item) }}</span>
             </li>
         </ul>
@@ -281,8 +282,13 @@ ul {
     padding: 12px;
     border-radius: 3px;
     background: var(--raised);
-    .sequence { display: block; margin-bottom: 8px; }
-    .sequence input { font-family: monospace; }
+    .sequence {
+        display: block;
+        margin-bottom: 8px;
+    }
+    .sequence input {
+        font-family: monospace;
+    }
 }
 
 .hint {

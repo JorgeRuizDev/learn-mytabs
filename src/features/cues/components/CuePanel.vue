@@ -1,11 +1,24 @@
 <script lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { defineComponent, type PropType } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import type { BarMap } from "../../player/bar-map.ts";
 import type { CueTiming } from "../cue-guide.ts";
 import {
-    type Cue, type CueCandidate, cueFromCandidate, cuePlacements, type LeadUnit, leadUnits, MAX_CUES, newCandidates, newCue, reduce, sortCues, usualClicks,
-    withClicks, withCuePlacements,
+    type Cue,
+    type CueCandidate,
+    cueFromCandidate,
+    cuePlacements,
+    type LeadUnit,
+    leadUnits,
+    MAX_CUES,
+    newCandidates,
+    newCue,
+    reduce,
+    sortCues,
+    usualClicks,
+    withClicks,
+    withCuePlacements,
 } from "../cues.ts";
 import { countOf } from "../../strum/strum.ts";
 import { DEFAULT_VOICE, voices } from "../../voice/voice-list.ts";
@@ -149,7 +162,11 @@ export default defineComponent({
                 return time.problem;
             }
             const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-            const where = time.leadMs === 0 ? "On its place" : time.startBar === null ? `${seconds(time.leadMs)} before, in the lead-in` : `From bar ${time.startBar}, beat ${Number(time.startBeat.toFixed(2))} · ${seconds(time.leadMs)} before`;
+            const where = time.leadMs === 0
+                ? "On its place"
+                : time.startBar === null
+                ? `${seconds(time.leadMs)} before, in the lead-in`
+                : `From bar ${time.startBar}, beat ${Number(time.startBeat.toFixed(2))} · ${seconds(time.leadMs)} before`;
             const length = this.cue.voice && time.voiceMs !== null ? ` · voice of ${seconds(time.voiceMs)}` : "";
             const spare = time.choice.sound === "voice" ? ` · ${seconds(time.leadMs - time.voiceMs!)} free` : "";
             return where + length + spare;
@@ -218,7 +235,7 @@ export default defineComponent({
         },
         setLead(value: string, unit = this.cue!.lead.unit) {
             const number = Number(value);
-            this.update({ lead: { value: Number.isFinite(number) ? Math.max(0, Math.min(64, number)) : this.cue!.lead.value, unit } });
+            this.update({ lead: { value: Number.isFinite(number) ? clamp(number, 0, 64) : this.cue!.lead.value, unit } });
         },
         /** The voice keeps its room before the clicks, unless the musician chose another moment. */
         setClicks(clicks: number) {
@@ -343,14 +360,16 @@ export default defineComponent({
             <label class="choice" v-for="(item, i) in found" :key="i"><input type="checkbox" class="form-check-input" v-model="item.isChosen" /> {{ item.bar + 1 }} · {{ item.text }}</label>
             <div class="actions">
                 <button class="btn btn-sm btn-primary" v-if="found.length" :disabled="!found.some(({ isChosen }) => isChosen)">Add chosen</button>
-                <label class="btn btn-sm btn-secondary">From another file…<input type="file" class="visually-hidden" aria-label="Score with cues" accept=".gp,.gpx,.gp3,.gp4,.gp5" @change="findIn($event.target as HTMLInputElement)" /></label>
+                <label
+                    class="btn btn-sm btn-secondary">From another file…<input type="file" class="visually-hidden" aria-label="Score with cues" accept=".gp,.gpx,.gp3,.gp4,.gp5" @change="findIn($event.target as HTMLInputElement)" /></label>
                 <button type="button" class="btn btn-sm btn-secondary" @click="found = null; notice = ''">Cancel</button>
             </div>
         </form>
 
         <form class="new-cue" @submit.prevent="add()">
             <input class="form-control" aria-label="New cue" placeholder="What comes, such as Chorus" maxlength="512" required v-model.trim="newLabel" />
-            <button class="btn btn-primary" :disabled="!newLabel">{{ selectedBars.length === 1 ? `Add at bar ${cursorBar + 1}` : selectedBars.length ? `Add to ${selectedBars.length} bars` : "Create cue" }}</button>
+            <button class="btn btn-primary"
+                :disabled="!newLabel">{{ selectedBars.length === 1 ? `Add at bar ${cursorBar + 1}` : selectedBars.length ? `Add to ${selectedBars.length} bars` : "Create cue" }}</button>
         </form>
 
         <div class="voice-needed" v-for="voice in needed" :key="voice.id">
@@ -415,10 +434,11 @@ export default defineComponent({
                                         <option v-for="voice in voices" :key="voice.id" :value="voice.id">{{ voice.name }}</option>
                                     </select></label>
                                 </template>
-                                <label class="wide">Your own recording<input type="file" class="form-control" accept=".mp3,.ogg,.m4a,.flac,.wav" @change="chooseClip($event.target as HTMLInputElement)" /></label>
+                                <label
+                                    class="wide">Your own recording<input type="file" class="form-control" accept=".mp3,.ogg,.m4a,.flac,.wav" @change="chooseClip($event.target as HTMLInputElement)" /></label>
                             </template>
 
-                            <label>Volume (%)<NumberField class="form-control" min="0" max="100" step="1" :value="cue.volume" @commit="update({ volume: Math.max(0, Math.min(100, Math.round(Number($event)))) })" /></label>
+                            <label>Volume (%)<NumberField class="form-control" min="0" max="100" step="1" :value="cue.volume" @commit="update({ volume: clamp(Math.round(Number($event)), 0, 100) })" /></label>
                             <label>Repeats<TextField class="form-control" placeholder="All" :value="cue.passes.join(', ')" title="Which times the bar is played by the written repeats: 1, 3" @commit="setTimes('passes', $event)" /></label>
                             <label>Laps<TextField class="form-control" placeholder="All" :value="cue.laps.join(', ')" title="Which laps of the loop: 1, 3" @commit="setTimes('laps', $event)" /></label>
                             <div class="wide checks">
@@ -490,32 +510,13 @@ export default defineComponent({
 </template>
 
 <style scoped lang="scss">
+@use "../../../shared/styles/popover.scss" as *;
+
 .score-popover {
-    position: absolute;
-    top: 0;
-    left: 0;
-    transform: translateX(-50%);
-    width: 300px;
-    max-width: calc(100vw - 24px);
-    box-sizing: border-box;
+    @include score-popover(300px);
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 12px 12px;
-    border: 1px solid var(--edge);
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
-    font-size: .9rem;
-    .pop-header {
-        display: flex;
-        align-items: center;
-
-
-        justify-content: space-between;
-        gap: 8px;
-    }
     .pop-field {
         display: flex;
         flex-direction: column;
@@ -689,7 +690,9 @@ dialog {
     background: var(--surface);
     border: 1px solid var(--edge);
     border-radius: 8px;
-    &::backdrop { background: rgb(0 0 0 / 65%); }
+    &::backdrop {
+        background: rgb(0 0 0 / 65%);
+    }
 }
 
 .editor,

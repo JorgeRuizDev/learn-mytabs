@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { clickClock } from "../../player/count-in.ts";
 import { MAX_DELAY_MS } from "../listen-delay.ts";
@@ -113,7 +114,7 @@ function drawLane(context: CanvasRenderingContext2D, width: number, height: numb
         const x = xOf(click);
         if (x < -20 || x > width + 20) return;
         const isCount = i < count;
-        const coming = Math.max(0, Math.min(1, (click - now) / AHEAD_MS));
+        const coming = clamp((click - now) / AHEAD_MS, 0, 1);
         const isPast = click < now;
         // It grows as it comes near, and goes away after the line
         const grow = isPast ? 1 : 0.7 + 0.3 * (1 - coming);

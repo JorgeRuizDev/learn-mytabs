@@ -4,6 +4,8 @@
  *
  * The cache stores 16-bit samples, using lossless compression where available.
  */
+import { existingCache, hasCaches } from "@/data/cache.ts";
+import { clamp } from "@/shared/math.ts";
 import type { StereoPiece } from "./listener.ts";
 
 const CACHE = "tabula-heard";
@@ -28,11 +30,9 @@ function read(url: string): Stored | null {
     return match ? { url, source: decodeURIComponent(match[1]), rate: Number(match[2]), time: Number(match[3]) / 1000, seconds: Number(match[4]) / 1000 } : null;
 }
 
-const isAvailable = () => typeof caches !== "undefined";
-
 function toBytes(channels: Float32Array[]): ArrayBuffer {
     const out = new Int16Array(channels.length * channels[0].length);
-    channels.forEach((data, c) => data.forEach((x, i) => out[c * data.length + i] = Math.round(Math.max(-1, Math.min(1, x)) * 32767)));
+    channels.forEach((data, c) => data.forEach((x, i) => out[c * data.length + i] = Math.round(clamp(x, -1, 1) * 32767)));
     return out.buffer;
 }
 
@@ -86,7 +86,7 @@ export class HeardStore {
     private constructor(private source: string, private rate: number, private stored: Stored[]) {}
 
     static async open(source: string, rate: number): Promise<HeardStore> {
-        if (!isAvailable()) return new HeardStore(source, rate, []);
+        if (!hasCaches()) return new HeardStore(source, rate, []);
         const keys = await (await caches.open(CACHE)).keys();
         return new HeardStore(source, rate, keys.flatMap(({ url }) => read(url) ?? []).filter((item) => item.source === source && item.rate === rate));
     }
@@ -121,7 +121,7 @@ export class HeardStore {
 
     /** It is not an error if the browser has no room: it is only heard again next time. */
     async put({ time, pcm, sides }: StereoPiece): Promise<void> {
-        if (!isAvailable() || !pcm.length) return;
+        if (!hasCaches() || !pcm.length) return;
         const channels = sides.length ? sides : [pcm];
         const seconds = pcm.length / this.rate;
         if (this.has(time, seconds)) return;
@@ -139,8 +139,8 @@ export class HeardStore {
 }
 
 export async function heardBytes(): Promise<number> {
-    if (!isAvailable() || !await caches.has(CACHE)) return 0;
-    const cache = await caches.open(CACHE);
+    const cache = await existingCache(CACHE);
+    if (!cache) return 0;
     let total = 0;
     for (const { url } of await cache.keys()) {
         const stored = read(url);
@@ -154,5 +154,5 @@ export async function heardBytes(): Promise<number> {
 }
 
 export async function clearHeard(): Promise<void> {
-    if (isAvailable()) await caches.delete(CACHE);
+    if (hasCaches()) await caches.delete(CACHE);
 }

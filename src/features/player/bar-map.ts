@@ -4,6 +4,7 @@
  * Ticks are alphaTab playback ticks (960 per quarter note), so a written repeat
  * takes one entry per pass. Everything here is plain data: no DOM, no player.
  */
+import { clamp } from "@/shared/math.ts";
 import type { RouteBar } from "../sync/sync-map.ts";
 
 export const TICKS_PER_QUARTER = 960;
@@ -117,7 +118,7 @@ export class BarMap {
 
     /** Move by whole bars from the tick. */
     step(tick: number, bars: number): PlayedBar | undefined {
-        const target = Math.max(0, Math.min(this.positionAt(tick) + bars, this.bars.length - 1));
+        const target = clamp(this.positionAt(tick) + bars, 0, this.bars.length - 1);
         return this.bars[target];
     }
 
@@ -179,7 +180,7 @@ export function loopLabel(map: BarMap, loop: LoopRange): string {
         }
         const beat = (bar.end - bar.start) / bar.numerator;
         const last = isEnd ? Math.ceil((ticks ?? Infinity) / beat - 0.001) : Math.floor((ticks ?? 0) / beat + 0.001) + 1;
-        return `${index + 1}.${Math.max(1, Math.min(bar.numerator, last))}`;
+        return `${index + 1}.${clamp(last, 1, bar.numerator)}`;
     };
     return `${place(loop.from, loop.start, false)}–${place(loop.to, loop.end, true)}`;
 }

@@ -5,6 +5,7 @@
  * What is tapped is a list of ticks in listening order: the beats, the hits of the drums or the notes of a
  * riff (tap-source.ts).
  */
+import { mean, upperMedian } from "@/shared/math.ts";
 import { resolveMarks, type SyncMark, type SyncPoint } from "./sync-map.ts";
 import { type BarMap, type PlayedBar, routeOf } from "../player/bar-map.ts";
 import { beatTicks, writtenClock } from "./media-map.ts";
@@ -105,7 +106,7 @@ export function matchTaps(targets: number[], clock: (tick: number) => number, fi
 /** How many times slower than written the recording goes. The middle value of the long stretches, 1 without them. */
 export function mediaRatio(points: SyncPoint[], clock: (tick: number) => number): number {
     const ratios = stretches(points, clock).filter(({ written }) => written >= LONG_MS).map(({ ratio }) => ratio);
-    return median(ratios) ?? 1;
+    return upperMedianOf(ratios) ?? 1;
 }
 
 function stretches(points: SyncPoint[], clock: (tick: number) => number) {
@@ -115,9 +116,7 @@ function stretches(points: SyncPoint[], clock: (tick: number) => number) {
     });
 }
 
-function median(values: number[]): number | undefined {
-    return [...values].sort((a, b) => a - b)[values.length >> 1];
-}
+const upperMedianOf = (values: number[]) => (values.length ? upperMedian(values) : undefined);
 
 /**
  * Marks of some taps. One is enough: over a few beats the tempo of the taps is a guess, and it is
@@ -164,7 +163,6 @@ export function takeOf(map: BarMap, targets: number[], first: number, taps: numb
  * unless it is clearly another one.
  */
 function fit(taps: { x: number; ms: number }[], expected: number) {
-    const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
     const centerX = mean(taps.map(({ x }) => x));
     const centerMs = mean(taps.map(({ ms }) => ms));
     const spread = taps.reduce((sum, { x }) => sum + (x - centerX) ** 2, 0);
@@ -223,7 +221,7 @@ export function sectionStates(map: BarMap, sections: TapSection[], points: SyncP
     const end = map.bars.at(-1)?.end ?? 0;
     const all = stretches(points.filter(({ tick }) => tick < end), writtenClock(map));
     // With few stretches there is nothing to compare with but the score, and other recordings are often a bit faster
-    const usual = all.length >= 3 ? median(all.map(({ ratio }) => ratio))! : 1;
+    const usual = all.length >= 3 ? upperMedianOf(all.map(({ ratio }) => ratio))! : 1;
     const limit = all.length >= 3 ? 0.04 : 0.08;
     const strange = all.filter(({ ratio, written }) => written >= LONG_MS && Math.abs(ratio / usual - 1) > limit + 60 / written);
     const hasMark = ({ start, end }: TapSection) => points.some(({ tick }) => tick >= start && tick < end);

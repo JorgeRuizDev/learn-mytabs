@@ -3,6 +3,7 @@
  * The sounds of the cues, ready before the music starts (R63).
  * What the voice says is kept in this browser and can be made again. A clip of the musician travels with the song.
  */
+import { cacheBytes } from "@/data/cache.ts";
 import type { CueVoice } from "../cues/cue-player.ts";
 import { type Cue, speechOf } from "../cues/cues.ts";
 import { DEFAULT_VOICE, MODEL_CACHE, modelUrl, voices } from "./voice-list.ts";
@@ -78,21 +79,6 @@ export async function removeVoice(voice: string): Promise<void> {
     const cache = await caches.open(MODEL_CACHE);
     await cache.delete(modelUrl(voice) + ".json");
     await cache.delete(modelUrl(voice));
-}
-
-async function cacheBytes(name: string, isCounted: (url: string) => boolean = () => true): Promise<number> {
-    // Opening a cache would create it
-    if (!("caches" in window) || !await caches.has(name)) {
-        return 0;
-    }
-    const cache = await caches.open(name);
-    let bytes = 0;
-    for (const request of await cache.keys()) {
-        if (isCounted(request.url)) {
-            bytes += (await (await cache.match(request))?.blob())?.size ?? 0;
-        }
-    }
-    return bytes;
 }
 
 /** Also counts a download that was cut */

@@ -76,7 +76,9 @@ export default defineComponent({
                 <span class="box">
                     <b class="accent" v-if="step.accent">&gt;</b>
                     <b v-if="step.stroke === 'muted'">×</b>
-                    <svg viewBox="0 0 24 24" v-else-if='step.stroke !== "none"'><path :d='step.stroke === "down" ? "M12 4v16M5 13l7 7 7-7" : "M12 20V4M5 11l7-7 7 7"' /></svg>
+                    <svg viewBox="0 0 24 24" v-else-if='step.stroke !== "none"'>
+                        <path :d='step.stroke === "down" ? "M12 4v16M5 13l7 7 7-7" : "M12 20V4M5 11l7-7 7 7"' />
+                    </svg>
                     <i v-else></i>
                     <small v-if='isMixed && step.from === "score" && step.stroke !== "none"'>GP</small>
                 </span>

@@ -1,13 +1,15 @@
 <script>
+import { clamp } from "@/shared/math.ts";
 import { MUSIC_FONT_SOURCES } from "../../shared/music/font.ts";
 import { APP_NAME } from "@/shared/brand.ts";
-import { Throttle, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../../app/app.js";
+import { convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock, Throttle } from "../../app/app.js";
 import { defineComponent, markRaw } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "../../app/icon.ts";
 import { library } from "../library/library.ts";
 import { inspectScore } from "../library/import-tab.ts";
-import { checkClip, editableFields, openLocal, saveFile, saveGpc, saveLocalSync } from "../library/files.ts";
+import { saveFile } from "@/shared/download.ts";
+import { checkClip, editableFields, openLocal, saveGpc, saveLocalSync } from "../library/files.ts";
 import { getKeySignature } from "../../shared/music/key-signature.ts";
 import { clickClock, countIn, planCountIn, readCountIn, resolveCountInBars, setCountInLevel, setGuideLevel } from "./count-in.ts";
 import { setupSelection } from "./selection.ts";
@@ -1977,9 +1979,7 @@ export default defineComponent({
             } else {
                 marks = parseMarks(media.advancedSync).marks;
                 if (media.route === undefined) {
-                    this.syncReason = this.isVideo
-                        ? "The metronome needs two or more marks in playback order."
-                        : "Check the sync marks and confirm them to use the metronome, in Audio, Sync marks.";
+                    this.syncReason = this.isVideo ? "The metronome needs two or more marks in playback order." : "Check the sync marks and confirm them to use the metronome, in Audio, Sync marks.";
                 } else {
                     this.changedBar = firstChangedBar(media.route, route);
                     if (this.changedBar !== null) {
@@ -2455,7 +2455,7 @@ export default defineComponent({
                 if (hasNotes) {
                     const bars = track.staves[0].bars;
                     // clamp target index between 0 and last bar index
-                    const targetIndex = Math.max(0, Math.min(i + offset, bars.length - 1));
+                    const targetIndex = clamp(i + offset, 0, bars.length - 1);
                     targetBar = bars[targetIndex];
                     break;
                 }
@@ -3023,7 +3023,6 @@ export default defineComponent({
             }
         },
 
-
         async audioYoutube(videoID) {
             this.selectedNote = null;
             this.currentAudio = "youtube-" + videoID;
@@ -3375,7 +3374,7 @@ export default defineComponent({
         },
 
         setTranspose(semitones) {
-            this.transpose = Math.round(Math.max(-MAX_TRANSPOSE, Math.min(MAX_TRANSPOSE, semitones)));
+            this.transpose = Math.round(clamp(semitones, -MAX_TRANSPOSE, MAX_TRANSPOSE));
         },
 
         /** Without any cue there is nothing to turn on, so it offers to write one. */

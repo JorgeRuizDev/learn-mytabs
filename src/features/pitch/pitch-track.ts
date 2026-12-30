@@ -1,4 +1,6 @@
 /** Harmonic candidates on a shared time grid. A silent state permits gaps in the melody. */
+import { hzOf } from "@/shared/music/pitch.ts";
+import { clamp } from "@/shared/math.ts";
 
 /** Seconds between two points of a curve */
 export const HOP_S = 0.005;
@@ -158,11 +160,11 @@ interface Grid {
 /** How much each possible pitch sounds at each frame, before it is compared with the rest of the song */
 function grid(spectrum: Spectrogram, note: Wanted): Grid {
     const first = Math.max(0, Math.round((note.start - EARLY_S) / HOP_S));
-    const frames = Math.max(0, Math.min(spectrum.frames - first, Math.round((note.end + (note.tail ?? 0) - first * HOP_S) / HOP_S)));
-    const reference = 440 * 2 ** ((note.midi - 69) / 12);
+    const frames = clamp(Math.round((note.end + (note.tail ?? 0) - first * HOP_S) / HOP_S), 0, spectrum.frames - first);
+    const reference = hzOf(note.midi);
     const low = reference * 2 ** (-BELOW / 1200);
     const high = reference * 2 ** (ABOVE / 1200);
-    const harmonics = Math.max(2, Math.min(10, Math.floor(TOP_HZ / high)));
+    const harmonics = clamp(Math.floor(TOP_HZ / high), 2, 10);
     const { binHz } = spectrum;
     const b0 = Math.max(1, Math.floor((low * 0.5) / binHz));
     const b1 = Math.min(spectrum.bins - 2, Math.ceil((high * (harmonics + 1)) / binHz));
@@ -216,7 +218,7 @@ function grid(spectrum: Spectrogram, note: Wanted): Grid {
     };
     for (let i = 0; i < frames; i++) {
         const raw = spectrum.row(first + i);
-        const attenuation = note.bend ? Math.min(0.65, Math.max(0, (note.end - (first + i) * HOP_S) * 2)) : 0.65;
+        const attenuation = note.bend ? clamp((note.end - (first + i) * HOP_S) * 2, 0, 0.65) : 0.65;
         // Without the slow tilt and the noise of the drums: what is left are the peaks
         let sum = 0;
         let count = 0;
@@ -289,7 +291,7 @@ export function calibrate(spectrum: Spectrogram, notes: Wanted[], reuse = true) 
     let remaining = 4096;
     const levels = notes.map((note) => {
         const g = grid(spectrum, note);
-        const written = Math.max(0, Math.min(g.frames, Math.round((note.end - g.first * HOP_S) / HOP_S)));
+        const written = clamp(Math.round((note.end - g.first * HOP_S) / HOP_S), 0, g.frames);
         // A tail can extend the trace, but must not change its reference level.
         if (reuse && g.frames <= remaining) {
             grids.push(g);
@@ -363,7 +365,7 @@ function trace({ salience, level, frames, first }: Grid, note: Wanted, reference
             // Between two steps of the grid
             const [l, c, r] = [salience[i * STATES + Math.max(0, k - 1)], salience[i * STATES + k], salience[i * STATES + Math.min(STATES - 1, k + 1)]];
             const d = l - 2 * c + r;
-            line[i] = cents(k + (d < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (l - r)) / d)) : 0));
+            line[i] = cents(k + (d < 0 ? clamp((0.5 * (l - r)) / d, -0.5, 0.5) : 0));
         }
         k = back[i * states + k];
     }

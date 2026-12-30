@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { freeSpace } from "./free-space.ts";
 
@@ -13,7 +14,7 @@ function place() {
     if (!box?.offsetWidth) return;
     const control = box.parentElement!.getBoundingClientRect();
     const { min, max, lift } = freeSpace(box.offsetWidth);
-    const left = Math.max(min, Math.min(control.left + control.width / 2 - box.offsetWidth / 2, max - box.offsetWidth));
+    const left = clamp(control.left + control.width / 2 - box.offsetWidth / 2, min, max - box.offsetWidth);
     box.style.left = `${left - control.left}px`;
     box.style.setProperty("--lift", `${lift}px`);
 }

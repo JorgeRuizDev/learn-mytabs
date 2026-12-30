@@ -1,3 +1,5 @@
+import { hzOf, midiOf } from "@/shared/music/pitch.ts";
+import { clamp } from "@/shared/math.ts";
 import {
     DEAD,
     GHOST,
@@ -303,7 +305,6 @@ function quirk(a: number, b: number): number {
 /** Meters from the bridge to a fret, on a scale of 648 mm */
 const placeOf = (fret: number) => 0.648 * 2 ** (-fret / 12);
 const NATURAL = 1, PINCH = 3;
-const hzOf = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
 /** Seconds from a fret to the next one in a slide of four, measured on real takes */
 const FRET_TIME = 0.034;
 /** Where alphaTab starts a slide into a note */
@@ -378,7 +379,7 @@ export class StringBank {
         for (const track of score.tracks) {
             if (!this.racks.has(track)) this.racks.set(track, { id: this.racks.size, program: -1, trim: 1 });
         }
-        score.tuning.forEach((midi, i) => this.api.set_open(i, 440 * 2 ** ((midi - 69) / 12)));
+        score.tuning.forEach((midi, i) => this.api.set_open(i, hzOf(midi)));
         if (this.racks.size && !this.api.prepare_racks(this.racks.size)) throw Error("Too many tracks");
         const ensemblePtr = ensemble ? this.api.ensemble_init(rate, MAX_VOICES) : 0;
         if (ensemble && !ensemblePtr) throw Error("Unsupported ensemble");
@@ -562,7 +563,7 @@ export class StringBank {
     startEnsemble(track: number, program: number, key: number, hz: number, velocity: number, seed: number, drum: boolean, tick = -1) {
         if (!this.freeSlots.length || !this.api.ensemble_supports(program, key, Number(drum))) return;
         const slot = this.freeSlots[this.freeSlots.length - 1];
-        const pitch = drum ? 440 * 2 ** ((key - 69) / 12) : hz;
+        const pitch = drum ? hzOf(key) : hz;
         const { late, force } = tick < 0 ? { late: 0, force: 1 } : feelOf(track, tick, drum ? 0.6 : 1);
         // Two limbs, or two fingers, never land together
         const apart = tick < 0 ? 0 : 0.0015 * quirk(seed, 47);
@@ -785,7 +786,7 @@ export class RustVoice {
             return false;
         }
         if (move === SLIDE_DOWN || move === SLIDE_UP) {
-            const frets = move === SLIDE_UP ? 4 : -Math.min(4, Math.max(1, this.fret - 1));
+            const frets = move === SLIDE_UP ? 4 : -clamp(this.fret - 1, 1, 4);
             this.moves = [];
             this.travel += frets;
             this.go(this.base, this.base + frets, this.age + rate * FRET_TIME * Math.abs(frets));
@@ -841,7 +842,7 @@ export class RustVoice {
 
     tune(hz: number) {
         if (this.slides) {
-            if (this.isDone || this.isReleased || this.leaves || this.slide(69 + 12 * Math.log2(hz / 440))) return;
+            if (this.isDone || this.isReleased || this.leaves || this.slide(midiOf(hz))) return;
             if (!this.moves.length && !this.comesIn) this.slides = false;
         }
         hz *= this.tuning;

@@ -7,6 +7,7 @@
  * The draft lives in this browser and is saved on every change. The song keeps its score
  * file until the musician uses the draft as its score or saves it as a new arrangement.
  */
+import { clamp } from "@/shared/math.ts";
 import { APP_NAME } from "@/shared/brand.ts";
 import * as alphaTab from "@coderline/alphatab";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
@@ -18,8 +19,8 @@ import FretDiagram from "./FretDiagram.vue";
 import ToolIcon from "./ToolIcon.vue";
 import * as chords from "../chords.ts";
 import { inspectScore, replaceScore } from "../../library/import-tab.ts";
-import { noteName } from "../../library/catalog.ts";
-import { saveFile } from "../../library/files.ts";
+import { noteName } from "@/shared/music/pitch.ts";
+import { saveFile } from "@/shared/download.ts";
 import { duplicateSong, library } from "../../library/library.ts";
 import { isTextField } from "../../player/shortcuts.ts";
 import { type Action, actionById, actionForKey, ACTIONS, keyLabel, keyOf, keysOf } from "../actions.ts";
@@ -523,7 +524,7 @@ function drawCursor(scroll = false) {
         const bounds = beat && lookup.findBeat(beat);
         if (!bounds) return null;
         const top = bounds.barBounds.realBounds;
-        const width = Math.max(18, Math.min(bounds.visualBounds.w + 6, 34));
+        const width = clamp(bounds.visualBounds.w + 6, 18, 34);
         const x = dx + bounds.onNotesX - width / 2;
         if (!cell) return { x, y: dy + top.y - 4, w: width, h: top.h + 8 };
         const tab = tabLines(bounds, strings);

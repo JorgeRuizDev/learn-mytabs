@@ -1,4 +1,5 @@
 /** Recorded instruments of the Rust engine. See `audio-engine/recording.ts`. */
+import { clamp } from "@/shared/math.ts";
 export const RECORDING_RATE = 44100;
 
 export type RecordingName = "drums" | "piano" | "strings";
@@ -28,7 +29,7 @@ export interface RecordedVoice {
 export function readRecording(left: Float32Array, right: Float32Array): Recording {
     const start = left.findIndex((x) => Math.abs(x) > 0.3);
     if (start < 0 || start > RECORDING_RATE) throw Error("Unknown recording");
-    const pack = (side: Float32Array) => Int16Array.from(side.subarray(start), (x) => 32767 * Math.max(-1, Math.min(1, x)));
+    const pack = (side: Float32Array) => Int16Array.from(side.subarray(start), (x) => 32767 * clamp(x, -1, 1));
     return { left: pack(left), right: pack(right) };
 }
 

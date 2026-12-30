@@ -34,10 +34,12 @@ const cues = [
 ];
 
 Deno.test("GPC keeps the assignments of a reusable cue and allows an unassigned cue", async () => {
-    const data = manifest.parse(song({ cues: [
-        newCue(0, "Verse", { placements: [{ bar: 0, status: "ok" }, { bar: 4, status: "ok" }] }),
-        newCue(0, "Break", { placements: [] }),
-    ] }));
+    const data = manifest.parse(song({
+        cues: [
+            newCue(0, "Verse", { placements: [{ bar: 0, status: "ok" }, { bar: 4, status: "ok" }] }),
+            newCue(0, "Break", { placements: [] }),
+        ],
+    }));
     const opened = await unpack(await pack(data, new Map([[score, files.get(score)!]])));
     assertEquals(opened.data.cues, data.cues);
 });

@@ -1,5 +1,6 @@
 import { exporter, importer, type Settings } from "@coderline/alphatab";
-import { type Blank, blankTracks, noteName } from "./catalog.ts";
+import { noteName } from "@/shared/music/pitch.ts";
+import { type Blank, blankTracks } from "./catalog.ts";
 
 /** A Guitar Pro file with one bar of rests that fills the meter (R06). */
 export function createBlank(blank: Blank, settings: Settings): Uint8Array {

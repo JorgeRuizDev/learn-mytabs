@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { audioContext } from "@/audio/context.ts";
+import { hzOf } from "@/shared/music/pitch.ts";
+import { clamp } from "@/shared/math.ts";
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { CURVE_MS, factsOf, type MeasuredNote, type TrackExpression } from "../expression.ts";
 import type { WrittenNote } from "../../sync/score-notes.ts";
@@ -139,7 +142,7 @@ const range = computed(() => {
 const W = 1000;
 const H = 400;
 const x = (ms: number) => (ms / length.value) * W;
-const y = (cents: number) => ((range.value.high - Math.max(range.value.low, Math.min(range.value.high, cents))) / (range.value.high - range.value.low)) * H;
+const y = (cents: number) => ((range.value.high - clamp(cents, range.value.low, range.value.high)) / (range.value.high - range.value.low)) * H;
 const grid = computed(() => {
     const lines = [];
     for (let c = Math.ceil(range.value.low / 100) * 100; c <= range.value.high; c += 100) {
@@ -270,9 +273,9 @@ let voice: OscillatorNode | null = null;
 function hear() {
     const note = measured.value;
     if (!note) return;
-    audio ??= new AudioContext();
+    audio ??= audioContext();
     voice?.stop();
-    const base = 440 * 2 ** ((note.midi - 69) / 12);
+    const base = hzOf(note.midi);
     const seconds = length.value / 1000;
     const points = new Float32Array(Math.max(2, Math.ceil(length.value / 10)));
     points.forEach((_, i) => points[i] = base * 2 ** (shapeAt(shape.value, i * 10) / 1200));

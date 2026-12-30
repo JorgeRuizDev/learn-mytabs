@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp } from "@/shared/math.ts";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { BarMap, LoopRange } from "../player/bar-map.ts";
 import type { Part } from "./controls.ts";
@@ -51,7 +52,7 @@ function follow() {
     const tick = props.getTick();
     const bar = props.getMap().at(tick);
     if (!bar || !props.barCount) return;
-    const inside = Math.max(0, Math.min(1, (tick - bar.start) / (bar.end - bar.start)));
+    const inside = clamp((tick - bar.start) / (bar.end - bar.start), 0, 1);
     const text = `${bar.index + 1}.${Math.min(bar.numerator, Math.floor(inside * bar.numerator + 0.001) + 1)}`;
     if (text !== last) place.value!.textContent = last = text;
     mark.value!.style.left = `${((bar.index + inside) / props.barCount) * 100}%`;
