@@ -17,7 +17,7 @@ import { readPreview } from "../practice/preview.ts";
 import { BarMap, loopLabel, readBarMap, routeOf } from "../practice/bar-map.ts";
 import { setupBeatCursor } from "../practice/beat-cursor.ts";
 import { setupStringNames } from "../practice/string-names.ts";
-import { readTextChords, separateTexts, setupChordMarks } from "../practice/chord-marks.ts";
+import { raiseEffects, readTextChords, separateTexts, setupChordMarks } from "../practice/chord-marks.ts";
 import { prepareLyrics, setupLyrics } from "../practice/lyrics.ts";
 import { CueGuide } from "../practice/cue-guide.ts";
 import { cuePlacements, expandCues, positionTicks } from "../practice/cues.ts";
@@ -1382,12 +1382,6 @@ export default defineComponent({
             if (this.instrument.problem || (this.instrument.status === "on" && !this.instrument.equipment)) this.setPanel("listen");
         },
 
-        loopBar(index) {
-            this.selectionController.setLoop({ from: index, to: index });
-            this.isLooping = true;
-            this.goToSection(index);
-        },
-
         /** The bars, the selection or the source changed. */
         refreshGuide() {
             const map = this.getBarMap();
@@ -2527,6 +2521,7 @@ export default defineComponent({
                 setupBeatCursor(this.api);
                 setupStringNames(alphaTab.Environment, alphaTab.model.Font.withFamilyList(['"Archivo Variable"', "Arial"], 13, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
                 separateTexts(alphaTab);
+                raiseEffects(alphaTab);
                 setupChordMarks(this.$refs.bassTabContainer, this.api, alphaTab.NotationElement.EffectChordNames, {
                     press: this.toggleChord,
                     enter: (chord) => this.isOpenChord(chord) || this.showChord(chord),
@@ -3803,8 +3798,6 @@ export default defineComponent({
                 @leaks="listener.setLeaks($event)"
                 @margin="listener.setMargins($event)"
                 @mute="toggleTrackMix('mute')"
-                @go="goToSection"
-                @loop="loopBar"
                 @close="closeAllList()"
             />
 

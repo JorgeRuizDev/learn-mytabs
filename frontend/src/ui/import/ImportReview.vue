@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { tuningLabel } from "../../library/catalog.ts";
 import { canEditFret, ScoreDraft } from "./scoreDraft.ts";
-import { separateTexts } from "../../practice/chord-marks.ts";
+import { raiseEffects, separateTexts } from "../../practice/chord-marks.ts";
 import type { ReviewedScore, ReviewRequest } from "./review.ts";
 
 const props = defineProps<{ request: ReviewRequest }>();
@@ -89,6 +89,7 @@ onMounted(async () => {
         bytes = new Uint8Array(await file.arrayBuffer());
         if (disposed) return;
         separateTexts(alphaTab);
+        raiseEffects(alphaTab);
         api = new AlphaTabApi(preview.value!, {
             core: { fontDirectory: "/font/", engine: "html5", enableLazyLoading: false },
             player: { enablePlayer: false, enableCursor: false, enableUserInteraction: true },

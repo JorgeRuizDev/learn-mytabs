@@ -2,34 +2,18 @@
 import { computed, ref } from "vue";
 import type { LapSummary } from "../practice/listen-summary.ts";
 
-/** What came of each lap (R50). It goes away with the page. */
+/** What came of each lap (R50). It goes away with the page. Each bar shows its own over the tab. */
 const props = defineProps<{ laps: LapSummary[] }>();
-defineEmits<{
-    /** Written bar, zero-based */
-    go: [bar: number];
-    loop: [bar: number];
-}>();
 
 /** Null follows the last one */
 const chosen = ref<number | null>(null);
 const lap = computed(() => props.laps.find((one) => one.lap === chosen.value) ?? props.laps.at(-1));
-/** Only the ones with something to work on */
-const bars = computed(() => lap.value?.bars.filter((bar) => bar.early + bar.late + bar.missed + bar.extras + (bar.pitched - bar.tuned) > 0) ?? []);
-
 const signed = (value: number, unit: string, high: string, low: string) => {
     const size = Math.round(Math.abs(value));
     return size ? `${size} ${unit} ${value > 0 ? high : low}` : `0 ${unit}`;
 };
 const timing = (ms: number | null) => ms === null ? "–" : signed(ms, "ms", "late", "early");
 const tuning = (cents: number | null) => cents === null ? "–" : signed(cents, "cents", "high", "low");
-const faults = (bar: LapSummary["bars"][number]) =>
-    [
-        [bar.early, "early"],
-        [bar.late, "late"],
-        [bar.missed, "missed"],
-        [bar.pitched - bar.tuned, "out of tune"],
-        [bar.extras, "extra"],
-    ].flatMap(([count, name]) => count ? [`${count} ${name}`] : []).join(" · ");
 </script>
 
 <template>
@@ -65,13 +49,6 @@ const faults = (bar: LapSummary["bars"][number]) =>
             </div>
         </dl>
         <p>Judged {{ lap.evaluated }} of {{ lap.targets }} notes{{ lap.excluded ? `, ${lap.excluded} left out` : "" }}.</p>
-        <ul v-if="bars.length">
-            <li v-for="bar in bars" :key="bar.bar">
-                <button type="button" class="go" :aria-label="`Go to bar ${bar.bar + 1}`" @click="$emit('go', bar.bar)">Bar {{ bar.bar + 1 }}</button>
-                <span>{{ faults(bar) }}</span>
-                <button type="button" class="btn btn-sm btn-secondary" :aria-label="`Loop bar ${bar.bar + 1}`" @click="$emit('loop', bar.bar)">Loop</button>
-            </li>
-        </ul>
     </div>
 </template>
 
@@ -131,34 +108,6 @@ p {
     margin: 10px 0 0;
     color: var(--muted);
     font-size: .88rem;
-}
-
-ul {
-    margin: 10px 0 0;
-    padding: 0;
-    list-style: none;
-}
-
-li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 0;
-    border-top: 1px solid var(--line);
-
-    span {
-        flex: 1;
-        font-size: .9rem;
-    }
-}
-
-.go {
-    padding: 4px 0;
-    border: 0;
-    background: none;
-    color: var(--ink);
-    font-weight: 700;
-    text-decoration: underline;
 }
 
 button:focus-visible {
