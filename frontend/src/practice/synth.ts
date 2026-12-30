@@ -1,7 +1,6 @@
 /** Connects the page with `synth-worker.ts`. */
 import { articulationsMessage, collectArticulations } from "./articulations.ts";
-import { KIT_RATE } from "./drum-kit.ts";
-import { type KitMessage, readRecording } from "./drums.ts";
+import { readRecording, RECORDING_RATE, type RecordingMessage, type RecordingName, recordingOf } from "./recordings.ts";
 import type { EngineMessage, Impulse, StrokesMessage, Tone } from "./hybrid.ts";
 import type { TrackMix } from "./mixer.ts";
 import type { MetronomeClick } from "./metronome.ts";
@@ -49,22 +48,41 @@ export function sendStrokes(api: AlphaTab, book: StrumBook): void {
 
 let guitar: Promise<WebAssembly.Module> | undefined;
 const revisions = new WeakMap<Worker, number>();
-const drummers = new WeakSet<Worker>();
+const sent = new WeakMap<Worker, Set<RecordingName>>();
 
-/** The recorded kit, once for each worker. Without it, the engine makes up the drums. */
-async function sendKit(worker: Worker): Promise<void> {
-    if (drummers.has(worker)) return;
-    drummers.add(worker);
+const recordingUrls: Record<RecordingName, () => URL> = {
+    drums: () => new URL("./drum-kit.mp3", import.meta.url),
+    piano: () => new URL("./piano.mp3", import.meta.url),
+    strings: () => new URL("./strings.mp3", import.meta.url),
+};
+
+/** A recorded instrument, once for each worker. Without it, the engine makes up its sound. */
+async function sendRecording(worker: Worker, name: RecordingName): Promise<void> {
+    const names = sent.get(worker) ?? new Set();
+    sent.set(worker, names);
+    if (names.has(name)) return;
+    names.add(name);
     try {
-        const response = await fetch(new URL("./drum-kit.mp3", import.meta.url));
-        if (!response.ok) throw Error("Cannot load drums");
-        const audio = await new OfflineAudioContext(2, 1, KIT_RATE).decodeAudioData(await response.arrayBuffer());
-        const kit = readRecording(audio.getChannelData(0), audio.getChannelData(1));
-        const message: KitMessage = { cmd: "mytabs.kit", kit };
-        worker.postMessage(message, [kit.left.buffer, kit.right.buffer]);
+        const response = await fetch(recordingUrls[name]());
+        if (!response.ok) throw Error("Cannot load the recording");
+        const audio = await new OfflineAudioContext(2, 1, RECORDING_RATE).decodeAudioData(await response.arrayBuffer());
+        const recording = readRecording(audio.getChannelData(0), audio.getChannelData(1));
+        const message: RecordingMessage = { cmd: "mytabs.recording", name, recording };
+        worker.postMessage(message, [recording.left.buffer, recording.right.buffer]);
     } catch {
-        drummers.delete(worker);
+        names.delete(name);
     }
+}
+
+/** The recordings that the tracks of a score need */
+function recordingsFor(tracks: AlphaTab[], forced: number[]): Set<RecordingName> {
+    const names = new Set<RecordingName>();
+    for (const track of tracks) {
+        if (forced.includes(track.index)) continue;
+        const name = track.staves.some((staff: AlphaTab) => staff.isPercussion) ? "drums" : recordingOf(track.playbackInfo.program);
+        if (name) names.add(name);
+    }
+    return names;
 }
 
 /** Never fetch WASM in the original player or when all eligible tracks are excluded. */
@@ -81,7 +99,7 @@ export async function sendEngine(api: AlphaTab, enabled: boolean, forced: number
         return;
     }
     worker.postMessage({ ...msg, error: "SoundFont · loading Rust" });
-    if (ensemble && api.score?.tracks.some((track: AlphaTab) => !forced.includes(track.index) && track.staves.some((staff: AlphaTab) => staff.isPercussion))) sendKit(worker);
+    if (ensemble) { for (const name of recordingsFor(api.score?.tracks ?? [], forced)) sendRecording(worker, name); }
     try {
         guitar ??= fetch(new URL("./mytabs_guitar.wasm", import.meta.url)).then(async (response) => {
             if (!response.ok) throw Error("Cannot load guitar");

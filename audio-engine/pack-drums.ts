@@ -7,10 +7,9 @@
  * says where each one is. It needs ffmpeg.
  */
 import { Biquad } from "../frontend/src/practice/filters.ts";
+import { RATE, readAudio, type Sides, Tape, writeTable } from "./recording.ts";
 
-const RATE = 44100;
 const [samples] = Deno.args;
-const target = new URL("../frontend/src/practice/", import.meta.url);
 
 interface Piece {
     folder: string;
@@ -86,13 +85,7 @@ const pieces: Record<string, Piece> = {
     china: cymbal("China", 2.2, [[6, 9]]),
 };
 
-async function read(folder: string, take: number, mic: string): Promise<Float32Array> {
-    const { stdout, success } = await new Deno.Command("ffmpeg", {
-        args: ["-v", "error", "-i", `${samples}/${folder}/${take}-${folder}-${mic}.flac`, "-f", "f32le", "-ac", "1", "-ar", `${RATE}`, "-"],
-    }).output();
-    if (!success) throw Error(`No ${folder} ${take} ${mic}`);
-    return new Float32Array(stdout.buffer);
-}
+const read = (folder: string, take: number, mic: string) => readAudio(`${samples}/${folder}/${take}-${folder}-${mic}.flac`);
 
 /** Two microphones of the same drum may move against each other, and would take the body off it. */
 function agrees(a: Float32Array, b: Float32Array): boolean {
@@ -108,9 +101,9 @@ function agrees(a: Float32Array, b: Float32Array): boolean {
     return best >= 0;
 }
 
-async function mix(piece: Piece, take: number): Promise<[Float32Array, Float32Array]> {
+async function mix(piece: Piece, take: number): Promise<Sides> {
     const length = Math.round(piece.seconds * RATE);
-    const sides: [Float32Array, Float32Array] = [new Float32Array(length), new Float32Array(length)];
+    const sides: Sides = [new Float32Array(length), new Float32Array(length)];
     const near = await Promise.all(Object.entries(piece.near).map(async ([mic, level]) => ({ level, x: await read(piece.folder, take, mic) })));
     const [overL, overR, roomL, roomR] = await Promise.all(["OHL", "OHR", "AmbL", "AmbR"].map((mic) => read(piece.folder, take, mic)));
     const add = (side: number, x: Float32Array, level: number) => {
@@ -146,65 +139,24 @@ async function mix(piece: Piece, take: number): Promise<[Float32Array, Float32Ar
     return sides;
 }
 
-const GAP = Math.round(0.045 * RATE);
-/** A click before everything: each browser adds a different silence when it decodes the file */
-const MARK = 4410;
-const parts: { at: number; sides: [Float32Array, Float32Array] }[] = [];
+const tape = new Tape();
 const table: Record<string, [at: number, length: number][][]> = {};
-let at = MARK + 8820;
 for (const [name, piece] of Object.entries(pieces)) {
     table[name] = [];
     for (const layer of piece.layers) {
         const mixes = await Promise.all(layer.map((take) => mix(piece, take)));
-        table[name].push(mixes.map((sides) => {
-            const start = at;
-            parts.push({ at, sides });
-            at += sides[0].length + GAP;
-            return [start - MARK, sides[0].length];
-        }));
+        table[name].push(mixes.map((sides) => [tape.add(sides), sides[0].length]));
     }
 }
-const all = new Float32Array(2 * at);
-all[2 * MARK] = all[2 * MARK + 1] = 0.9;
-for (const { at, sides } of parts) sides.forEach((side, s) => side.forEach((x, i) => all[2 * (at + i) + s] = x));
-
-const encoder = new Deno.Command("ffmpeg", {
-    args: [
-        "-v",
-        "error",
-        "-y",
-        "-f",
-        "f32le",
-        "-ac",
-        "2",
-        "-ar",
-        `${RATE}`,
-        "-i",
-        "-",
-        "-c:a",
-        "libmp3lame",
-        "-b:a",
-        "160k",
-        "-metadata",
-        "title=Drum kit of MyTabs",
-        "-metadata",
-        "artist=Lars Muldjord",
-        "-metadata",
-        "comment=Mixed and shortened from MuldjordKit, https://drumgizmo.org. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
-        new URL("drum-kit.mp3", target).pathname.replace(/^\/(\w:)/, "$1"),
-    ],
-    stdin: "piped",
-}).spawn();
-const writer = encoder.stdin.getWriter();
-await writer.write(new Uint8Array(all.buffer));
-await writer.close();
-if (!(await encoder.status).success) throw Error("ffmpeg failed");
-await Deno.writeTextFile(
-    new URL("drum-kit.ts", target),
+await tape.write("drum-kit.mp3", 160, {
+    title: "Drum kit of MyTabs",
+    artist: "Lars Muldjord",
+    comment: "Mixed and shortened from MuldjordKit, https://drumgizmo.org. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
+});
+await writeTable(
+    "drum-kit.ts",
     `/** Written by \`audio-engine/pack-drums.ts\`: where each blow is in \`drum-kit.mp3\`, in samples after its first click. */
-export const KIT_RATE = ${RATE};
 /** By piece, from the softest layer to the hardest: start and length of each take */
 export const KIT_TAKES: Record<string, [at: number, length: number][][]> = ${JSON.stringify(table)};
 `,
 );
-console.log(`${(at / RATE).toFixed(1)} s, ${parts.length} blows`);

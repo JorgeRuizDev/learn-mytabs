@@ -18,7 +18,10 @@
  * against the real synthesizer, so an update that breaks them does not go unseen.
  */
 import { ArticulationTable } from "./articulations.ts";
-import { DrumKit, type KitVoice, type Recording } from "./drums.ts";
+import { DrumKit } from "./drums.ts";
+import { Notes } from "./notes.ts";
+import { Rotor } from "./rotor.ts";
+import { type RecordedVoice, type Recording, type RecordingName, recordingOf } from "./recordings.ts";
 import { Doubler, type EngineMessage, type EngineStatus, type EnsembleVoice, type Impulse, RustVoice, StringBank, type StrokesMessage, type Tone } from "./hybrid.ts";
 import type { TrackMix } from "./mixer.ts";
 import { Glue, Limiter, Reverb } from "./room.ts";
@@ -36,9 +39,6 @@ const DRUMS = 128;
 const STRING_LEVEL = 0.9;
 /** Leave room for simultaneous attacks and the return of the amp effects. */
 const RUST_OUTPUT = 0.62;
-
-/** Level of the recorded kit against the strings, as in a separated record */
-const KIT_LEVEL = 1;
 
 /** How much of each track goes to the room */
 const SENDS: Record<RigKind | "drums" | "other", number> = {
@@ -86,8 +86,10 @@ interface Voice {
     /** Set when a model plays the note instead of the sample */
     string?: StringNote | null;
     ensemble?: EnsembleVoice;
-    /** A blow of the recorded kit */
-    blow?: KitVoice;
+    /** It goes through the rotating speaker of its track */
+    isOrgan?: boolean;
+    /** A blow of the recorded kit, or a recorded note */
+    recorded?: RecordedVoice;
     /** Semitones of the bends, slides and tuning, as alphaTab works them out */
     pitchShift?: number;
 }
@@ -137,6 +139,9 @@ export function soften(sample: number): number {
     return size <= KNEE ? sample : Math.sign(sample) * (KNEE + (1 - KNEE) * Math.tanh((size - KNEE) / (1 - KNEE)));
 }
 
+/** Tonewheel organs of General MIDI. The others have pipes or reeds */
+const isOrgan = (program: number) => program >= 16 && program <= 18;
+
 interface Bus {
     track: number;
     insert?: StringBank;
@@ -161,6 +166,10 @@ interface Bus {
     /** The second take of a driven guitar, and both sides of it */
     doubler?: Doubler;
     wide?: Float32Array;
+    /** The speaker of a tonewheel organ, what goes into it, and how much it is overdriven */
+    rotor?: Rotor;
+    organ?: Float32Array;
+    drive?: number;
 }
 
 /**
@@ -202,8 +211,9 @@ export class TrackBuses {
 
     private hybrid = false;
     private bank?: StringBank;
-    private recording?: Recording;
+    private recordings = new Map<RecordingName, Recording>();
     private kit?: DrumKit;
+    private notes = new Map<RecordingName, Notes>();
     private forced = new Set<number>();
     private routes = new Map<number, EngineStatus>();
     private noteTrack: number | null = null;
@@ -246,10 +256,11 @@ export class TrackBuses {
         }
     }
 
-    /** From then on, the drums of the Rust engine are the recorded ones. */
-    setKit(recording: Recording) {
-        this.recording = recording;
-        this.kit = new DrumKit(recording, this.rate);
+    /** From then on, the Rust engine plays that instrument with its recording. */
+    setRecording(name: RecordingName, recording: Recording) {
+        this.recordings.set(name, recording);
+        if (name === "drums") this.kit = new DrumKit(recording, this.rate);
+        else this.notes.set(name, new Notes(name, recording, this.rate));
     }
 
     setStrokes(message: StrokesMessage) {
@@ -271,7 +282,7 @@ export class TrackBuses {
 
     private stopModels() {
         for (const voice of this.synth?._voices ?? []) {
-            if (voice.ensemble || voice.blow || voice.string?.model instanceof RustVoice) {
+            if (voice.ensemble || voice.recorded || voice.string?.model instanceof RustVoice) {
                 voice.string = null;
                 voice.kill();
             }
@@ -300,7 +311,7 @@ export class TrackBuses {
         }
         this.synth = synth;
         this.rate = synth.outSampleRate;
-        if (this.recording) this.setKit(this.recording);
+        for (const [name, recording] of this.recordings) this.setRecording(name, recording);
         this.limiter = new Limiter(this.rate);
         this.glue = new Glue(this.rate);
         this.attachMaster(synth);
@@ -375,7 +386,7 @@ export class TrackBuses {
                     voice.string = null;
                     voice.ensemble?.dispose();
                     voice.ensemble = undefined;
-                    voice.blow = undefined;
+                    voice.recorded = undefined;
                     const seed = ((Math.max(0, tick) * 131 + (isDrums ? noteKey : key)) * 31 + (track ?? 0)) | 0;
                     if (bank?.ensembleBuffer && bus && font && !profile && (font.bank === 0 || isDrums)) {
                         if (isPlayed) {
@@ -388,7 +399,15 @@ export class TrackBuses {
                         triedEnsemble = true;
                         if (isDrums && this.kit?.plays(font.presetNumber, noteKey)) {
                             const played = bank.blow(bus.track, tick, velocity, seed);
-                            voice.blow = this.kit.start(bus.track, noteKey, played.velocity, tick, played.wait);
+                            voice.recorded = this.kit.start(bus.track, noteKey, played.velocity, tick, played.wait);
+                            isPlayed = true;
+                            route = "Rust · ensemble";
+                            continue;
+                        }
+                        const notes = isDrums ? undefined : this.notes.get(recordingOf(font.presetNumber)!);
+                        if (notes) {
+                            const played = bank.blow(bus.track, tick, velocity, seed);
+                            voice.recorded = notes.start(this.hzOf(voice), Math.min(1, played.velocity), played.wait);
                             isPlayed = true;
                             route = "Rust · ensemble";
                             continue;
@@ -397,6 +416,12 @@ export class TrackBuses {
                             voice.ensemble = bank.startEnsemble(bus.track, font.presetNumber, isDrums ? noteKey : key, this.hzOf(voice), velocity, seed, isDrums, tick);
                             if (voice.ensemble) {
                                 isPlayed = true;
+                                if (!isDrums && isOrgan(font.presetNumber)) {
+                                    bus.rotor ??= new Rotor(this.rate);
+                                    bus.rotor.strike();
+                                    bus.drive = font.presetNumber === 18 ? 0.9 : 0.25;
+                                }
+                                voice.isOrgan = !isDrums && isOrgan(font.presetNumber);
                                 route = "Rust · ensemble";
                                 continue;
                             }
@@ -517,6 +542,14 @@ export class TrackBuses {
                     this.place(mono, stereo, 0, frames, level, pan, 0);
                 }
             }
+            if (bus.rotor && bus.organ) {
+                if (this.sides.length < frames * 2) this.sides = new Float32Array(frames * 2);
+                bus.rotor.process(bus.organ, this.sides, frames, bus.drive ?? 0);
+                // As one voice in the center
+                for (let i = 0; i < frames * 2; i++) this.sides[i] *= Math.SQRT1_2;
+                if (isHeard) this.placeSides(this.sides, stereo, frames, level, pan);
+                bus.organ.fill(0);
+            }
             if (this.options.room !== false) {
                 const send = bus.send * ROOM_LEVEL;
                 for (let i = 0; i < frames; i++) roomIn[i] *= send;
@@ -602,7 +635,7 @@ export class TrackBuses {
         voice.kill = () => {
             voice.ensemble?.dispose();
             voice.ensemble = undefined;
-            voice.blow = undefined;
+            voice.recorded = undefined;
             kill.call(voice);
         };
         voice.calcPitchRatio = (pitchShift, rate) => {
@@ -612,15 +645,16 @@ export class TrackBuses {
         voice.end = (rate) => {
             voice.string?.model.release();
             voice.ensemble?.end();
+            voice.recorded?.end(false);
             end.call(voice, rate);
         };
         voice.endQuick = (rate) => {
             // SoundFont exclusive groups share channel 10. A hi-hat on another
             // track must not choke a modeled hat. Rust handles its own groups.
-            if ((voice.ensemble || voice.blow) && this.noteTrack !== null && this.noteTrack !== voice.bus?.track) return;
+            if ((voice.ensemble || voice.recorded) && this.noteTrack !== null && this.noteTrack !== voice.bus?.track) return;
             voice.string?.model.release(true);
             voice.ensemble?.end(true);
-            voice.blow?.end(true);
+            voice.recorded?.end(true);
             endQuick.call(voice, rate);
         };
         voice.render = (synth, buffer, offset, frames, isMuted) => {
@@ -650,11 +684,12 @@ export class TrackBuses {
             if (this.scratch.length < frames) {
                 this.scratch = new Float32Array(frames);
             }
-            const { blow } = voice;
-            if (blow) {
+            const { recorded } = voice;
+            if (recorded) {
+                if (voice.ampEnv.segment >= RELEASE) recorded.end(false);
                 if (this.sides.length < frames * 2) this.sides = new Float32Array(frames * 2);
-                const gain = KIT_LEVEL * 10 ** ((voice.noteGainDb + region.attenuation) / 20) / Math.max(blow.velocity, 1e-3);
-                const isAlive = blow.render(this.sides, frames, gain);
+                const gain = 10 ** ((voice.noteGainDb + region.attenuation) / 20) / Math.max(recorded.velocity, 1e-3);
+                const isAlive = recorded.render(this.sides, frames, gain, this.hzOf(voice));
                 for (let i = 0; i < frames; i++) bus.roomIn[i] += (this.sides[2 * i] + this.sides[2 * i + 1]) / 2;
                 if (bus.level.from !== 0 || bus.level.to !== 0) this.placeSides(this.sides, bus.stereo, frames, bus.level, bus.pan);
                 if (!isAlive) voice.kill();
@@ -682,6 +717,11 @@ export class TrackBuses {
             }
             for (let i = 0; i < frames; i++) bus.roomIn[i] += mono[i];
 
+            if (ensemble && voice.isOrgan) {
+                if (!bus.organ || bus.organ.length < frames) bus.organ = new Float32Array(frames);
+                for (let i = 0; i < frames; i++) bus.organ[i] += mono[i];
+                return;
+            }
             const { level, pan } = bus;
             if (level.from === 0 && level.to === 0) {
                 return;

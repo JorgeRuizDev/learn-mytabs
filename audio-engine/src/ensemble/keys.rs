@@ -169,7 +169,8 @@ fn organ(v: &mut Voice, program: u32) {
         if pipe { 0.036 } else { 0.004 },
         if pipe { 0.1 } else { 0.016 },
         120.0,
-        0.14,
+        // The driven one comes out of its speaker louder
+        if program == 18 { 0.13 } else { 0.19 },
     );
     for (ratio, gain) in [0.5, 1.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0]
         .into_iter()
@@ -182,8 +183,8 @@ fn organ(v: &mut Voice, program: u32) {
     }
     if !pipe {
         v.mode(3.0, if program == 17 { 0.88 } else { 0.23 }, 0.13);
+        // The contacts of the key. The rotating speaker is of the whole organ: `rotor.ts`
         v.noise(1650.0, 8500.0, 0.007, 0.63);
-        v.modulate(if program == 18 { 6.22 } else { 1.3 }, 0.003, 0.17);
     } else {
         v.noise(480.0, 5100.0, 0.18, 0.19);
     }

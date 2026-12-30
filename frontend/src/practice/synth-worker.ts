@@ -5,10 +5,10 @@
  */
 import * as alphaTab from "@coderline/alphatab";
 import type { ArticulationsMessage } from "./articulations.ts";
-import type { KitMessage } from "./drums.ts";
 import type { EngineMessage, StrokesMessage, ToneMessage } from "./hybrid.ts";
 import type { MetronomeClick } from "./metronome.ts";
 import { ACCENT_SEMITONES, type ClicksMessage, METRONOME_KEY, replaceClicks, type SequenceEvent, type SequenceState, velocityOf } from "./synth-metronome.ts";
+import type { RecordingMessage } from "./recordings.ts";
 import { type MixMessage, type Synthesizer, TrackBuses } from "./track-bus.ts";
 
 const buses = new TrackBuses({ route: (status) => self.postMessage(status) });
@@ -104,7 +104,7 @@ function weighClicks(synth: Internals["synthesizer"]): void {
     };
 }
 
-self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | ArticulationsMessage | EngineMessage | StrokesMessage | ToneMessage | KitMessage>) => {
+self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | ArticulationsMessage | EngineMessage | StrokesMessage | ToneMessage | RecordingMessage>) => {
     if (e.data.cmd === "mytabs.tone") {
         buses.setTone(e.data.track, e.data.tone, e.data.impulse);
     } else if (e.data.cmd === "mytabs.strokes") {
@@ -115,8 +115,8 @@ self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | A
         else pendingEngine = e.data;
     } else if (e.data.cmd === "mytabs.setArticulations") {
         buses.articulations.set(e.data.notes);
-    } else if (e.data.cmd === "mytabs.kit") {
-        buses.setKit(e.data.kit);
+    } else if (e.data.cmd === "mytabs.recording") {
+        buses.setRecording(e.data.name, e.data.recording);
     } else if (e.data.cmd === "mytabs.setMix") {
         buses.setMix(e.data.tracks);
     } else if (e.data.cmd === "mytabs.setClicks") {

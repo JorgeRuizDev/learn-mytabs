@@ -1,16 +1,6 @@
 /** Drums of the Rust engine: blows of a real kit, placed as in front of it. See `audio-engine/pack-drums.ts`. */
-import { KIT_RATE, KIT_TAKES } from "./drum-kit.ts";
-
-export interface KitMessage {
-    cmd: "mytabs.kit";
-    kit: Recording;
-}
-
-/** The decoded file, from its first click on */
-export interface Recording {
-    left: Int16Array;
-    right: Int16Array;
-}
+import { KIT_TAKES } from "./drum-kit.ts";
+import { between, type RecordedVoice, type Recording, RECORDING_RATE as KIT_RATE } from "./recordings.ts";
 
 interface Blow {
     piece: string;
@@ -50,14 +40,6 @@ const KEYS: Record<number, Blow> = {
 const OTHERS = new Set([24, 25, 40, 48]);
 const HATS = new Set([42, 44, 46]);
 const OPEN_HAT = 46;
-
-/** The click before the first blow tells how much silence the decoder has added. */
-export function readRecording(left: Float32Array, right: Float32Array): Recording {
-    const start = left.findIndex((x) => Math.abs(x) > 0.3);
-    if (start < 0 || start > KIT_RATE) throw Error("Unknown drum recording");
-    const pack = (side: Float32Array) => Int16Array.from(side.subarray(start), (x) => 32767 * Math.max(-1, Math.min(1, x)));
-    return { left: pack(left), right: pack(right) };
-}
 
 export class DrumKit {
     /** The open hi-hat of each track, until the pedal closes it */
@@ -102,7 +84,7 @@ export class DrumKit {
 }
 
 /** One blow. It sounds until its end, whatever the length of the note. */
-export class KitVoice {
+export class KitVoice implements RecordedVoice {
     private position = 0;
     private fade = 1;
     private isChoked = false;
@@ -150,11 +132,4 @@ export class KitVoice {
         }
         return true;
     }
-}
-
-/** Smooth curve through four samples */
-function between(y: Int16Array, i: number, x: number): number {
-    if (x === 0) return y[i] ?? 0;
-    const a = y[i - 1] ?? 0, b = y[i] ?? 0, c = y[i + 1] ?? 0, d = y[i + 2] ?? 0;
-    return b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d + x * (3 * (b - c) + d - a)));
 }

@@ -5,12 +5,12 @@
  * HYBRID=1 uses each score program's full board. Setting AMP=0..6 or CABINET=0..3
  * uses the neutral manual board with those choices on all string tracks, as before.
  * ENSEMBLE=1 enables the optional Rust models for other instruments, with the recorded
- * drums if ffmpeg can read them. KIT=0 leaves them out.
+ * drums, piano and strings, which need ffmpeg. RECORDED=0 leaves them out.
  */
 import { articulationsMessage, collectArticulations } from "../frontend/src/practice/articulations.ts";
 import { pickedScore } from "../frontend/src/practice/strokes.ts";
 import { type Synthesizer, TrackBuses } from "../frontend/src/practice/track-bus.ts";
-import { readRecording } from "../frontend/src/practice/drums.ts";
+import { readRecording, type RecordingName } from "../frontend/src/practice/recordings.ts";
 import { neutral } from "../frontend/src/practice/hybrid.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
@@ -47,11 +47,14 @@ if (Deno.env.get("HYBRID")) {
     if (!Number.isInteger(amp) || amp < 0 || amp > 6 || !Number.isInteger(cabinet) || cabinet < 0 || cabinet > 3) {
         throw Error("Use AMP=0..6 and CABINET=0..3");
     }
-    if (Deno.env.get("ENSEMBLE") === "1" && Deno.env.get("KIT") !== "0") {
-        const kit = new URL("../frontend/src/practice/drum-kit.mp3", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
-        const { stdout } = await new Deno.Command("ffmpeg", { args: ["-v", "error", "-i", kit, "-f", "f32le", "-ac", "2", "-ar", "44100", "-"] }).output();
-        const both = new Float32Array(stdout.buffer);
-        buses.setKit(readRecording(both.filter((_, i) => i % 2 === 0), both.filter((_, i) => i % 2 === 1)));
+    if (Deno.env.get("ENSEMBLE") === "1" && Deno.env.get("RECORDED") !== "0") {
+        const files: Record<RecordingName, string> = { drums: "drum-kit", piano: "piano", strings: "strings" };
+        await Promise.all(Object.entries(files).map(async ([name, file]) => {
+            const path = new URL(`../frontend/src/practice/${file}.mp3`, import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
+            const { stdout } = await new Deno.Command("ffmpeg", { args: ["-v", "error", "-i", path, "-f", "f32le", "-ac", "2", "-ar", "44100", "-"] }).output();
+            const both = new Float32Array(stdout.buffer);
+            buses.setRecording(name as RecordingName, readRecording(both.filter((_, i) => i % 2 === 0), both.filter((_, i) => i % 2 === 1)));
+        }));
     }
     const strings = pickedScore();
     const tones = Deno.env.has("AMP") || Deno.env.has("CABINET")

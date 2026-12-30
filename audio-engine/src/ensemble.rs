@@ -32,6 +32,9 @@ struct Partial {
     ratio: f32,
     gain: f32,
     decay: f32,
+    /// How much of it has not come in yet, and how fast it does
+    missing: f32,
+    rise: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -82,6 +85,16 @@ struct Voice {
     lfo_step: f32,
     vibrato: f32,
     tremolo: f32,
+    /// A player lets the note sound before shaking it: samples until then, and how much it shakes by now
+    calm: f32,
+    shaking: f32,
+    /// Breath and lips are never still
+    unsteady: f32,
+    wander: f32,
+    /// One breath can play several notes
+    blown: bool,
+    /// Samples since its end
+    ended: Option<usize>,
     residual: f32,
     last: f32,
 }
@@ -130,6 +143,7 @@ impl Voice {
             gain,
             decay: decay(self.rate, seconds),
             phase: 0.25,
+            ..Partial::default()
         };
         self.count += 1;
     }
@@ -158,7 +172,33 @@ impl Voice {
         self.bands += 1;
     }
 
+    /// The high harmonics of a blown note come in after the low ones.
+    fn bloom(&mut self, seconds: f32) {
+        for mode in &mut self.modes[..self.count] {
+            mode.missing = 1.0;
+            mode.rise = decay(self.rate, seconds * (0.3 + 0.32 * mode.ratio));
+        }
+    }
+
+    /// Goes on from another note of the same breath instead of starting again.
+    fn slur(&mut self, old: &Voice) {
+        for (mode, before) in self.modes[..self.count].iter_mut().zip(&old.modes) {
+            mode.phase = before.phase;
+            mode.missing *= 0.25;
+        }
+        self.level = 0.72 * old.level;
+        self.attack = decay(self.rate, 0.012);
+        self.sweep = (old.hz / self.hz - 1.0).clamp(-0.5, 1.0);
+        self.sweep_decay = decay(self.rate, 0.011);
+        for noise in &mut self.noises[1..] {
+            noise.gain *= 0.2;
+        }
+        self.lfo = old.lfo;
+        self.residual = 0.0;
+    }
+
     fn note_off(&mut self, quick: bool) {
+        self.ended.get_or_insert(self.age);
         if quick {
             self.damping = decay(self.rate, 0.0015);
         } else if !self.drum {
@@ -207,23 +247,35 @@ impl Voice {
             if self.lfo >= 1.0 {
                 self.lfo -= 1.0;
             }
-            sine(self.lfo)
+            if self.calm > 0.0 {
+                self.calm -= 1.0;
+            } else {
+                self.shaking += (1.0 - self.shaking) * 4.0 / self.rate;
+            }
+            sine(self.lfo) * self.shaking
         } else {
             0.0
         };
-        let step = hz / self.rate * (1.0 + self.sweep + self.vibrato * modulation);
+        if self.unsteady != 0.0 {
+            let white = self.random();
+            self.wander += (white * 38.0 - self.wander) * 22.0 / self.rate;
+        }
+        let wander = self.unsteady * self.wander;
+        let step =
+            hz / self.rate * (1.0 + self.sweep + self.vibrato * modulation + 0.0016 * wander);
         self.sweep *= self.sweep_decay;
         let mut y = 0.0;
         for partial in &mut self.modes[..self.count] {
             let advance = step * partial.ratio;
             if advance < 0.48 {
-                y += sine(partial.phase) * partial.gain;
+                y += sine(partial.phase) * partial.gain * (1.0 - partial.missing);
+                partial.missing *= partial.rise;
                 partial.phase += advance;
                 partial.phase -= (partial.phase >= 1.0) as u8 as f32;
             }
             partial.gain *= partial.decay;
         }
-        self.mix(y, modulation)
+        self.mix(y * (1.0 + 0.07 * wander), modulation)
     }
 
     fn mix(&mut self, mut y: f32, modulation: f32) -> f32 {
@@ -361,6 +413,7 @@ pub extern "C" fn ensemble_start(
             seed: seed.wrapping_mul(0x9e3779b9).max(1),
             damping: 1.0,
             lfo: 0.25,
+            shaking: 1.0,
             residual: bank.voices[slot].last,
             ..Voice::default()
         };
@@ -383,6 +436,28 @@ pub extern "C" fn ensemble_start(
         }
         if voice.count == 0 && (!voice.drum || voice.bands == 0) {
             return false;
+        }
+        if voice.blown {
+            // The note that ends as this one starts, or has just ended, is of the same breath
+            let gap = (0.045 * bank.rate) as usize;
+            let before = bank
+                .voices
+                .iter_mut()
+                .filter(|old| {
+                    old.blown
+                        && old.track == track
+                        && old.key != key
+                        && old.duration > 0
+                        && old.age > gap
+                        && old.ended.is_none_or(|at| old.age - at < gap)
+                })
+                .min_by_key(|old| old.key.abs_diff(key));
+            if let Some(old) = before {
+                voice.slur(old);
+                // Nothing else goes on from it
+                old.blown = false;
+                old.damping = decay(bank.rate, 0.006);
+            }
         }
         bank.voices[slot] = voice;
         true
@@ -521,5 +596,58 @@ mod tests {
             assert_eq!(render(0, 4096, 1), audio);
             previous = audio;
         }
+    }
+
+    /// Starts a note after another one: the level and the pitch it starts from, and how long the old one lasts.
+    fn change(gap: usize, second_track: u32) -> (f32, f32, usize) {
+        ensemble_init(44100.0, 8);
+        assert!(ensemble_start(0, 65, 60, 261.63, 0.8, 1, 0, 0));
+        for _ in 0..200 {
+            ensemble_render(0, BLOCK, 261.63, 0);
+        }
+        for _ in 0..gap {
+            ensemble_render(0, BLOCK, 261.63, 1);
+        }
+        assert!(ensemble_start(1, 65, 62, 293.66, 0.8, 2, 0, second_track));
+        let (level, sweep) = BANK.with_borrow(|bank| (bank.voices[1].level, bank.voices[1].sweep));
+        let mut left = 0;
+        while ensemble_render(0, BLOCK, 261.63, 1) {
+            left += 1;
+        }
+        reset();
+        (level, sweep, left)
+    }
+
+    #[test]
+    fn one_breath_joins_its_notes() {
+        let (level, sweep, left) = change(0, 0);
+        // It is already sounding, comes from the lower pitch, and the old note does not overlap
+        assert!(level > 0.6 && sweep < -0.1, "{level} {sweep}");
+        let apart = change(0, 1);
+        assert!(
+            apart.0 == 0.0 && apart.1 > -0.05 && left * 4 < apart.2,
+            "{left} {}",
+            apart.2
+        );
+        // After a rest there is a new breath
+        assert_eq!(change(40, 0).0, 0.0);
+    }
+
+    #[test]
+    fn vibrato_waits_for_the_note_to_settle() {
+        ensemble_init(44100.0, 8);
+        assert!(ensemble_start(0, 65, 60, 261.63, 0.8, 1, 0, 0));
+        BANK.with_borrow_mut(|bank| {
+            let voice = &mut bank.voices[0];
+            for _ in 0..8820 {
+                voice.sample(261.63);
+            }
+            assert_eq!(voice.shaking, 0.0);
+            for _ in 0..44100 {
+                voice.sample(261.63);
+            }
+            assert!(voice.shaking > 0.9);
+        });
+        reset();
     }
 }

@@ -1,5 +1,4 @@
 /** Written by `audio-engine/pack-drums.ts`: where each blow is in `drum-kit.mp3`, in samples after its first click. */
-export const KIT_RATE = 44100;
 /** By piece, from the softest layer to the hardest: start and length of each take */
 export const KIT_TAKES: Record<string, [at: number, length: number][][]> = {
     "kick": [[[8820, 22050], [32855, 22050]], [[56890, 22050], [80925, 22050], [104960, 22050]], [[128995, 22050], [153030, 22050], [177065, 22050]]],

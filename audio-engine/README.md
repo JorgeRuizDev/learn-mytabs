@@ -42,6 +42,18 @@ orquestal y de escobillas, y el laboratorio usan los modelos de Rust, igual que 
 - **Crédito**: [MuldjordKit](https://github.com/sfzinstruments/DrumGizmo.MuldjordKit) de Lars Muldjord, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Los golpes están
   mezclados, ecualizados y recortados. La misma cita va dentro del MP3.
 
+## Piano, cuerdas, voz y órgano
+
+- **Piano** (programas 0–2) y **sección de cuerdas** (48 y 49) son 32 notas grabadas cada uno, con dos intensidades. Ocupan 2,5 y 1,7 MB, y cada archivo solo se descarga con **Synth · Rust** y una
+  pista que lo use. Mientras cargan, o si falla la descarga, suenan los modelos de Rust. [`pack-notes.ts`](pack-notes.ts) los prepara y [`notes.ts`](../frontend/src/practice/notes.ts) los toca: sube o
+  baja la nota más cercana, repite la parte sostenida de las cuerdas y apaga la nota al soltarla.
+- **Melodía de voz**: las partituras la escriben con saxos, metales, maderas o coro. En esos modelos los armónicos agudos entran después de los graves, el vibrato espera a que la nota se asiente, y dos
+  notas seguidas de una pista comparten el aire en vez de atacar de nuevo.
+- **Órgano** (16–18): todas las teclas pasan por un mismo altavoz giratorio, [`rotor.ts`](../frontend/src/practice/rotor.ts), que se acelera en los acordes largos.
+- Ninguno se ha comparado todavía con una grabación original: el volumen sigue el reparto de la partitura.
+- **Créditos**: [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) de Alexander Holm, con licencia [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), con las notas
+  recortadas e igualadas; [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) de Versilian Studios, CC0. Las citas van dentro de los MP3.
+
 ## Laboratorio independiente
 
 Abre `laboratorio.html` desde el disco con Chromium. El archivo generado incluye WASM y AudioWorklet. Para regenerarlo desde la raíz del worktree, incluso sin Rust:

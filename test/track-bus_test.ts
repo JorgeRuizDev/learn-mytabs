@@ -670,7 +670,7 @@ Deno.test("The recorded kit takes the drums it knows, on both sides, and leaves 
     assert(rms(modeled, 0) > 1e-4);
     const other = hybrid([DRUMS("Snare", 38), DRUMS("Tambourine", 54)], [], rust, true);
     const left = new Int16Array(70 * 44100).fill(9000);
-    other.buses.setKit({ left, right: new Int16Array(left.length) });
+    other.buses.setRecording("drums", { left, right: new Int16Array(left.length) });
     other.buses.setMix([FULL, { level: 0, pan: 0 }]);
     const recorded = other.render(0.2);
     assert(rms(recorded, 0) > 10 * rms(recorded, 1));

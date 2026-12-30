@@ -159,8 +159,11 @@ test("Rust uses the imported GM program until the track is customized and Reset 
 });
 
 test("Synth · Rust also plays piano and drums without a guitar track", async ({ page, request }) => {
-    const kits: number[] = [];
-    page.on("response", (response) => /drum-kit.*\.mp3/.test(response.url()) && kits.push(response.status()));
+    const kits: number[] = [], pianos: number[] = [], strings: number[] = [];
+    page.on("response", (response) => {
+        const [, name] = /(drum-kit|piano|strings)[^/]*\.mp3/.exec(response.url()) ?? [];
+        if (name) ({ "drum-kit": kits, piano: pianos, strings })[name]!.push(response.status());
+    });
     await openBand(page, request, ["Piano", "Drums"]);
     await useRust(page);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
@@ -171,10 +174,12 @@ test("Synth · Rust also plays piano and drums without a guitar track", async ({
     await expect(row(page, "Drums")).toContainText("Rust · ensemble");
     expect((await listen(page))[0]).toBeGreaterThan(0.0001);
     expect(kits).toEqual([200]);
+    expect(pianos).toEqual([200]);
     await openBand(page, request, ["Piano"]);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
     // Only the scores with drums need them
     expect(kits).toHaveLength(1);
+    expect(strings).toHaveLength(0);
     await openBand(page, request, ["Drums"]);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
     await page.evaluate(() => window.api.play());

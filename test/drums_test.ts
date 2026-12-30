@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
-import { KIT_RATE, KIT_TAKES } from "../frontend/src/practice/drum-kit.ts";
-import { DrumKit, readRecording } from "../frontend/src/practice/drums.ts";
+import { KIT_TAKES } from "../frontend/src/practice/drum-kit.ts";
+import { DrumKit } from "../frontend/src/practice/drums.ts";
+import { readRecording, RECORDING_RATE as KIT_RATE } from "../frontend/src/practice/recordings.ts";
 
 const size = Math.max(...Object.values(KIT_TAKES).flat(2).map(([at, length]) => at + length)) + 100;
 /** Each sample says which take it belongs to */

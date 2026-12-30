@@ -63,7 +63,12 @@ fn choir(v: &mut Voice, program: u32) {
         53 => (330.0, 850.0, 2300.0),
         _ => (440.0, 1510.0, 2730.0),
     };
-    v.envelope(if program == 54 { 0.033 } else { 0.11 }, 0.12, 120.0, 0.13);
+    v.envelope(
+        if program == 54 { 0.033 } else { 0.11 },
+        0.12,
+        120.0,
+        if program == 54 { 0.14 } else { 0.21 },
+    );
     for h in 1..=15 {
         let n = h as f32;
         let f = n * v.hz;
@@ -80,7 +85,12 @@ fn choir(v: &mut Voice, program: u32) {
         }
     }
     v.noise(630.0, 4500.0, 1000.0, 0.045);
-    v.modulate(4.9, 0.0028, 0.07);
+    v.modulate(4.9, 0.0062, 0.07);
+    v.calm = 0.22 * v.rate;
+    v.shaking = 0.0;
+    v.bloom(0.03);
+    v.blown = true;
+    v.unsteady = 1.2;
 }
 
 fn wind(v: &mut Voice, program: u32) {
@@ -180,13 +190,20 @@ fn wind(v: &mut Voice, program: u32) {
         78 => (&[1.0, 0.08, 0.02], 0.012, 0.07, 0.025),
         _ => (&[1.0, 0.036, 0.02], 0.016, 0.04, 0.004),
     };
-    v.envelope(
-        attack,
-        0.052,
-        120.0,
-        if program >= 72 { 0.24 } else { 0.16 },
-    );
-    v.harmonics(levels, 1000.0);
+    let gain = match program {
+        56 => 0.11,
+        57 => 0.18,
+        58..=61 => 0.1,
+        71 => 0.19,
+        72.. => 0.34,
+        _ => 0.17,
+    };
+    v.envelope(attack, 0.052, 120.0, gain);
+    if matches!(program, 62 | 63) {
+        v.harmonics(levels, 1000.0);
+    } else {
+        blown(v, program, levels);
+    }
     if matches!(program, 61..=63) {
         for (h, &gain) in levels.iter().enumerate() {
             v.mode((h + 1) as f32 * 1.004, gain * 0.59, 1000.0);
@@ -199,9 +216,54 @@ fn wind(v: &mut Voice, program: u32) {
     v.bend(bend, 0.057);
     v.modulate(
         if program < 64 { 4.6 } else { 5.2 },
-        if program == 71 { 0.001 } else { 0.003 },
-        0.044,
+        if program == 71 { 0.0015 } else { 0.0075 },
+        0.06,
     );
+    // The vibrato comes in once the note is settled
+    v.calm = 0.26 * v.rate;
+    v.shaking = 0.0;
+}
+
+/// The tube and the bell favor the same frequencies in every note, and a stronger breath opens the highest harmonics.
+fn blown(v: &mut Voice, program: u32, levels: &[f32]) {
+    let (center, width, count) = match program {
+        56 => (1250.0, 900.0, 16),
+        57 => (560.0, 420.0, 15),
+        58 => (260.0, 220.0, 11),
+        59 => (1700.0, 620.0, 15),
+        60 => (420.0, 330.0, 11),
+        61 => (980.0, 760.0, 14),
+        64 => (1250.0, 700.0, 13),
+        65 => (850.0, 560.0, 15),
+        66 => (610.0, 460.0, 15),
+        67 => (420.0, 360.0, 15),
+        68 => (1150.0, 420.0, 14),
+        69 => (900.0, 380.0, 13),
+        70 => (470.0, 260.0, 13),
+        71 => (1500.0, 900.0, 11),
+        _ => (900.0, 1400.0, levels.len()),
+    };
+    let last = levels.len();
+    for n in 1..=count {
+        let written = if n <= last {
+            levels[n - 1]
+        } else {
+            // A clarinet goes on without its even harmonics
+            let odd = if program == 71 && n % 2 == 0 {
+                0.3
+            } else {
+                1.0
+            };
+            levels[last - 1] * odd * 0.8f32.powi((n - last) as i32)
+        };
+        let f = v.hz * n as f32;
+        let body = 0.5 + 0.95 / (1.0 + ((f - center) / width).powi(2));
+        let open = (v.velocity / 0.75).powf(0.13 * (n - 1) as f32).min(1.6);
+        v.mode(n as f32, written * body * open, 1000.0);
+    }
+    v.bloom(if program < 64 { 0.034 } else { 0.022 });
+    v.blown = true;
+    v.unsteady = 1.0;
 }
 
 fn synth(v: &mut Voice, program: u32) {
