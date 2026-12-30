@@ -7,7 +7,7 @@ import type { CueVoice } from "../cues/cue-player.ts";
 import { type Cue, speechOf } from "../cues/cues.ts";
 import { DEFAULT_VOICE, MODEL_CACHE, modelUrl, voices } from "./voice-list.ts";
 
-const SPEECH_CACHE = "mytabs-voice-speech";
+const SPEECH_CACHE = "tabula-voice-speech";
 /** Change it when the same text would sound different */
 const SPEECH_VERSION = 1;
 /** The model takes a lot of memory */

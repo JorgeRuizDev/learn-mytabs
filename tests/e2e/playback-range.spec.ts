@@ -1,339 +1,139 @@
-import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, beatPosition, openTab, playbackRange, selectBars, seedLibrary } from "./helpers.ts";
+// The loop chosen on the score (R13): its handles, its cross, and what clicks and drags do to it.
+import { expect, type Page, test } from "./fixtures.ts";
+import { AUDIO_FILENAME, beatPosition, openTab, playbackRange, selectBars } from "./helpers.ts";
 
-test.describe("playback range highlight", () => {
-    test("is preserved when switching the audio source", async ({ page }) => {
-        await seedLibrary(page);
-
-        // Synth, so no video is loaded
-        await openTab(page, "synth");
-
-        // Select a bar range (highlights the bars), like the user would
-        const selected = await page.evaluate(() => {
-            const api = window.api;
-            const bars = api.score.tracks[0].staves[0].bars;
-            const firstBar = bars[0];
-            const lastBar = bars[Math.min(2, bars.length - 1)];
-            const firstBeat = firstBar.voices[0].beats[0];
-            const lastBeat = lastBar.voices[0].beats[lastBar.voices[0].beats.length - 1];
-            const startTick = firstBeat.absolutePlaybackStart;
-            // Match alphaTab's own end-tick convention (duration - 50) so the
-            // end snap stays inside the selected bar instead of the next bar.
-            const endTick = lastBeat.absolutePlaybackStart + lastBeat.playbackDuration - 50;
-            api.playbackRange = { startTick, endTick };
-            return { startTick, endTick };
-        });
-
-        // The range is applied and its handles appear
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-
-        // Switch to the e2e audio file
-        await page.click(".audio-selector .button");
-        await page.locator(".audio-list .audio.item", { hasText: AUDIO_FILENAME }).click();
-
-        // The player is re-created on audio switch; the range must be restored once the new player is ready
-        await expect
-            .poll(() =>
-                page.evaluate(() => {
-                    const api = window.api;
-                    if (!api?.playbackRange) {
-                        return null;
-                    }
-                    return {
-                        startTick: api.playbackRange.startTick,
-                        endTick: api.playbackRange.endTick,
-                    };
-                })
-            )
-            .toEqual(selected);
-
-        // The handles are still there after the switch
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-    });
+const handles = (page: Page) => ({
+    start: page.locator(".loop-edge-from"),
+    end: page.locator(".loop-edge-to"),
+    cross: page.locator(".loop-cross"),
 });
 
-test.describe("selection handles", () => {
-    test("handles and close button appear when a range is selected", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
+const cursor = (page: Page) => page.evaluate(() => window.api.tickPosition ?? 0);
 
-        await selectBars(page, 1, 3);
+/** The first tick of the first note of a bar, from 0 */
+const noteTick = (page: Page, bar: number) => page.evaluate((index) => window.api.score.tracks[0].staves[0].bars[index].voices[0].beats[0].absolutePlaybackStart, bar);
 
-        const startHandle = page.locator(".at-selection-handle-start");
-        const endHandle = page.locator(".at-selection-handle-end");
-        const close = page.locator(".at-selection-close");
+/** Grabs a handle and lets it go over the first note of a bar */
+async function dragHandle(page: Page, handle: "start" | "end", toBar: number) {
+    const box = (await handles(page)[handle].boundingBox())!;
+    expect(box).toBeTruthy();
+    const target = await beatPosition(page, toBar, 0);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 10 });
+    await page.mouse.up();
+}
 
-        await expect(startHandle).toBeVisible();
-        await expect(endHandle).toBeVisible();
-        await expect(close).toBeVisible();
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
+/** Drags over the score from the first note of a bar to the first of another */
+async function dragScore(page: Page, fromBar: number, toBar: number) {
+    const [from, to] = [await beatPosition(page, fromBar, 0), await beatPosition(page, toBar, 0)];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 10 });
+    await page.mouse.up();
+}
+
+test.beforeEach(async ({ page }) => {
+    // The synthesizer: no recording or video to wait for
+    await openTab(page, "synth");
+});
+
+test("the loop stays when the source changes", async ({ page }) => {
+    const loop = await page.evaluate(() => {
+        const bars = window.api.score.tracks[0].staves[0].bars;
+        const last = bars[Math.min(2, bars.length - 1)].voices[0].beats.at(-1)!;
+        // alphaTab ends its own ranges 50 ticks before the end of the note, inside the bar
+        const range = { startTick: bars[0].voices[0].beats[0].absolutePlaybackStart, endTick: last.absolutePlaybackStart + last.playbackDuration - 50 };
+        window.api.playbackRange = range;
+        return range;
     });
+    await expect(handles(page).start).toBeVisible();
 
-    test("single-clicking a note does not clear the selected range", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
+    await page.click(".audio-selector .button");
+    await page.locator(".audio-list .audio.item", { hasText: AUDIO_FILENAME }).click();
 
-        const selected = await selectBars(page, 1, 3);
+    // A new player takes over, and gets the loop once it is ready
+    await expect.poll(() => playbackRange(page)).toEqual(loop);
+    await expect(handles(page).start).toBeVisible();
+});
 
-        // Plain click on a beat outside the selected range
-        const pos = await beatPosition(page, 0, 0);
-        await page.mouse.click(pos.x, pos.y);
+test("a loop shows both handles and the cross", async ({ page }) => {
+    await selectBars(page, 1, 3);
+    for (const part of Object.values(handles(page))) await expect(part).toBeVisible();
+});
 
-        // The range survives and its handles are still there
-        await expect
-            .poll(() =>
-                page.evaluate(() => {
-                    const api = window.api;
-                    if (!api?.playbackRange) {
-                        return null;
-                    }
-                    return {
-                        startTick: api.playbackRange.startTick,
-                        endTick: api.playbackRange.endTick,
-                    };
-                })
-            )
-            .toEqual(selected);
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
+test("a click outside the loop neither takes it away nor moves the cursor out of it", async ({ page }) => {
+    const loop = await selectBars(page, 1, 3);
+    await expect.poll(() => cursor(page)).toBeGreaterThanOrEqual(loop.startTick);
+    const before = await cursor(page);
 
-        // The click still seeks the cursor
-        const clickedTick = await page.evaluate(() => {
-            const api = window.api;
-            const bars = api.score.tracks[0].staves[0].bars;
-            return bars[0].voices[0].beats[0].absolutePlaybackStart;
-        });
-        await expect
-            .poll(() => page.evaluate(() => window.api.tickPosition ?? 0))
-            .toBeGreaterThanOrEqual(clickedTick);
-    });
+    const outside = await beatPosition(page, 0, 0);
+    await page.mouse.click(outside.x, outside.y);
+    await expect.poll(() => playbackRange(page)).toEqual(loop);
+    await expect.poll(() => cursor(page)).toBe(before);
+    await expect(handles(page).start).toBeVisible();
+});
 
-    test("dragging the end handle expands the selected range", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
+test("a click inside the loop moves the cursor there", async ({ page }) => {
+    await selectBars(page, 1, 3);
+    const inside = await beatPosition(page, 2, 0);
+    await page.mouse.click(inside.x, inside.y);
+    await expect.poll(() => cursor(page)).toBeGreaterThanOrEqual(await noteTick(page, 2));
+    await expect(handles(page).start).toBeVisible();
+});
 
-        const before = await selectBars(page, 1, 2);
+test("the end handle takes the loop further", async ({ page }) => {
+    const before = await selectBars(page, 1, 2);
+    await dragHandle(page, "end", 5);
+    const after = (await playbackRange(page))!;
+    expect(after.startTick).toBe(before.startTick);
+    expect(after.endTick).toBeGreaterThan(before.endTick);
+});
 
-        const endHandle = page.locator(".at-selection-handle-end");
-        const endRect = await endHandle.boundingBox();
-        expect(endRect).toBeTruthy();
+test("the start handle takes the loop back", async ({ page }) => {
+    const before = await selectBars(page, 2, 3);
+    await dragHandle(page, "start", 0);
+    const after = (await playbackRange(page))!;
+    expect(after.startTick).toBeLessThan(before.startTick);
+    expect(after.endTick).toBe(before.endTick);
+});
 
-        // Drag the end handle over a beat in a later bar
-        const target = await beatPosition(page, 5, 0);
-        await page.mouse.move(endRect!.x + endRect!.width / 2, endRect!.y + endRect!.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(target.x, target.y, { steps: 10 });
-        await page.mouse.up();
+test("an end handle taken past the other end leaves the shortest loop, not none", async ({ page }) => {
+    const before = await selectBars(page, 1, 3);
+    await dragHandle(page, "end", 0);
+    const after = (await playbackRange(page))!;
+    expect(after.startTick).toBe(before.startTick);
+    expect(after.endTick).toBeGreaterThan(after.startTick);
+    expect(after.endTick).toBeLessThan(before.endTick);
+    await expect(handles(page).start).toBeVisible();
+    await expect(handles(page).end).toBeVisible();
+});
 
-        const after = await page.evaluate(() => {
-            const range = window.api.playbackRange;
-            if (!range) {
-                return null;
-            }
-            return { startTick: range.startTick, endTick: range.endTick };
-        });
-        expect(after).toBeTruthy();
-        expect(after!.startTick).toBe(before.startTick);
-        expect(after!.endTick).toBeGreaterThan(before.endTick);
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-    });
+test("a start handle taken past the other end leaves the shortest loop, not none", async ({ page }) => {
+    const before = await selectBars(page, 1, 3);
+    await dragHandle(page, "start", 5);
+    const after = (await playbackRange(page))!;
+    expect(after.startTick).toBeGreaterThan(before.startTick);
+    expect(after.startTick).toBeLessThan(after.endTick);
+    expect(after.endTick).toBe(before.endTick);
+    await expect(handles(page).start).toBeVisible();
+    await expect(handles(page).end).toBeVisible();
+});
 
-    test("dragging the start handle expands the selected range backwards", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
+test("dragging over the score makes a loop", async ({ page }) => {
+    await dragScore(page, 0, 2);
+    const loop = (await playbackRange(page))!;
+    expect(loop.endTick).toBeGreaterThan(loop.startTick);
+    await expect(handles(page).start).toBeVisible();
+});
 
-        const before = await selectBars(page, 2, 3);
+test("dragging over the score does not replace the loop, and only the cross takes it away", async ({ page }) => {
+    const loop = await selectBars(page, 1, 3);
+    await dragScore(page, 0, 5);
+    expect(await playbackRange(page)).toEqual(loop);
+    await expect(handles(page).start).toBeVisible();
 
-        const startHandle = page.locator(".at-selection-handle-start");
-        const startRect = await startHandle.boundingBox();
-        expect(startRect).toBeTruthy();
-
-        // Drag the start handle over a beat in an earlier bar
-        const target = await beatPosition(page, 0, 0);
-        await page.mouse.move(startRect!.x + startRect!.width / 2, startRect!.y + startRect!.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(target.x, target.y, { steps: 10 });
-        await page.mouse.up();
-
-        const after = await page.evaluate(() => {
-            const range = window.api.playbackRange;
-            if (!range) {
-                return null;
-            }
-            return { startTick: range.startTick, endTick: range.endTick };
-        });
-        expect(after).toBeTruthy();
-        expect(after!.startTick).toBeLessThan(before.startTick);
-        expect(after!.endTick).toBe(before.endTick);
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-    });
-
-    test("dragging the end handle past the start cannot collapse the range", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        const before = await selectBars(page, 1, 3);
-
-        const endHandle = page.locator(".at-selection-handle-end");
-        const endRect = await endHandle.boundingBox();
-        expect(endRect).toBeTruthy();
-
-        // Drag the end handle far to the left, past the start handle
-        const target = await beatPosition(page, 0, 0);
-        await page.mouse.move(endRect!.x + endRect!.width / 2, endRect!.y + endRect!.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(target.x, target.y, { steps: 10 });
-        await page.mouse.up();
-
-        // The range is clamped to a minimum instead of disappearing
-        const range = await playbackRange(page);
-        expect(range).toBeTruthy();
-        expect(range!.startTick).toBe(before.startTick);
-        expect(range!.endTick).toBeGreaterThan(range!.startTick);
-        expect(range!.endTick).toBeLessThan(before.endTick);
-
-        // Still a visible, locked selection (no "invisible playback" state)
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-        await expect(page.locator(".at-selection-handle-end")).toBeVisible();
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-    });
-
-    test("dragging the start handle past the end cannot collapse the range", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        const before = await selectBars(page, 1, 3);
-
-        const startHandle = page.locator(".at-selection-handle-start");
-        const startRect = await startHandle.boundingBox();
-        expect(startRect).toBeTruthy();
-
-        // Drag the start handle far to the right, past the end handle
-        const target = await beatPosition(page, 5, 0);
-        await page.mouse.move(startRect!.x + startRect!.width / 2, startRect!.y + startRect!.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(target.x, target.y, { steps: 10 });
-        await page.mouse.up();
-
-        const range = await playbackRange(page);
-        expect(range).toBeTruthy();
-        expect(range!.startTick).toBeLessThan(range!.endTick);
-        expect(range!.startTick).toBeGreaterThan(before.startTick);
-        expect(range!.endTick).toBe(before.endTick);
-
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-        await expect(page.locator(".at-selection-handle-end")).toBeVisible();
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-    });
-
-    test("dragging on the score selects a range", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        // Drag from the first beat of bar 0 to the last beat of bar 2
-        const start = await beatPosition(page, 0, 0);
-        const end = await beatPosition(page, 2, 0);
-        await page.mouse.move(start.x, start.y);
-        await page.mouse.down();
-        await page.mouse.move(end.x, end.y, { steps: 10 });
-        await page.mouse.up();
-
-        const range = await page.evaluate(() => {
-            const r = window.api.playbackRange;
-            if (!r) {
-                return null;
-            }
-            return { startTick: r.startTick, endTick: r.endTick };
-        });
-        expect(range).toBeTruthy();
-        expect(range!.endTick).toBeGreaterThan(range!.startTick);
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-    });
-
-    test("dragging the score does not replace an existing selection", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        const locked = await selectBars(page, 1, 3);
-
-        // Drag somewhere else on the score (a fresh selection attempt)
-        const start = await beatPosition(page, 0, 0);
-        const end = await beatPosition(page, 5, 0);
-        await page.mouse.move(start.x, start.y);
-        await page.mouse.down();
-        await page.mouse.move(end.x, end.y, { steps: 10 });
-        await page.mouse.up();
-
-        // The locked range is unchanged
-        const range = await page.evaluate(() => {
-            const r = window.api.playbackRange;
-            if (!r) {
-                return null;
-            }
-            return { startTick: r.startTick, endTick: r.endTick };
-        });
-        expect(range).toEqual(locked);
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-
-        // The handles still sit on the locked range, and it is only cleared
-        // by the close button
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-        await page.locator(".at-selection-close").click();
-        await expect
-            .poll(() => page.evaluate(() => window.api.playbackRange))
-            .toBeNull();
-    });
-
-    test("only clicks inside the selected range seek", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        await selectBars(page, 1, 3);
-
-        // Wait for the cursor to settle at the range start before capturing
-        // the "before" position (the seek can land a tick late)
-        const range = await playbackRange(page);
-        await expect
-            .poll(() => page.evaluate(() => window.api.tickPosition ?? 0))
-            .toBeGreaterThanOrEqual(range.startTick);
-
-        // Click a beat outside the range: nothing should happen
-        const before = await page.evaluate(() => window.api.tickPosition ?? 0);
-        const outside = await beatPosition(page, 0, 0);
-        await page.mouse.click(outside.x, outside.y);
-        await expect.poll(() => page.evaluate(() => window.api.tickPosition ?? 0)).toBe(before);
-
-        // Click a beat inside the range: the cursor seeks there
-        const inside = await beatPosition(page, 2, 0);
-        const insideTick = await page.evaluate(() => {
-            const api = window.api;
-            const bar = api.score.tracks[0].staves[0].bars[2];
-            return bar.voices[0].beats[0].absolutePlaybackStart;
-        });
-        await page.mouse.click(inside.x, inside.y);
-        await expect
-            .poll(() => page.evaluate(() => window.api.tickPosition ?? 0))
-            .toBeGreaterThanOrEqual(insideTick);
-
-        // The range is still locked
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-    });
-
-    test("close button clears the selection", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        await selectBars(page, 1, 3);
-
-        await expect(page.locator(".at-selection-handle-start")).toBeVisible();
-        await page.locator(".at-selection-close").click();
-
-        await expect
-            .poll(() => page.evaluate(() => window.api.playbackRange))
-            .toBeNull();
-        await expect(page.locator(".at-selection-handle-start")).toBeHidden();
-        await expect(page.locator(".at-selection-handle-end")).toBeHidden();
-        await expect(page.locator(".at-selection-close")).toBeHidden();
-    });
+    await handles(page).cross.click();
+    await expect.poll(() => playbackRange(page)).toBeNull();
+    for (const part of Object.values(handles(page))) await expect(part).toBeHidden();
 });

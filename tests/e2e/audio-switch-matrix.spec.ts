@@ -1,84 +1,60 @@
-import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, AUDIO_FILENAME2, findTabId, openTab, playbackRange, selectBars, waitForAudioReady, seedLibrary } from "./helpers.ts";
+// Going from any source to any other keeps the loop, and the cursor inside it.
+import { expect, type Page, test } from "./fixtures.ts";
+import { AUDIO_FILENAME, AUDIO_FILENAME2, findTabId, openTab, playbackRange, selectBars, tickPosition, waitForAudioReady } from "./helpers.ts";
 
-// Every audio source available on the demo tab, with the URL param used to
-// start on it and the label shown in the audio list.
-const demoSources: { key: string; param: string; label: string }[] = [
-    { key: "synth", param: "synth", label: "Synth" },
-    { key: "audio", param: `audio-${AUDIO_FILENAME}`, label: AUDIO_FILENAME },
-    { key: "audio2", param: `audio-${AUDIO_FILENAME2}`, label: AUDIO_FILENAME2 },
-    { key: "none", param: "none", label: "No Audio (Mute)" },
+/** The sources of the demo song: how the address chooses each one, and its name in the menu */
+const SOURCES = [
+    { key: "synth", param: "synth", name: "Synth" },
+    { key: "audio", param: `audio-${AUDIO_FILENAME}`, name: AUDIO_FILENAME },
+    { key: "audio2", param: `audio-${AUDIO_FILENAME2}`, name: AUDIO_FILENAME2 },
+    { key: "none", param: "none", name: "No Audio (Mute)" },
 ];
 
-async function switchSource(page, label: string) {
+/** The rows of the menu, without the Rust synthesizer, whose name also says Synth */
+const item = (page: Page, name: string) => page.locator(".audio-list .audio.item", { hasText: name, hasNotText: "Synth · Rust" });
+
+async function switchTo(page: Page, name: string) {
     await page.click(".audio-selector .button");
-    await page.locator(".audio-list .audio.item", { hasText: label, hasNotText: "Synth · Rust" }).click();
-}
-
-async function assertSourceActive(page, label: string) {
+    await item(page, name).click();
     await page.click(".audio-selector .button");
-    await expect(page.locator(".audio-list .audio.item", { hasText: label, hasNotText: "Synth · Rust" })).toHaveClass(/active/);
+    await expect(item(page, name)).toHaveClass(/active/);
     await page.click(".audio-selector .button");
 }
 
-/** The range must survive the switch and the cursor must stay inside it. */
-async function assertRangeAndCursor(page, range) {
-    // Mode-changing switches briefly clear the range until the new player is
-    // ready and restorePlaybackRange re-applies it, so poll for the restore.
-    await expect.poll(() => playbackRange(page)).toEqual(range);
-    const tick = () => page.evaluate(() => window.api.tickPosition ?? 0);
-    await expect.poll(tick).toBeGreaterThanOrEqual(range.startTick);
-    await expect.poll(tick).toBeLessThan(range.endTick);
+async function expectLoopKept(page: Page, loop: { startTick: number; endTick: number }) {
+    // A new kind of player has no loop until it is ready and gets it back
+    await expect.poll(() => playbackRange(page)).toEqual(loop);
+    await expect.poll(() => tickPosition(page)).toBeGreaterThanOrEqual(loop.startTick);
+    await expect.poll(() => tickPosition(page)).toBeLessThan(loop.endTick);
 }
 
-async function openFrom(page, from) {
-    await openTab(page, from.param);
-    if (from.key.startsWith("audio")) {
-        await waitForAudioReady(page);
-    }
-}
-
-for (const from of demoSources) {
-    for (const to of demoSources) {
-        if (from.key === to.key) {
-            continue;
-        }
+for (const from of SOURCES) {
+    for (const to of SOURCES.filter(({ key }) => key !== from.key)) {
         test(`switching ${from.key} -> ${to.key} keeps the highlighted range and cursor`, async ({ page }) => {
-            await seedLibrary(page);
-            await openFrom(page, from);
-
-            const range = await selectBars(page, 5, 6);
-
-            await switchSource(page, to.label);
-            await assertSourceActive(page, to.label);
-            await assertRangeAndCursor(page, range);
+            await openTab(page, from.param);
+            if (from.key.startsWith("audio")) await waitForAudioReady(page);
+            const loop = await selectBars(page, 5, 6);
+            await switchTo(page, to.name);
+            await expectLoopKept(page, loop);
         });
     }
 }
 
-test.describe("backing-track tab transitions", () => {
-    // The fixture backing track is only ~8.5s long, so select an early range
-    // whose start is inside the backing audio (a later bar would clamp the
-    // seek to the end of the audio).
+test.describe("the backing track of the score", () => {
+    // It lasts about 8.5 s: a loop further on would start after its end
+    const EARLY_BARS = [1, 2] as const;
+
     test("synth -> backing track keeps the highlighted range and cursor", async ({ page }) => {
-        await seedLibrary(page);
         await openTab(page, "synth", findTabId("Backing Track Test"));
-
-        const range = await selectBars(page, 1, 2);
-
-        await switchSource(page, "Embedded Backing Track");
-        await assertSourceActive(page, "Embedded Backing Track");
-        await assertRangeAndCursor(page, range);
+        const loop = await selectBars(page, ...EARLY_BARS);
+        await switchTo(page, "Embedded Backing Track");
+        await expectLoopKept(page, loop);
     });
 
     test("backing track -> synth keeps the highlighted range and cursor", async ({ page }) => {
-        await seedLibrary(page);
         await openTab(page, "backingTrack", findTabId("Backing Track Test"));
-
-        const range = await selectBars(page, 1, 2);
-
-        await switchSource(page, "Synth");
-        await assertSourceActive(page, "Synth");
-        await assertRangeAndCursor(page, range);
+        const loop = await selectBars(page, ...EARLY_BARS);
+        await switchTo(page, "Synth");
+        await expectLoopKept(page, loop);
     });
 });

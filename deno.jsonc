@@ -1,60 +1,42 @@
+// Tasks of Tabula. The app is a static site built by Vite; Deno runs the tools and the tests.
 {
-    "unstable": [
-        "fmt-component"
-    ],
-
     "tasks": {
-        // Dev server with hot reload
-        "dev": "deno run -A npm:vite",
         "install-deps": "deno install",
+        // Development server with hot reload
+        "dev": "deno run -A npm:vite",
         "build": "deno run -A npm:vite build",
-        // Serve the build as a CDN would
+        // The build served as a CDN would serve it
         "preview": "deno run -A npm:vite preview",
         "test": "deno test --allow-all tests/unit crates",
-        "verify": "deno run --allow-all tools/verify.ts",
         "e2e": "deno run -A npm:@playwright/test test --project=chromium",
         "e2e-all": "deno run -A npm:@playwright/test test",
+        // Build, unit tests and e2e, in parallel where they can be
+        "verify": "deno run --allow-all tools/verify.ts",
         "fmt": "deno fmt && deno lint --fix",
         "check": "deno fmt --check && deno lint && deno check tests/unit crates"
     },
 
-    // The app's packages are in package.json, installed by `deno install`
+    // The packages come from package.json
     "nodeModulesDir": "manual",
     "lock": false,
+    "unstable": ["fmt-component"],
 
-    "exclude": [
-        "dist",
-        "private",
-        "data",
-        "public/font",
-        "public/soundfont",
-        "crates/*/target",
-        ".claude"
-    ],
+    "exclude": ["dist", "private", "data", "public/font", "public/soundfont", "crates/*/target", ".claude"],
 
-    // Run `deno fmt` to format your code
     "fmt": {
         "indentWidth": 4,
+        "lineWidth": 200,
         "semiColons": true,
-        "singleQuote": false,
-        "lineWidth": 200
+        "singleQuote": false
     },
 
-    // Lint
     "lint": {
-        // The app and its browser tests are checked by Vite and vue-tsc
+        // Vite and vue-tsc check the app and its browser tests
         "exclude": ["src", "tests/e2e", "tools", "vite.config.ts", "playwright.config.ts"],
-        "plugins": [
-            "jsr:@aireone/deno-lint-curly@0.2.0"
-        ],
+        "plugins": ["jsr:@aireone/deno-lint-curly@0.2.0"],
         "rules": {
             "tags": ["recommended"],
-            "exclude": [
-                "prefer-const",
-                "no-process-global",
-                "require-await",
-                "no-unused-vars"
-            ]
+            "exclude": ["prefer-const", "no-process-global", "require-await", "no-unused-vars"]
         }
     }
 }

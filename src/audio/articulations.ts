@@ -37,7 +37,7 @@ export const SLIDE_IN = 2 ** 30;
 export const SLIDE_DOWN = 1, SLIDE_UP = 2;
 
 export interface ArticulationsMessage {
-    cmd: "mytabs.setArticulations";
+    cmd: "tabula.setArticulations";
     /** Track, tick, key and flags of each note with any, one after the other */
     notes: number[];
 }
@@ -171,10 +171,10 @@ export function stringScore(): StringScore {
 export function collectArticulations(alphaTab: AlphaTab): void {
     const { MidiFileGenerator, AlphaSynthMidiFileHandler } = alphaTab.midi;
     const generator = MidiFileGenerator.prototype;
-    if (generator.mytabsArticulations) {
+    if (generator.tabulaArticulations) {
         return;
     }
-    generator.mytabsArticulations = true;
+    generator.tabulaArticulations = true;
     let notes: number[] | null = null;
     let current: Note | null = null;
     const slots = new Map<string, number>();
@@ -273,7 +273,7 @@ export function collectArticulations(alphaTab: AlphaTab): void {
 
 /** What the last MIDI generated in this page needs. */
 export function articulationsMessage(): ArticulationsMessage {
-    return { cmd: "mytabs.setArticulations", notes: latest };
+    return { cmd: "tabula.setArticulations", notes: latest };
 }
 
 /** In the worker: the techniques of the notes, by where they start */

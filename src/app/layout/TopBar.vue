@@ -6,6 +6,7 @@ import { searchLibrary } from "../../features/library/order.ts";
 import { shownLists } from "../../features/library/shown-lists.ts";
 import { listLists } from "../../features/library/store.ts";
 import { openTuner, tuner } from "../../features/tuner/state.ts";
+import { APP_NAME } from "@/shared/brand.ts";
 
 /** The way to the rest of the application. Over a score it takes one line, and its settings open there. */
 withDefaults(defineProps<{ libraryPath?: string; settings?: boolean; isSong?: boolean }>(), { libraryPath: "/" });
@@ -28,7 +29,7 @@ onMounted(async () => {
 
 <template>
     <header class="top-bar" :class="{ site: !isSong }">
-        <router-link class="brand" to="/">Learn MyTabs</router-link>
+        <router-link class="brand" to="/"><img src="/icons/icon.svg" alt="" width="26" height="26" />{{ APP_NAME }}</router-link>
         <nav aria-label="Main">
             <router-link class="library-link" :to="libraryPath">Library</router-link>
             <router-link to="/recent">Recent</router-link>
@@ -58,6 +59,9 @@ onMounted(async () => {
 }
 
 .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     margin-right: 14px;
     font-size: 1.3rem;
     font-weight: 800;

@@ -19,7 +19,7 @@ export interface Draft {
     savedAt: string;
 }
 
-const DB = "mytabs-score-drafts";
+const DB = "tabula-score-drafts";
 const STORE = "drafts";
 
 /** Lets the tests make saving fail on purpose (CA-R36) */

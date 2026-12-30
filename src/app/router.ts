@@ -1,16 +1,17 @@
+// The pages of Tabula. Each one is its own chunk, so the library opens without the player (N15).
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
-import Layout from "./layout/Layout.vue";
-import Dashboard from "./layout/Dashboard.vue";
+import { APP_NAME } from "@/shared/brand.ts";
 import { applyTheme } from "./app.ts";
+import Dashboard from "./layout/Dashboard.vue";
+import Layout from "./layout/Layout.vue";
 
-// Each page is its own chunk, so the library opens without the player (N15)
 const Library = () => import("../features/library/LibraryPage.vue");
-const Song = () => import("../features/player/PlayerPage.vue");
+const Player = () => import("../features/player/PlayerPage.vue");
 const SongDetails = () => import("../features/library/SongDetails.vue");
 const NewSong = () => import("../features/library/NewSong.vue");
 const Settings = () => import("./SettingsPage.vue");
 
-/** The views of the library share their page, which keeps its own scroll */
+/** The views of the library share one page, which keeps its own scroll */
 const libraryViews: RouteRecordRaw[] = [
     { name: "home", path: "/", meta: { library: "all" } },
     { path: "/recent", meta: { library: "recent" } },
@@ -21,40 +22,39 @@ const libraryViews: RouteRecordRaw[] = [
     { name: "list", path: "/list/:id", meta: { library: "list" } },
 ].map((view) => ({ ...view, component: Library }) as RouteRecordRaw);
 
-/** Pages of a song: the player takes the whole screen */
+/** The player takes the whole screen, also while the song is edited or written */
+const fullScreen = { hideFooter: true };
 const songPages: RouteRecordRaw[] = [
-    { name: "editor", path: "/tab/:id/edit", component: Song, meta: { hideFooter: true } },
-    { name: "writer", path: "/tab/:id/write", component: Song, meta: { hideFooter: true } },
+    { name: "editor", path: "/tab/:id/edit", component: Player, meta: fullScreen },
+    { name: "writer", path: "/tab/:id/write", component: Player, meta: fullScreen },
     ...["info", "audio", "tab-file"].map((part) => ({ path: `/tab/:id/edit/${part}`, component: SongDetails })),
-    { name: "tab", path: "/tab/:id/:slug?", component: Song, meta: { hideFooter: true } },
+    { name: "tab", path: "/tab/:id/:slug?", component: Player, meta: fullScreen },
 ];
 
-const routes: RouteRecordRaw[] = [{
-    path: "/empty",
-    component: Layout,
-    children: [{
-        path: "",
-        component: Dashboard,
-        children: [
-            ...libraryViews,
-            ...songPages,
-            { name: "tabNew", path: "/new-tab", component: NewSong },
-            { name: "settings", path: "/settings", component: Settings },
-        ],
-    }],
-}];
-
-const songRoutes = new Set(["tab", "editor", "writer"]);
+/** These pages name the window after their song */
+const titledBySong = new Set(["tab", "editor", "writer"]);
 
 export const router = createRouter({
-    linkActiveClass: "active",
     history: createWebHistory(),
-    routes,
-    scrollBehavior: (to) => to.meta.library ? false : { top: 0 },
+    linkActiveClass: "active",
+    routes: [{
+        path: "/",
+        component: Layout,
+        children: [{
+            path: "",
+            component: Dashboard,
+            children: [
+                ...libraryViews,
+                ...songPages,
+                { name: "tabNew", path: "/new-tab", component: NewSong },
+                { name: "settings", path: "/settings", component: Settings },
+            ],
+        }],
+    }],
+    scrollBehavior: (to) => (to.meta.library ? false : { top: 0 }),
 });
 
 router.afterEach((to) => {
     applyTheme(to.name === "tab" || to.name === "editor");
-    // A song page names itself after the song
-    if (!songRoutes.has(String(to.name))) document.title = "Learn MyTabs";
+    if (!titledBySong.has(String(to.name))) document.title = APP_NAME;
 });

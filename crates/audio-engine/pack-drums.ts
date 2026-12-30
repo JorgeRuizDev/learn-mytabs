@@ -149,7 +149,7 @@ for (const [name, piece] of Object.entries(pieces)) {
     }
 }
 await tape.write("drum-kit.mp3", 160, {
-    title: "Drum kit of MyTabs",
+    title: "Drum kit of Tabula",
     artist: "Lars Muldjord",
     comment: "Mixed and shortened from MuldjordKit, https://drumgizmo.org. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
 });

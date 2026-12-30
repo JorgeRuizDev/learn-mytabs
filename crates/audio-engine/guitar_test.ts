@@ -1,5 +1,5 @@
 // Exercise the exact binary used in the lab, without a Web Audio device.
-const module = await WebAssembly.compile(await Deno.readFile(new URL("../../src/audio/wasm/mytabs_guitar.wasm", import.meta.url)));
+const module = await WebAssembly.compile(await Deno.readFile(new URL("../../src/audio/wasm/tabula_audio.wasm", import.meta.url)));
 
 function setup(rate: number, tuning = [64, 59, 55, 50, 45, 40]) {
     const api = new WebAssembly.Instance(module).exports as {

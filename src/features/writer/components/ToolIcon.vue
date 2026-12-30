@@ -11,7 +11,7 @@ defineProps<{ button: ToolButton }>();
 </script>
 
 <script lang="ts">
-const MUSIC_FAMILY = "MyTabs Bravura";
+const MUSIC_FAMILY = "Tabula Bravura";
 const BOX = 26;
 const fontReady = ref(false);
 {
@@ -64,7 +64,7 @@ function glyphBox(glyph: string) {
     min-width: 16px;
 }
 .music {
-    font-family: "MyTabs Bravura", serif;
+    font-family: "Tabula Bravura", serif;
     fill: currentColor;
     overflow: visible;
 }

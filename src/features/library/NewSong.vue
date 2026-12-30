@@ -54,7 +54,7 @@ const resources = [
 
         <Vue3Dropzone v-model="files" :maxFileSize="500" :multiple="true" :maxFiles="10" @error="dropzoneError">
             <template #placeholder-img><font-awesome-icon class="upload-mark" icon="file-arrow-up" /></template>
-            <template #title>Drop your tabs here</template>
+            <template #title>Drop scores here, or choose them</template>
             <template #description>Supports {{ importFormats }}</template>
         </Vue3Dropzone>
         <button class="btn btn-primary w-100 mt-4" :disabled="isBusy" @click="importFiles">{{ isBusy ? "Importing..." : "Import" }}</button>

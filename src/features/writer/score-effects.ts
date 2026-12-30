@@ -6,6 +6,10 @@ import { model } from "@coderline/alphatab";
 import { beatOf, maxFret, noteOf, openNote, type Outcome, type Place, selectedBeats, type Selection, staffOf, step } from "./score-ops.ts";
 import { detectChord, fingerings, readScale, type ScaleMark, scaleText } from "./chords.ts";
 
+/** Chords that the editor adds have ids with this, so it only removes its own. Scores saved before Tabula have the other one. */
+const CHORD_PREFIX = "tabula-";
+const CHORD_PREFIXES = [CHORD_PREFIX, "mytabs-"];
+
 type Score = model.Score;
 type Beat = model.Beat;
 type Note = model.Note;
@@ -258,7 +262,7 @@ export function setChord(score: Score, place: Place, name: string): Outcome {
         return {};
     }
     const staff = staffOf(score, place);
-    const id = `mytabs-${clean}`;
+    const id = `${CHORD_PREFIX}${clean}`;
     if (!staff.chords?.has(id)) {
         const chord = new model.Chord();
         chord.name = clean;
@@ -308,7 +312,7 @@ export function beatFrets(score: Score, place: Place): number[] {
 function nameChord(score: Score, place: Place, name: string, frets: number[] | null, diagram: boolean) {
     const staff = staffOf(score, place);
     const beat = beatOf(score, place)!;
-    const id = `mytabs-${name}${frets ? `-${frets.join(".")}` : ""}${diagram ? "-d" : ""}`;
+    const id = `${CHORD_PREFIX}${name}${frets ? `-${frets.join(".")}` : ""}${diagram ? "-d" : ""}`;
     if (!staff.chords?.has(id)) {
         const chord = new model.Chord();
         chord.name = name;
@@ -336,7 +340,7 @@ function pruneChords(staff: model.Staff) {
         }
     }
     for (const id of [...staff.chords.keys()]) {
-        if (id.startsWith("mytabs-") && !used.has(id)) staff.chords.delete(id);
+        if (CHORD_PREFIXES.some((prefix) => id.startsWith(prefix)) && !used.has(id)) staff.chords.delete(id);
     }
 }
 

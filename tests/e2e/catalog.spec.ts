@@ -320,11 +320,11 @@ test("CA-R06 create, duplicate, delete and restore", async ({ page }) => {
     await expect(page.getByRole("link", { name: "Repaso 0" })).toBeVisible();
 });
 
-test("upgrades the library of the previous version and reads its tracks", async ({ page }) => {
+test("moves the library saved before Tabula to its new name, upgrades it and reads its tracks", async ({ page }) => {
     await browserLibrary(page);
     const { buffer } = file("A");
     // Any address of the origin without the app, to create the old database first
-    await page.goto("/icon.png");
+    await page.goto("/icons/icon-192.png");
     await page.evaluate(async (bytes) => {
         const blob = new Blob([new Uint8Array(bytes)]);
         const db = await new Promise<IDBDatabase>((resolve) => {
@@ -344,12 +344,24 @@ test("upgrades the library of the previous version and reads its tracks", async 
         tx.objectStore("files").add(new Map([[key, blob]]), ["guest", id]);
         await new Promise((resolve) => tx.oncomplete = resolve);
         db.close();
+        // And what else the browser kept under the old names
+        localStorage.setItem("mytabs-writer-mode", "\"tab\"");
+        await (await caches.open("mytabs-heard")).put("/heard/1", new Response("old"));
     }, [...buffer]);
     await page.goto("/");
     await expect(row(page, "Antigua").locator(".fav-active")).toBeVisible();
     await page.getByRole("button", { name: "Read tracks" }).click();
     await expect(row(page, "Antigua")).toContainText("Guitar, bass");
     await expect(page.getByRole("button", { name: "Read tracks" })).toHaveCount(0);
+
+    const left = await page.evaluate(async () => ({
+        databases: (await indexedDB.databases()).map(({ name }) => name).sort(),
+        heard: await (await (await caches.open("tabula-heard")).match("/heard/1"))?.text(),
+        oldCache: await caches.has("mytabs-heard"),
+        mode: localStorage.getItem("tabula:writer-mode"),
+        oldMode: localStorage.getItem("mytabs-writer-mode"),
+    }));
+    expect(left).toEqual({ databases: ["tabula-library"], heard: "old", oldCache: false, mode: "\"tab\"", oldMode: null });
 });
 
 test("CA-N05 searches 10,000 arrangements in 200 ms", { tag: "@timing" }, async ({ page }) => {
@@ -358,7 +370,7 @@ test("CA-N05 searches 10,000 arrangements in 200 ms", { tag: "@timing" }, async 
     await expect(page.getByText("Nothing here yet")).toBeVisible();
     await page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve) => {
-            const request = indexedDB.open("mytabs-library");
+            const request = indexedDB.open("tabula-library");
             request.onsuccess = () => resolve(request.result);
         });
         const songs = db.transaction("songs", "readwrite").objectStore("songs");
@@ -449,22 +461,22 @@ test.describe("static hosting", () => {
     });
 });
 
-test("song URLs and browser titles use Learn MyTabs branding", async ({ page }) => {
+test("song URLs and browser titles carry the name of the app", async ({ page }) => {
     await browserLibrary(page);
     await page.goto("/");
-    await expect(page).toHaveTitle("Learn MyTabs");
+    await expect(page).toHaveTitle("Tabula");
     await page.goto("/new-tab");
     await page.locator('input[type="file"]').setInputFiles(file("A"));
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await expect(page).toHaveURL(/\/tab\/[\w-]+\/duo-indigo-patio-de-sal$/);
-    await expect(page).toHaveTitle("Patio de sal – Learn MyTabs");
+    await expect(page).toHaveTitle("Patio de sal – Tabula");
     const id = new URL(page.url()).pathname.split("/")[2];
     await page.goto(`/tab/${id}/anything?track=0`);
     await expect(page).toHaveURL(new RegExp(`/tab/${id}/duo-indigo-patio-de-sal\\?track=0$`));
-    await expect(page).toHaveTitle("Patio de sal – Learn MyTabs");
+    await expect(page).toHaveTitle("Patio de sal – Tabula");
     await page.reload();
-    await expect(page).toHaveTitle("Patio de sal – Learn MyTabs");
+    await expect(page).toHaveTitle("Patio de sal – Tabula");
     await page.goto("/");
-    await expect(page).toHaveTitle("Learn MyTabs");
+    await expect(page).toHaveTitle("Tabula");
 });

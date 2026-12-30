@@ -1,43 +1,39 @@
+<!-- The frame of every page: the page itself, the drop zone for files, the tuner and the notices -->
 <script setup lang="ts">
+import { Notifications } from "@kyvg/vue3-notification";
 import { computed, defineAsyncComponent } from "vue";
 import { useRoute } from "vue-router";
-import { Notifications } from "@kyvg/vue3-notification";
 import TabDropZone from "../../features/library/components/TabDropZone.vue";
 import { tuner } from "../../features/tuner/state.ts";
 
 const Tuner = defineAsyncComponent(() => import("../../features/tuner/Tuner.vue"));
 const route = useRoute();
 
-declare const appVersion: string;
-const version = appVersion;
-const hideFooter = computed(() => route.meta?.hideFooter);
-/** The player stays when only the readable part of its address changes, the name of the song */
-const viewKey = computed(() => {
+/** The player stays when only the readable part of its address changes: the name of the song */
+const pageKey = computed(() => {
     if (route.name === "editor") return route.path;
     if (route.name === "tab") return route.fullPath.replace(route.path, `/tab/${route.params.id}`);
     return route.fullPath;
 });
+const isPlayer = computed(() => route.path.startsWith("/tab/"));
+const version = __APP_VERSION__;
 </script>
 
 <template>
-    <div>
-        <router-view :key="viewKey" />
-
-        <footer v-if="!hideFooter" class="my-5">Learn MyTabs <span class="version">{{ version }}</span></footer>
-
-        <TabDropZone />
-        <Tuner v-if="tuner.isOpen" />
-
-        <!-- The rehearsal bar is at the bottom, and nothing goes over it -->
-        <Notifications :position="route.path.startsWith('/tab/') ? 'top center' : 'bottom right'" />
-    </div>
+    <RouterView :key="pageKey" />
+    <footer v-if="!route.meta.hideFooter">Tabula <span class="version">{{ version }}</span></footer>
+    <TabDropZone />
+    <Tuner v-if="tuner.isOpen" />
+    <!-- In the player the rehearsal bar is at the bottom, and nothing covers it -->
+    <Notifications :position="isPlayer ? 'top center' : 'bottom right'" />
 </template>
 
 <style lang="scss" scoped>
 footer {
+    margin: 3rem 0;
+    color: var(--muted);
+    font-size: 0.9rem;
     text-align: center;
     opacity: 0.8;
-    font-size: 0.9rem;
-    color: var(--muted);
 }
 </style>

@@ -4,7 +4,7 @@ export async function keepShell() {
     try {
         await navigator.serviceWorker.register("/sw.js");
         const assets = performance.getEntriesByType("resource").map(({ name }) => name).filter((name) => name.startsWith(location.origin + "/assets/"));
-        const cache = await caches.open("mytabs-shell");
+        const cache = await caches.open("tabula-shell");
         await Promise.all([...new Set(assets)].map(async (url) => {
             if (!await cache.match(url)) await cache.add(new Request(url, { cache: "force-cache" }));
         }));

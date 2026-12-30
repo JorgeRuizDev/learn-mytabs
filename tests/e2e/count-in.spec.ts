@@ -1,128 +1,59 @@
-import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, TAB_ID, seedLibrary } from "./helpers.ts";
+// The count-in before a recording: the audio waits for it, also after a jump on the score while playing.
+import { expect, type Page, test } from "./fixtures.ts";
+import { AUDIO_FILENAME, beatPosition, openTab } from "./helpers.ts";
 
-const audioIsPaused = (page) =>
+/** Whether the <audio> of the page sounds, or null without one */
+const isSounding = (page: Page) => page.evaluate(() => (document.querySelector("audio") ? !document.querySelector("audio")!.paused : null));
+
+/** One bar of the first tempo and time signature, as long as the count-in */
+const barMs = (page: Page) =>
     page.evaluate(() => {
-        const audio = document.querySelector("audio");
-        return audio ? audio.paused : null;
+        const first = window.api.score.masterBars[0];
+        const bpm = first.tempoAutomations?.[0]?.value ?? 120;
+        return Math.round((first.timeSignatureNumerator ?? 4) * 60_000 / bpm);
     });
 
-const audioIsPlaying = (page) =>
-    page.evaluate(() => {
-        const audio = document.querySelector("audio");
-        return audio ? !audio.paused : false;
-    });
-
-async function openExternalAudio(page) {
-    await page.goto(`/tab/${TAB_ID}?audio=audio-${AUDIO_FILENAME}`);
-    await page.waitForFunction(() => {
-        const api = window.api;
-        return (
-            api &&
-            api.score &&
-            api.score.masterBars &&
-            api.score.masterBars.length > 0 &&
-            api.player?.isReadyForPlayback
-        );
-    });
+/** How long until the recording sounds, in ms */
+async function waitUntilSounding(page: Page, countIn: number): Promise<number> {
+    const from = Date.now();
+    await expect.poll(() => isSounding(page), { timeout: countIn + 8000 }).toBe(true);
+    return Date.now() - from;
 }
 
-async function getCountInMs(page) {
-    return page.evaluate(() => {
-        const api = window.api;
-        const bar = api.score.masterBars[0];
-        const bpm = bar.tempoAutomations?.[0]?.value ?? 120;
-        const beats = bar.timeSignatureNumerator ?? 4;
-        return Math.round((beats * 60000) / bpm);
-    });
+async function openWithCountIn(page: Page): Promise<number> {
+    await openTab(page, `audio-${AUDIO_FILENAME}`);
+    await expect.poll(() => isSounding(page)).toBe(false);
+    const button = page.getByRole("button", { name: "Count in", exact: true });
+    await button.click();
+    await expect(button).toHaveClass(/active/);
+    return barMs(page);
 }
 
-async function selectFirstBars(page) {
-    await page.evaluate(() => {
-        const api = window.api;
-        const bars = api.score.tracks[0].staves[0].bars;
-        const firstBeat = bars[0].voices[0].beats[0];
-        const lastBeat = bars[Math.min(2, bars.length - 1)].voices[0].beats.at(-1);
-        api.playbackRange = {
-            startTick: firstBeat.absolutePlaybackStart,
-            endTick: lastBeat.absolutePlaybackStart + lastBeat.playbackDuration,
-        };
-    });
-}
-
-test.describe("count in", () => {
-    // WebKit media timing drifts under load; retry before declaring failure.
+test.describe("the count-in", () => {
+    // The media clock of WebKit drifts under load
     test.describe.configure({ retries: 5 });
-    test("delays external audio playback until the count-in finishes", async ({ page }) => {
-        await seedLibrary(page);
 
-        await openExternalAudio(page);
-
-        // Sanity: the audio element is there and not playing yet
-        await expect.poll(() => audioIsPaused(page)).toBe(true);
-
-        // Enable count in (now usable on external audio sources too)
-        await page.getByRole("button", { name: "Count in", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveClass(/active/);
-
-        const countInMs = await getCountInMs(page);
-
-        // Press play: the audio must be delayed by the count-in
+    test("the recording starts when the count-in ends", async ({ page }) => {
+        const countIn = await openWithCountIn(page);
         await page.getByRole("button", { name: "Play" }).click();
-
-        const startedAt = Date.now();
-        await expect.poll(() => audioIsPlaying(page), { timeout: countInMs + 8000 }).toBe(true);
-        const elapsed = Date.now() - startedAt;
-
-        // The audio only started after the count-in finished, not immediately
-        expect(elapsed).toBeGreaterThanOrEqual(countInMs - 500);
-        expect(elapsed).toBeLessThanOrEqual(countInMs + 2000);
+        const waited = await waitUntilSounding(page, countIn);
+        expect(waited).toBeGreaterThanOrEqual(countIn - 500);
+        expect(waited).toBeLessThanOrEqual(countIn + 2000);
     });
 
     test("re-runs the count-in when seeking by clicking the score while playing", async ({ page }) => {
-        await seedLibrary(page);
-
-        await openExternalAudio(page);
-
-        // Enable count in
-        await page.getByRole("button", { name: "Count in", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveClass(/active/);
-
-        const countInMs = await getCountInMs(page);
-
-        // Start playing (count-in then playback)
+        const countIn = await openWithCountIn(page);
         await page.getByRole("button", { name: "Play" }).click();
-        await expect.poll(() => audioIsPlaying(page), { timeout: countInMs + 8000 }).toBe(true);
+        await waitUntilSounding(page, countIn);
 
-        // Click a beat on the score to seek while playing
-        const beatPos = await page.evaluate(() => {
-            const api = window.api;
-            const bars = api.score.tracks[0].staves[0].bars;
-            const beat = bars[Math.min(1, bars.length - 1)].voices[0].beats[0];
-            const bounds = api.boundsLookup?.findBeat(beat);
-            const surface = document.querySelector(".at-surface");
-            if (!bounds || !surface) {
-                return null;
-            }
-            const rect = surface.getBoundingClientRect();
-            return {
-                x: rect.left + bounds.realBounds.x + bounds.realBounds.w / 2,
-                y: rect.top + bounds.realBounds.y + bounds.realBounds.h / 2,
-            };
-        });
-        expect(beatPos).not.toBeNull();
-
-        const seekAt = Date.now();
-        await page.mouse.click(beatPos.x, beatPos.y);
-
-        // Playback stops while the count-in runs...
-        await expect.poll(() => audioIsPaused(page), { timeout: Math.max(1000, countInMs) }).toBe(true);
-
-        // ... and resumes only after the count-in finished
-        await expect.poll(() => audioIsPlaying(page), { timeout: countInMs + 8000 }).toBe(true);
-        const elapsed = Date.now() - seekAt;
-
-        expect(elapsed).toBeGreaterThanOrEqual(countInMs - 500);
-        expect(elapsed).toBeLessThanOrEqual(countInMs + 2000);
+        const secondBar = await beatPosition(page, 1, 0);
+        const from = Date.now();
+        await page.mouse.click(secondBar.x, secondBar.y);
+        // The recording stops for the count-in, and comes back after it
+        await expect.poll(() => isSounding(page), { timeout: Math.max(1000, countIn) }).toBe(false);
+        await expect.poll(() => isSounding(page), { timeout: countIn + 8000 }).toBe(true);
+        const waited = Date.now() - from;
+        expect(waited).toBeGreaterThanOrEqual(countIn - 500);
+        expect(waited).toBeLessThanOrEqual(countIn + 2000);
     });
 });

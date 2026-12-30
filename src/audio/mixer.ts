@@ -250,11 +250,15 @@ function trackKeys(tracks: MixerTrack[]): string[] {
     });
 }
 
+/** What a mix file says it is. Files saved before the app was Tabula say the other one. */
+export const MIX_FORMAT = "tabula-mix";
+const MIX_FORMATS = [MIX_FORMAT, "mytabs-mix"];
+
 /** Mix of an arrangement as a file (R65). Neither the master volume nor mute and solo are in it. */
 export function exportMix(mix: SavedMix): string {
     const keys = trackKeys(mix.tracks);
     const byTrack = (value: (track: SavedMix["tracks"][number]) => number) => Object.fromEntries(mix.tracks.map((track, i) => [keys[i], value(track)]));
-    return JSON.stringify({ format: "mytabs-mix", version: 3, metronome: mix.metronome, instruments: mix.instruments, cues: mix.cues, levels: byTrack(({ volume }) => volume), pan: byTrack(({ pan }) => pan) }, null, 4);
+    return JSON.stringify({ format: MIX_FORMAT, version: 3, metronome: mix.metronome, instruments: mix.instruments, cues: mix.cues, levels: byTrack(({ volume }) => volume), pan: byTrack(({ pan }) => pan) }, null, 4);
 }
 
 /**
@@ -269,7 +273,7 @@ export function importMix(text: string, current: SavedMix): SavedMix {
     } catch {
         throw new Error("This is not a mix file");
     }
-    if (data?.format !== "mytabs-mix" || ![1, 2, 3].includes(data.version)) {
+    if (!MIX_FORMATS.includes(data?.format) || ![1, 2, 3].includes(data.version)) {
         throw new Error("This is not a mix file, or it was made with a newer version");
     }
     const check = (value: unknown, name: string, min = 0, max = FULL_VOLUME) => {

@@ -1,5 +1,5 @@
 /** Piper voices offered for the cues. Their licenses allow any use. */
-export const MODEL_CACHE = "mytabs-voice-models";
+export const MODEL_CACHE = "tabula-voice-models";
 
 export const voices = [
     { id: "es_ES-davefx-medium", name: "Spanish (Spain) · davefx", megabytes: 63 },

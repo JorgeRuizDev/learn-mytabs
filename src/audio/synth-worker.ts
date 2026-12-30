@@ -29,7 +29,7 @@ prototype.loadSoundFont = function (data, append) {
     type Header = { bank: number; preset: number; presetName: string };
     const fonts = (this as unknown as { _loadedSoundFonts: { phdrs: Header[] }[] })._loadedSoundFonts;
     self.postMessage({
-        cmd: "mytabs.presets",
+        cmd: "tabula.presets",
         presets: fonts?.flatMap((font) =>
             font.phdrs.slice(0, -1).map(({ bank, preset, presetName }) => ({
                 bank,
@@ -105,21 +105,21 @@ function weighClicks(synth: Internals["synthesizer"]): void {
 }
 
 self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | ArticulationsMessage | EngineMessage | StrokesMessage | ToneMessage | RecordingMessage>) => {
-    if (e.data.cmd === "mytabs.tone") {
+    if (e.data.cmd === "tabula.tone") {
         buses.setTone(e.data.track, e.data.tone, e.data.impulse);
-    } else if (e.data.cmd === "mytabs.strokes") {
+    } else if (e.data.cmd === "tabula.strokes") {
         if (pendingEngine?.score) Object.assign(pendingEngine.score, { events: e.data.events, strokes: e.data.strokes });
         buses.setStrokes(e.data);
-    } else if (e.data.cmd === "mytabs.engine") {
+    } else if (e.data.cmd === "tabula.engine") {
         if (player) buses.setEngine(e.data);
         else pendingEngine = e.data;
-    } else if (e.data.cmd === "mytabs.setArticulations") {
+    } else if (e.data.cmd === "tabula.setArticulations") {
         buses.articulations.set(e.data.notes);
-    } else if (e.data.cmd === "mytabs.recording") {
+    } else if (e.data.cmd === "tabula.recording") {
         buses.setRecording(e.data.name, e.data.recording);
-    } else if (e.data.cmd === "mytabs.setMix") {
+    } else if (e.data.cmd === "tabula.setMix") {
         buses.setMix(e.data.tracks);
-    } else if (e.data.cmd === "mytabs.setClicks") {
+    } else if (e.data.cmd === "tabula.setClicks") {
         clicks = e.data.clicks;
         applyClicks();
     }

@@ -1,7 +1,4 @@
-<script setup lang="ts"></script>
-
+<!-- Every page hangs from the router: see router.ts -->
 <template>
-    <router-view />
+    <RouterView />
 </template>
-
-<style scoped></style>

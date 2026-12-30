@@ -77,11 +77,11 @@
     }
 
     .at-selection div,
-    .at-selection-single {
+    .loop-single {
         background: var(--loop);
     }
 
-    .at-selection-handle {
+    .loop-edge {
         background: var(--ink);
         border-radius: 0;
 

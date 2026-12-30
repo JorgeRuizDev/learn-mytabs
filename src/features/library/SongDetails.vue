@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { notify } from "@kyvg/vue3-notification";
 import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
-import { supportedAudioFormatCommaString, supportedFormatCommaString } from "./formats.ts";
+import { audioExtensionsText, scoreExtensionsText } from "./formats.ts";
 import SyncOptions from "../sync/components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../../app/icon.ts";
 import { generalError } from "../../app/app.ts";
@@ -220,8 +220,8 @@ const dropzoneError = (error: { type?: string }) => notify({ text: error.type ??
 
             <Vue3Dropzone ref="audioDropzone" v-model="audioFiles" :maxFileSize="500" @error="dropzoneError">
                 <template #placeholder-img><font-awesome-icon class="upload-mark" icon="file-arrow-up" /></template>
-                <template #title>Drop your audio file here</template>
-                <template #description>Formats: {{ supportedAudioFormatCommaString }}</template>
+                <template #title>Drop a recording here, or choose it</template>
+                <template #description>Formats: {{ audioExtensionsText }}</template>
             </Vue3Dropzone>
             <button class="btn btn-primary w-100 mt-4" :disabled="isBusy" @click="uploadRecording">{{ isBusy ? "Uploading..." : "Upload" }}</button>
         </section>
@@ -230,8 +230,8 @@ const dropzoneError = (error: { type?: string }) => notify({ text: error.type ??
             <h2 class="mb-4">Replace the tab file</h2>
             <Vue3Dropzone v-model="scoreFiles" :maxFileSize="500" @error="dropzoneError">
                 <template #placeholder-img><font-awesome-icon class="upload-mark" icon="file-arrow-up" /></template>
-                <template #title>Drop your tab here</template>
-                <template #description>Supports {{ supportedFormatCommaString }}</template>
+                <template #title>Drop the new score here, or choose it</template>
+                <template #description>Supports {{ scoreExtensionsText }}</template>
             </Vue3Dropzone>
             <button class="btn btn-primary w-100 mt-4" :disabled="isBusy" @click="uploadScore">{{ isBusy ? "Uploading..." : "Upload" }}</button>
         </section>

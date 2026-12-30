@@ -120,7 +120,8 @@ export class CountIn {
 
     constructor(private clock: ClickClock) {}
 
-    get isCountingIn(): boolean {
+    /** Between the start and the last click, or a cancel */
+    get isCountingIn() {
         return this.active;
     }
 

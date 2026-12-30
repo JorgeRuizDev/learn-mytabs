@@ -175,13 +175,13 @@ Deno.test("CA-R58 the metronome stays in the center when the tracks are silent",
     assertAlmostEquals(left / right, 1, 0.01);
 });
 
-const rust = await WebAssembly.compile(await Deno.readFile(new URL("../../src/audio/wasm/mytabs_guitar.wasm", import.meta.url)));
+const rust = await WebAssembly.compile(await Deno.readFile(new URL("../../src/audio/wasm/tabula_audio.wasm", import.meta.url)));
 function hybrid(tracks: string[], forced: number[] = [], module: WebAssembly.Module | undefined = rust, ensemble = false) {
     collectArticulations(alphaTab);
     const routes = new Map<number, string>();
     const instance = open(tracks, tracks.map(() => FULL), { room: false, route: ({ track, route }) => routes.set(track, route) });
     const score = stringScore();
-    instance.buses.setEngine({ cmd: "mytabs.engine", enabled: true, forced, module, score, ensemble });
+    instance.buses.setEngine({ cmd: "tabula.engine", enabled: true, forced, module, score, ensemble });
     return { ...instance, routes, score };
 }
 
@@ -266,7 +266,7 @@ Deno.test("MIDI program changes report the current board even when the Rust rout
     }, (midi) => {
         midi.addEvent(new alphaTab.midi.ProgramChangeEvent(0, 960, 0, 30));
     });
-    buses.setEngine({ cmd: "mytabs.engine", enabled: true, forced: [], module: rust, score: stringScore() });
+    buses.setEngine({ cmd: "tabula.engine", enabled: true, forced: [], module: rust, score: stringScore() });
     render(2.5);
     assertEquals(programs, [25, 30]);
 });
@@ -295,7 +295,7 @@ Deno.test("All 61 percussion keys on each Sonivox kit reach the Rust ensemble th
                     if ("noteKey" in event) event.noteKey = key;
                 }
             });
-            buses.setEngine({ cmd: "mytabs.engine", enabled: true, forced: [], module: rust, score: stringScore(), ensemble: true });
+            buses.setEngine({ cmd: "tabula.engine", enabled: true, forced: [], module: rust, score: stringScore(), ensemble: true });
             const audio = render(0.06);
             const id = `K${kit} P${key}`;
             assertEquals(routes.get(0), "Rust · ensemble", id);
@@ -451,7 +451,7 @@ Deno.test("CA-MA06: incompatible WASM degrades to real samples and original rema
     assertEquals(test.routes.get(-1), "SoundFont · Rust unavailable");
     assertEquals(test.render(0.2), open([GUITAR], [FULL], { room: false, samples: true }).render(0.2));
     const original = hybrid([GUITAR]);
-    original.buses.setEngine({ cmd: "mytabs.engine", enabled: false, forced: [] });
+    original.buses.setEngine({ cmd: "tabula.engine", enabled: false, forced: [] });
     assertEquals(original.render(0.2), open([GUITAR], [FULL]).render(0.2));
 });
 

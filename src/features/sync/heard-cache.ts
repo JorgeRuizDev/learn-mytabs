@@ -6,7 +6,7 @@
  */
 import type { StereoPiece } from "./listener.ts";
 
-const CACHE = "mytabs-heard";
+const CACHE = "tabula-heard";
 const PREFIX = "/heard/";
 /** The cache needs whole addresses */
 const ORIGIN = typeof location === "undefined" ? "http://heard.local" : location.origin;

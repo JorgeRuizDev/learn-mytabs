@@ -7,6 +7,7 @@
  * The draft lives in this browser and is saved on every change. The song keeps its score
  * file until the musician uses the draft as its score or saves it as a new arrangement.
  */
+import { APP_NAME } from "@/shared/brand.ts";
 import * as alphaTab from "@coderline/alphatab";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
@@ -108,10 +109,10 @@ const promptForm = ref<HTMLFormElement>();
 
 const cellBox = ref<HTMLElement>();
 /** Editing, clicks and keys are the writer's; playing, they are rehearsal's (M switches) */
-const MODE_KEY = "mytabs-writer-mode";
+const MODE_KEY = "tabula:writer-mode";
 const mode = ref<"edit" | "play">(localStorage.getItem(MODE_KEY) === "play" ? "play" : "edit");
 /** Rows of the writing bar that are shown: each one goes on and off by its name */
-const ROWS_KEY = "mytabs-writer-rows";
+const ROWS_KEY = "tabula:writer-rows";
 const shownRows = ref<string[]>((() => {
     try {
         const saved = JSON.parse(localStorage.getItem(ROWS_KEY) ?? "null");
@@ -121,14 +122,14 @@ const shownRows = ref<string[]>((() => {
     }
 })());
 /** Without the texts only the icons show, and each row takes less room */
-const LABELS_KEY = "mytabs-writer-labels";
+const LABELS_KEY = "tabula:writer-labels";
 const showLabels = ref(localStorage.getItem(LABELS_KEY) !== "off");
 function setLabels(on: boolean) {
     showLabels.value = on;
     localStorage.setItem(LABELS_KEY, on ? "on" : "off");
 }
 /** Buttons kept in the side bar, added with a right click or by dragging them there */
-const FAVORITES_KEY = "mytabs-writer-favorites";
+const FAVORITES_KEY = "tabula:writer-favorites";
 const favorites = ref<string[]>((() => {
     try {
         const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "null");
@@ -165,7 +166,7 @@ function closeFavoriteMenu(e: Event) {
 }
 
 // Dragging a button: from a row to the favorites, or a favorite to another place or out of them
-const DRAG_TYPE = "application/x-mytabs-action";
+const DRAG_TYPE = "application/x-tabula-action";
 const dragging = ref<{ id: string; fromFavorites: boolean } | null>(null);
 const dropAt = ref<number | null>(null);
 function onToolDragStart(e: DragEvent, id: string, fromFavorites = false) {
@@ -414,7 +415,7 @@ async function load() {
     try {
         const { data, files } = await loadSong(id);
         Object.assign(song, { title: data.title, scoreKey: data.score.key, filename: data.score.filename });
-        document.title = `Write · ${data.title} – Learn MyTabs`;
+        document.title = `Write · ${data.title} – ${APP_NAME}`;
         const bytes = new Uint8Array(await files.get(data.score.key)!.arrayBuffer());
         const original = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
         const settled = ops.settle(original, settings);

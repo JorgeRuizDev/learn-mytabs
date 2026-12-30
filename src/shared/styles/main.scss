@@ -1,16 +1,13 @@
+// The app's styles: Bootstrap with Tabula's colors, then the layers drawn over the score.
 @import "vars";
 @import "bootstrap/scss/bootstrap";
-@import "bootstrap-vue-next/dist/bootstrap-vue-next.css";
 
-// Selection handles (drag to expand the highlighted practice range)
-.at-selection-handles {
+// The loop chosen on the score: see features/player/selection.ts
+.loop-layer {
     position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    pointer-events: none;
+    inset: 0;
     z-index: 1001;
+    pointer-events: none;
 }
 
 .cue-marks {
@@ -242,7 +239,7 @@
     }
 }
 
-.at-selection-single {
+.loop-single {
     position: absolute;
     display: none;
 
@@ -251,57 +248,59 @@
     }
 }
 
-.at-selection-handle {
+$loop-edge: #7cb9ff;
+$loop-cross: #e05252;
+
+/* A thin bar on each end, grabbed to move that end by notes */
+.loop-edge {
     position: absolute;
-    pointer-events: auto;
-    cursor: ew-resize;
-    background: #7cb9ff;
+    display: none;
     width: 5px;
     border-radius: 2px;
-    display: none;
+    background: $loop-edge;
+    cursor: ew-resize;
+    pointer-events: auto;
 
     &.active {
         display: block;
     }
 }
 
-body.at-selection-handle-drag {
+body.is-moving-loop {
     cursor: ew-resize !important;
 }
 
-.at-selection-close {
+/* The round cross over the last bar, which takes the loop away */
+.loop-cross {
     position: absolute;
-    pointer-events: auto;
-    cursor: pointer;
+    z-index: 1002;
+    display: none;
+    place-items: center;
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: #e05252;
-    color: #fff;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    font-size: 15px;
-    font-weight: bold;
-    line-height: 1;
+    background: $loop-cross;
+    color: white;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+    font: bold 15px/1 sans-serif;
+    cursor: pointer;
+    pointer-events: auto;
     user-select: none;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-    z-index: 1002;
 
     &::after {
         content: "\00d7";
     }
 
     &:hover {
-        background: #c93f3f;
+        background: darken($loop-cross, 8%);
     }
 
     &.active {
-        display: flex;
+        display: grid;
     }
 }
 
-// Highlight color
+/* What alphaTab highlights: the loop and the notes under the cursor */
 .at-highlight * {
     fill: #0078ff;
     stroke: #0078ff;

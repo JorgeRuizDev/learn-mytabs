@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reactive } from "vue";
-import { checkTabFile } from "./formats.ts";
+import { checkScoreFile, extensionOf } from "./formats.ts";
 import { type Files, filesOf, manifest, mediaType } from "./gpc.ts";
 import { acknowledge, applyRemote, changed, list, loadSong, moveGuests, type Song, useLibrary } from "./store.ts";
 
@@ -93,7 +93,7 @@ async function download(remote: Song, local?: Song) {
         files.set(f.key, blob);
     }
     const score = remote.data.score;
-    checkTabFile(new Uint8Array(await files.get(score.key)!.arrayBuffer()), score.filename.split(".").pop()!.toLowerCase());
+    checkScoreFile(new Uint8Array(await files.get(score.key)!.arrayBuffer()), extensionOf(score.filename));
     return files;
 }
 

@@ -87,7 +87,7 @@ const row = (page: Page, track: string) => page.getByRole("group", { name: track
 
 test("CA-MA01 / MA02 / MA06 Synth · Rust in the Audio list is the only engine choice", async ({ page }) => {
     let downloads = 0;
-    await page.route("**/mytabs_guitar*.wasm", (route) => {
+    await page.route("**/tabula_audio*.wasm", (route) => {
         downloads++;
         return route.continue();
     });
@@ -251,7 +251,7 @@ test("Hybrid pedals, cabinet and resonance follow the track across reloads", asy
 });
 
 test("CA-MA06 hybrid mode survives a broken module and retries in the same tab", async ({ page }) => {
-    const url = "**/mytabs_guitar*.wasm";
+    const url = "**/tabula_audio*.wasm";
     await page.route(url, (route) => route.fulfill({ contentType: "application/wasm", body: "invalid" }));
     await openBand(page, ["Guitar 1", "Bass"]);
     await useRust(page);

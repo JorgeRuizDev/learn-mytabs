@@ -36,7 +36,7 @@ Deno.test("a piece heard before is given again, also a part of it, and can be cl
 
 Deno.test("the cache reads old PCM and preserves samples across full-scale jumps", async () => {
     await clearHeard();
-    const cache = await caches.open("mytabs-heard");
+    const cache = await caches.open("tabula-heard");
     const origin = typeof location === "undefined" ? "http://heard.local" : location.origin;
     await cache.put(`${origin}/heard/audio-old/1000/0-2-1`, new Response(new Int16Array([-32767, 32767])));
     const legacy = await HeardStore.open("audio-old", RATE);

@@ -194,7 +194,7 @@ test("CA-R48 CA-R50 CA-N10 a lap with everything, after a count that is not judg
     const kept = await page.evaluate(async () => {
         const sizes = Object.entries(localStorage).filter(([key]) => key.startsWith("listen")).map(([key, text]) => [key, text.length]);
         const db = await new Promise<IDBDatabase>((resolve) => {
-            const opening = indexedDB.open("mytabs-library");
+            const opening = indexedDB.open("tabula-library");
             opening.onsuccess = () => resolve(opening.result);
         });
         const songs = await new Promise<any[]>((resolve) => db.transaction("songs").objectStore("songs").getAll().onsuccess = (event: any) => resolve(event.target.result));
@@ -340,7 +340,7 @@ test("CA-R56 with a late video, its delay is of nobody @timing", async ({ page }
     // Bar 1 is at 10 s of the video, and all of them last 2 s
     await page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve) => {
-            const opening = indexedDB.open("mytabs-library");
+            const opening = indexedDB.open("tabula-library");
             opening.onsuccess = () => resolve(opening.result);
         });
         const store = db.transaction("songs", "readwrite").objectStore("songs");

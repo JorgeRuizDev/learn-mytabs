@@ -1,16 +1,16 @@
 import { deepStrictEqual, throws } from "node:assert";
-import { checkTabFile, maxTabBytes } from "../../src/features/library/formats.ts";
+import { checkScoreFile, MAX_SCORE_BYTES } from "../../src/features/library/formats.ts";
 import { loadLinearMidi } from "../../src/features/library/score-view.ts";
 import { drumLegend, routeProblems } from "../../src/features/library/score-view.ts";
 import type { AlphaTabApi } from "npm:@coderline/alphatab@1.8.4";
 
 Deno.test("N07 rejects invalid score headers and truncated archives", async () => {
     const bytes = await Deno.readFile(new URL("../e2e/fixtures/backing.gp", import.meta.url));
-    checkTabFile(bytes, "gp");
-    throws(() => checkTabFile(bytes.subarray(0, bytes.length - 1), "gp"));
-    throws(() => checkTabFile(new Uint8Array(), "gp"));
-    throws(() => checkTabFile(bytes, "gp5"));
-    throws(() => checkTabFile(new Uint8Array(maxTabBytes + 1), "gp"));
+    checkScoreFile(bytes, "gp");
+    throws(() => checkScoreFile(bytes.subarray(0, bytes.length - 1), "gp"));
+    throws(() => checkScoreFile(new Uint8Array(), "gp"));
+    throws(() => checkScoreFile(bytes, "gp5"));
+    throws(() => checkScoreFile(new Uint8Array(MAX_SCORE_BYTES + 1), "gp"));
 });
 
 Deno.test("M · GP7 round trip preserves the independently specified arrangement", async () => {
@@ -18,7 +18,7 @@ Deno.test("M · GP7 round trip preserves the independently specified arrangement
     const { study } = await import("../e2e/study.ts");
     const { importer, Settings, midi } = await import("npm:@coderline/alphatab@1.8.4");
     const data = study();
-    checkTabFile(data, "gp");
+    checkScoreFile(data, "gp");
     const settings = new Settings();
     const score = importer.ScoreLoader.loadScoreFromBytes(data, settings);
     deepStrictEqual(score.tracks.map((t) => t.playbackInfo.program), [27, 30, 33, 0, 0]);

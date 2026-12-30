@@ -1,7 +1,7 @@
 import type { FileEntry } from "@zip.js/zip.js";
 import * as z from "zod";
 import { checkConfirmedSync, type StoredSync } from "../sync/sync-map.ts";
-import { maxTabBytes, supportedAudioFormatList, supportedFormatList } from "./formats.ts";
+import { AUDIO_EXTENSIONS, extensionOf, MAX_SCORE_BYTES, SCORE_EXTENSIONS } from "./formats.ts";
 import { leadUnits, MAX_CLICKS, MAX_CUES, usualClicks, withClicks } from "../cues/cues.ts";
 import { countPoints, MAX_CURVE, MAX_MEASURED, MAX_POINTS } from "../pitch/expression.ts";
 import { FULL_VOLUME, MAX_INSTRUMENT } from "../../audio/mixer.ts";
@@ -240,8 +240,8 @@ export const manifest = z.object({
     tracks: z.array(track).max(64).optional(),
     folder: z.array(name).max(2),
     fav: z.boolean().default(false),
-    score: file.refine((f) => f.size <= maxTabBytes && supportedFormatList.includes(f.filename.split(".").pop()!.toLowerCase())),
-    media: z.array(file.extend(sync).refine((f) => supportedAudioFormatList.includes(f.filename.split(".").pop()!.toLowerCase()))).max(64),
+    score: file.refine((f) => f.size <= MAX_SCORE_BYTES && SCORE_EXTENSIONS.includes(extensionOf(f.filename))),
+    media: z.array(file.extend(sync).refine((f) => AUDIO_EXTENSIONS.includes(extensionOf(f.filename)))).max(64),
     youtube: z.array(z.object({ videoID: z.string().regex(/^[\w-]{11}$/), ...sync })).max(64),
     cues: z.array(cue).max(MAX_CUES).transform((cues) => cues.map((cue, i) => ({ ...cue, ...clicksOf(cue), id: cue.id ?? `legacy-${i}-${cue.bar}` }))),
     /** The musician's own recordings for the cues */
@@ -325,7 +325,7 @@ export async function unpack(blob: Blob) {
         const data = manifest.parse(json);
         const exchange = entries.get(exchangePath);
         const hasExchange = json.exchange !== undefined;
-        if (hasExchange !== !!exchange || (exchange && (exchange.uncompressedSize !== json.exchange?.size || exchange.uncompressedSize > maxTabBytes))) {
+        if (hasExchange !== !!exchange || (exchange && (exchange.uncompressedSize !== json.exchange?.size || exchange.uncompressedSize > MAX_SCORE_BYTES))) {
             throw new Error("Missing or damaged Guitar Pro copy");
         }
         if (entries.size !== filesOf(data).length + 1 + Number(hasExchange)) throw new Error("Unexpected GPC entries");

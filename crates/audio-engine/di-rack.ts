@@ -5,7 +5,7 @@ import { scoreTone } from "../../src/audio/hybrid.ts";
 import { packOrder } from "../../src/audio/ir.js";
 
 const [input, prefix, seconds = "25", offset = "0"] = Deno.args;
-const wasm = await WebAssembly.compile(await Deno.readFile(new URL("../../src/audio/wasm/mytabs_guitar.wasm", import.meta.url)));
+const wasm = await WebAssembly.compile(await Deno.readFile(new URL("../../src/audio/wasm/tabula_audio.wasm", import.meta.url)));
 
 function readWav(bytes: Uint8Array): { rate: number; samples: Float32Array } {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

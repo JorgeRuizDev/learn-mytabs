@@ -6,7 +6,7 @@
 import type { MetronomeClick } from "./metronome.ts";
 
 export interface ClicksMessage {
-    cmd: "mytabs.setClicks";
+    cmd: "tabula.setClicks";
     clicks: MetronomeClick[];
 }
 

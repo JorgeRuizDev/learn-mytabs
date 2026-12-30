@@ -4,7 +4,7 @@ export const RECORDING_RATE = 44100;
 export type RecordingName = "drums" | "piano" | "strings";
 
 export interface RecordingMessage {
-    cmd: "mytabs.recording";
+    cmd: "tabula.recording";
     name: RecordingName;
     recording: Recording;
 }

@@ -7,11 +7,11 @@ import { catalogScore, instrument, scoreWarnings, validateScore } from "./score-
 self.onmessage = ({ data }) => {
     try {
         const settings = new Settings();
-        if (data.cmd === "mytabs.create") {
+        if (data.cmd === "tabula.create") {
             self.postMessage({ bytes: createBlank(data.blank, settings) });
             return;
         }
-        if (data.cmd === "mytabs.exportCues") {
+        if (data.cmd === "tabula.exportCues") {
             const result = exportCues(data.bytes, data.cues, data.layout, settings);
             self.postMessage(result, { transfer: [result.bytes.buffer] });
             return;

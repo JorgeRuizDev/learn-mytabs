@@ -74,4 +74,4 @@ class GuitarOutput extends AudioWorkletProcessor {
         return true;
     }
 }
-registerProcessor("mytabs-guitar", GuitarOutput);
+registerProcessor("tabula-audio", GuitarOutput);

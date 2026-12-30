@@ -1,6 +1,7 @@
 {
-    "name": "learn-mytabs",
-    "version": "1.8.0",
+    "name": "tabula",
+    "description": "Learn songs from their tabs: play, loop, slow down and listen to yourself, also offline.",
+    "version": "0.1.0",
     "private": true,
     "type": "module",
     "scripts": {
@@ -10,37 +11,34 @@
         "e2e": "playwright test --project=chromium"
     },
     "dependencies": {
+        "@coderline/alphatab": "1.8.4",
         "@fontsource-variable/archivo": "^6.0.0",
         "@foleyjs/core": "~2.7.0",
-        "@piper-plus/g2p": "0.5.0",
-        "@supabase/supabase-js": "^2.121.0",
-        "@zip.js/zip.js": "^2.28.2",
-        "onnxruntime-web": "1.31.1",
-        "rollup-plugin-visualizer": "^6.0.3",
-        "wasm-media-encoders": "~0.7.0",
-        "zod": "~4.1.11"
-    },
-    "devDependencies": {
-        "@coderline/alphatab-vite": "1.8.4",
         "@fortawesome/fontawesome-svg-core": "7.0.1",
         "@fortawesome/free-regular-svg-icons": "7.0.1",
         "@fortawesome/free-solid-svg-icons": "7.0.1",
         "@fortawesome/vue-fontawesome": "3.1.2",
         "@jaxtheprime/vue3-dropzone": "~3.4.0",
         "@kyvg/vue3-notification": "~3.4.1",
+        "@piper-plus/g2p": "0.5.0",
+        "@supabase/supabase-js": "^2.121.0",
+        "@zip.js/zip.js": "^2.28.2",
+        "bootstrap": "5.3.8",
+        "onnxruntime-web": "1.31.1",
+        "vue": "~3.5.21",
+        "vue-router": "~4.5.1",
+        "wasm-media-encoders": "~0.7.0",
+        "zod": "~4.1.11"
+    },
+    "devDependencies": {
+        "@coderline/alphatab-vite": "1.8.4",
+        "@playwright/test": "1.62.1",
         "@types/node": "^24.5.2",
         "@vitejs/plugin-vue": "~6.0.1",
         "@vue/tsconfig": "~0.8.1",
+        "rollup-plugin-visualizer": "^6.0.3",
         "sass-embedded": "~1.78.0",
         "typescript": "~5.8.3",
-        "vite": "~7.3.1",
-        "@coderline/alphatab": "1.8.4",
-        "vue": "~3.5.21",
-        "vue-router": "~4.5.1",
-        "vue-i18n": "~11.1.12",
-        "vite-plugin-compression": "~0.5.1",
-        "bootstrap": "5.3.8",
-        "bootstrap-vue-next": "~0.40.4",
-        "@playwright/test": "1.62.1"
+        "vite": "~7.3.1"
     }
 }

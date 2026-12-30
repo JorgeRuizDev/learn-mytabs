@@ -3,10 +3,8 @@ import { notify } from "@kyvg/vue3-notification";
 import { parseMarks } from "../features/sync/sync-map.ts";
 import { type Setting, SettingSchema } from "./settings.ts";
 
-/** Firefox drops the audio output device while media is paused. */
-export function isFirefox(): boolean {
-    return typeof navigator !== "undefined" && navigator.userAgent.includes("Firefox");
-}
+/** Firefox lets go of the chosen output device while the media is paused */
+export const isFirefox = (): boolean => globalThis.navigator?.userAgent.includes("Firefox") ?? false;
 
 /** General MIDI programs of each instrument that can be preferred */
 const preferredPrograms = { bass: [32, 39], guitar: [24, 31] } as const;
@@ -47,11 +45,14 @@ export function convertAlphaTexSyncPoint(text: string) {
 
 /** Preferences of this browser, with the defaults for what is missing or not valid */
 export function getSetting(): Setting {
+    const saved = localStorage.getItem("userSetting");
+    let value: unknown = {};
     try {
-        return SettingSchema.parse(JSON.parse(localStorage.getItem("userSetting") ?? "{}"));
+        value = saved ? JSON.parse(saved) : {};
     } catch {
-        return SettingSchema.parse({});
+        // Not JSON: every preference takes its default
     }
+    return SettingSchema.safeParse(value).data ?? SettingSchema.parse({});
 }
 
 /** The pages have the same paper as the score. The screen of a song chooses its own, over black panels. */
@@ -63,22 +64,21 @@ export function applyTheme(isSong: boolean): void {
  * Runs the first action at once and then at most one in each period: the last one asked for while waiting.
  * For changes that arrive faster than they can be applied, like a held arrow key.
  */
-export class ActionBuffer {
-    private timer: ReturnType<typeof setTimeout> | null = null;
-    private pending: (() => void) | null = null;
+export class Throttle {
+    #waiting: ReturnType<typeof setTimeout> | null = null;
+    #last: (() => void) | null = null;
 
     constructor(private readonly delay: number) {}
 
-    run(action: () => void) {
-        if (this.timer) {
-            this.pending = action;
+    run(action: () => void): void {
+        if (this.#waiting !== null) {
+            this.#last = action;
             return;
         }
         action();
-        this.timer = setTimeout(() => {
-            const next = this.pending;
-            this.timer = null;
-            this.pending = null;
+        this.#waiting = setTimeout(() => {
+            const next = this.#last;
+            this.#waiting = this.#last = null;
             next?.();
         }, this.delay);
     }
@@ -92,7 +92,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /** Keeps the screen on while practising, where the browser allows it */
-export async function requestWakeLock() {
+export async function requestWakeLock(): Promise<void> {
     if (!("wakeLock" in navigator)) return;
     try {
         screenLock = await navigator.wakeLock.request("screen");
@@ -101,7 +101,8 @@ export async function requestWakeLock() {
     }
 }
 
-export async function releaseWakeLock() {
+/** The screen may turn off again */
+export async function releaseWakeLock(): Promise<void> {
     const lock = screenLock;
     screenLock = null;
     await lock?.release().catch(() => {});

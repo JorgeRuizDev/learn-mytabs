@@ -3,7 +3,7 @@ import type { CatalogTrack } from "./catalog.ts";
 import { type Files, type Manifest, manifest, type ManifestInput } from "./gpc.ts";
 
 /** Name of the IndexedDB database of the library */
-export const LIBRARY_DB = "mytabs-library";
+export const LIBRARY_DB = "tabula-library";
 export const changed = new EventTarget();
 export interface Song {
     owner: string;
@@ -51,7 +51,7 @@ function open() {
             request.result.onversionchange = () => request.result.close();
             resolve(request.result);
         };
-        request.onblocked = () => reject(new Error("Close the other Learn MyTabs windows and reload to update the library"));
+        request.onblocked = () => reject(new Error("Close the other Tabula windows and reload to update the library"));
         request.onerror = () => reject(request.error);
     });
 }

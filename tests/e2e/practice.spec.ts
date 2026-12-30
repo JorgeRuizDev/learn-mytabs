@@ -135,7 +135,7 @@ test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", as
     await expect.poll(() => currentBarIndex(page)).toBe(1);
 
     // The bar of rests has a single beat
-    const handle = await page.locator(".at-selection-handle-start").boundingBox();
+    const handle = await page.locator(".loop-edge-from").boundingBox();
     const target = await beatPosition(page, 2, 0);
     await page.mouse.move(handle!.x + 2, handle!.y + 10);
     await page.mouse.down();
@@ -146,8 +146,8 @@ test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", as
     // Crossing the edges is not accepted
     for (let i = 0; i < 10; i++) await page.keyboard.press("Shift+ArrowLeft");
     await expect.poll(() => range(page)).toEqual([3, 3]);
-    await expect(page.locator(".at-selection-handle-end")).toBeVisible();
-    await expect(page.locator(".at-selection-single")).toBeVisible();
+    await expect(page.locator(".loop-edge-to")).toBeVisible();
+    await expect(page.locator(".loop-single")).toBeVisible();
     await extendLoopTo(page, 4);
 
     await page.keyboard.press("Space");
@@ -208,11 +208,11 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page }) 
     await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 1, 0))[1]]);
     for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+ArrowLeft");
     await expect.poll(() => loopTicks(page)).toEqual(await noteTicks(page, 0, 1));
-    await expect(page.locator(".at-selection-single")).toBeVisible();
+    await expect(page.locator(".loop-single")).toBeVisible();
 
     // The handles go to notes, and holding one still does not move it
     const handle = async (name: string) => {
-        const box = (await page.locator(".at-selection-handle-" + name).boundingBox())!;
+        const box = (await page.locator(".loop-edge-" + name).boundingBox())!;
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
     const end = await handle("end");

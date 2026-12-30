@@ -29,20 +29,20 @@ export function sendArticulations(api: AlphaTab): void {
 
 /** Does nothing with a recording or a video, which have no tracks. */
 export function sendMix(api: AlphaTab, tracks: TrackMix[]): void {
-    const message: MixMessage = { cmd: "mytabs.setMix", tracks };
+    const message: MixMessage = { cmd: "tabula.setMix", tracks };
     api.player?.instance?.worker?.postMessage(message);
 }
 
 /** The clicks of the metronome with the synthesizer, in the ticks of the score. */
 export function sendClicks(api: AlphaTab, clicks: MetronomeClick[]): void {
-    const message: ClicksMessage = { cmd: "mytabs.setClicks", clicks };
+    const message: ClicksMessage = { cmd: "tabula.setClicks", clicks };
     api.player?.instance?.worker?.postMessage(message);
 }
 
 /** The strumming patterns have changed, and the strings follow them. */
 export function sendStrokes(api: AlphaTab, book: StrumBook): void {
     const { events, strokes } = pickedScore(book);
-    const message: StrokesMessage = { cmd: "mytabs.strokes", events, strokes };
+    const message: StrokesMessage = { cmd: "tabula.strokes", events, strokes };
     api.player?.instance?.worker?.postMessage(message);
 }
 
@@ -67,7 +67,7 @@ async function sendRecording(worker: Worker, name: RecordingName): Promise<void>
         if (!response.ok) throw Error("Cannot load the recording");
         const audio = await new OfflineAudioContext(2, 1, RECORDING_RATE).decodeAudioData(await response.arrayBuffer());
         const recording = readRecording(audio.getChannelData(0), audio.getChannelData(1));
-        const message: RecordingMessage = { cmd: "mytabs.recording", name, recording };
+        const message: RecordingMessage = { cmd: "tabula.recording", name, recording };
         worker.postMessage(message, [recording.left.buffer, recording.right.buffer]);
     } catch {
         names.delete(name);
@@ -91,7 +91,7 @@ export async function sendEngine(api: AlphaTab, enabled: boolean, forced: number
     if (!worker) return;
     const revision = (revisions.get(worker) ?? 0) + 1;
     revisions.set(worker, revision);
-    const msg: EngineMessage = { cmd: "mytabs.engine", enabled, ensemble, forced: [...forced], tones: JSON.parse(JSON.stringify(tones)) };
+    const msg: EngineMessage = { cmd: "tabula.engine", enabled, ensemble, forced: [...forced], tones: JSON.parse(JSON.stringify(tones)) };
     const score = pickedScore(book);
     const eligible = ensemble ? api.score?.tracks.some((track: { index: number }) => !forced.includes(track.index)) : score.tracks.some((t) => !forced.includes(t));
     if (!enabled || !eligible) {
@@ -101,7 +101,7 @@ export async function sendEngine(api: AlphaTab, enabled: boolean, forced: number
     worker.postMessage({ ...msg, error: "SoundFont · loading Rust" });
     if (ensemble) { for (const name of recordingsFor(api.score?.tracks ?? [], forced)) sendRecording(worker, name); }
     try {
-        guitar ??= fetch(new URL("./wasm/mytabs_guitar.wasm", import.meta.url)).then(async (response) => {
+        guitar ??= fetch(new URL("./wasm/tabula_audio.wasm", import.meta.url)).then(async (response) => {
             if (!response.ok) throw Error("Cannot load guitar");
             return WebAssembly.compile(await response.arrayBuffer());
         });

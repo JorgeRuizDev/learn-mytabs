@@ -45,7 +45,7 @@ const MODEL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES
 self.onmessage = async ({ data: { request, cmd, text } }) => {
     if (cmd === "install") {
         self.postMessage({ request, progress: 0.5 });
-        await (await caches.open("mytabs-voice-models")).put(MODEL, new Response("{}"));
+        await (await caches.open("tabula-voice-models")).put(MODEL, new Response("{}"));
         return self.postMessage({ request, result: true });
     }
     const samples = Float32Array.from({ length: 22050 * (text.includes("larga") ? 5 : 0.6) }, (_, i) => Math.sin(i / 10) / 4);
@@ -73,7 +73,7 @@ const saved = (page: Page, count: number) =>
     expect.poll(() =>
         page.evaluate(() =>
             new Promise<number>((resolve) => {
-                const opening = indexedDB.open("mytabs-library");
+                const opening = indexedDB.open("tabula-library");
                 opening.onsuccess = () => {
                     const db = opening.result;
                     const all = db.transaction("songs").objectStore("songs").getAll();
@@ -324,7 +324,7 @@ test("CA-R60 CA-R65 a project keeps its cues and a mix travels alone", async ({ 
     await chooseAction(page.locator(".song-row"), "Song with media (GPC)");
     const gpc = readFileSync(await (await download).path());
     // Another browser
-    await page.evaluate(() => indexedDB.deleteDatabase("mytabs-library"));
+    await page.evaluate(() => indexedDB.deleteDatabase("tabula-library"));
     await importFile(page, "a.gpc", gpc);
     await openCues(page);
     await expect(panel(page).locator("li")).toHaveCount(2);

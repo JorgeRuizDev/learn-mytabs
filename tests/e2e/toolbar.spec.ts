@@ -1,100 +1,87 @@
-import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, findTabId, openTab, readStoredSong, TAB_ID, playbackRange, selectBars, tickPosition, seedLibrary } from "./helpers.ts";
+// The rehearsal bar of the player: its controls, what they keep, and how it fits the width of the window.
+import { expect, type Page, test } from "./fixtures.ts";
+import { AUDIO_FILENAME, findTabId, openTab, playbackRange, playerState, readStoredSong, seedLibrary, selectBars, TAB_ID, tickPosition } from "./helpers.ts";
 
-test.describe("toolbar playback controls", () => {
-    test("play/pause toggles playback", async ({ page }) => {
-        await seedLibrary(page);
+/** What the song keeps of its practice */
+const practice = (page: Page) => readStoredSong(page, TAB_ID).then((song) => song.practice ?? {});
+
+test.describe("controls of the rehearsal bar", () => {
+    const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+    test.beforeEach(async ({ page }) => {
         await openTab(page, "synth");
+    });
 
-        await page.getByRole("button", { name: "Play" }).click();
-        await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-        await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(1);
-
-        await page.getByRole("button", { name: "Pause" }).click();
-        await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
-        await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(0);
+    test("play/pause toggles playback", async ({ page }) => {
+        for (const [press, shows, state] of [["Play", "Pause", 1], ["Pause", "Play", 0]] as const) {
+            await page.getByRole("button", { name: press }).click();
+            await expect(page.getByRole("button", { name: shows })).toBeVisible();
+            await expect.poll(() => playerState(page)).toBe(state);
+        }
     });
 
     test("loop toggles the loop range and persists", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        await page.getByRole("button", { name: "Loop", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Loop", exact: true })).toHaveClass(/active/);
-        await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(true);
-        await expect
-            .poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.isLooping))
-            .toBe(true);
-
-        await page.getByRole("button", { name: "Loop", exact: true }).click();
-        await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(false);
-        await expect
-            .poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.isLooping))
-            .toBe(false);
+        for (const isOn of [true, false]) {
+            await button(page, "Loop").click();
+            if (isOn) await expect(button(page, "Loop")).toHaveClass(/active/);
+            await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(isOn);
+            await expect.poll(() => practice(page).then(({ isLooping }) => isLooping)).toBe(isOn);
+        }
     });
 
     test("count in toggles, persists and leaves alphaTab's own count off", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        await page.getByRole("button", { name: "Count in", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveClass(/active/);
-        await expect.poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.enableCountIn)).toBe(true);
+        await button(page, "Count in").click();
+        await expect(button(page, "Count in")).toHaveClass(/active/);
+        await expect.poll(() => practice(page).then(({ enableCountIn }) => enableCountIn)).toBe(true);
+        // Tabula counts in by itself
         expect(await page.evaluate(() => window.api.countInVolume)).toBe(0);
-
-        await page.getByRole("button", { name: "Count in", exact: true }).click();
-        await expect.poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.enableCountIn)).toBe(false);
+        await button(page, "Count in").click();
+        await expect.poll(() => practice(page).then(({ enableCountIn }) => enableCountIn)).toBe(false);
     });
 
     test("metronome toggles and is disabled on external audio", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        await page.getByRole("button", { name: "Metronome", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Metronome", exact: true })).toHaveClass(/active/);
-        await expect.poll(() => page.evaluate(() => window.api.metronomeVolume)).toBe(1);
-
-        // Switching to an external audio source marks it disabled
+        await button(page, "Metronome").click();
+        await expect(button(page, "Metronome")).toHaveClass(/active/);
+        const volume = () => page.evaluate(() => window.api.metronomeVolume);
+        await expect.poll(volume).toBe(1);
+        // Over a recording alphaTab's metronome can not sound
         await page.click(".audio-selector .button");
         await page.locator(".audio-list .audio.item", { hasText: AUDIO_FILENAME }).click();
-        await expect(page.getByRole("button", { name: "Metronome", exact: true })).toHaveClass(/disabled/);
+        await expect(button(page, "Metronome")).toHaveClass(/disabled/);
     });
 
     test("the speed is typed in the bar, and a value out of range is not taken", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
         const speed = page.locator("#speed");
-        const type = async (value: string) => {
+        const enter = async (value: string) => {
             await speed.fill(value);
             await speed.press("Enter");
         };
-        await type("50");
-        await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.5);
-        await expect.poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.speed)).toBe(50);
+        await enter("50");
+        const rate = () => page.evaluate(() => window.api.playbackSpeed);
+        await expect.poll(rate).toBeCloseTo(0.5);
+        await expect.poll(() => practice(page).then((saved) => saved.speed)).toBe(50);
         for (const wrong of ["0", "10000", "", "abc"]) {
-            await type(wrong);
+            await enter(wrong);
             await expect(speed).toHaveValue("50");
         }
-        await type("62,5");
+        // A decimal comma is read as a point
+        await enter("62,5");
         await expect(speed).toHaveValue("62.5");
-        await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.625);
+        await expect.poll(rate).toBeCloseTo(0.625);
+        // Escape leaves what there was
         await speed.fill("90");
         await speed.press("Escape");
         await expect(speed).toHaveValue("62.5");
     });
 
     test("returning to the start and playing goes from the beginning of the highlighted range", async ({ page }) => {
-        await seedLibrary(page);
-        await openTab(page, "synth");
-
-        const range = await selectBars(page, 1, 3);
-        await page.getByRole("button", { name: "Return to the start", exact: true }).click();
-        await page.getByRole("button", { name: "Play", exact: true }).click();
-        await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(1);
-        await expect.poll(() => tickPosition(page)).toBeGreaterThanOrEqual(range.startTick);
-
-        // The selected range is still locked (not cleared by playing)
-        expect(await playbackRange(page)).toEqual(range);
+        const loop = await selectBars(page, 1, 3);
+        await button(page, "Return to the start").click();
+        await button(page, "Play").click();
+        await expect.poll(() => playerState(page)).toBe(1);
+        await expect.poll(() => tickPosition(page)).toBeGreaterThanOrEqual(loop.startTick);
+        // Playing does not take the loop away
+        expect(await playbackRange(page)).toEqual(loop);
     });
 });
 

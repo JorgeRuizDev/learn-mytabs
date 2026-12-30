@@ -1,5 +1,5 @@
 import { notify } from "@kyvg/vue3-notification";
-import { checkTabFile, maxTabBytes, supportedFormatCommaString, supportedFormatList } from "./formats.ts";
+import { checkScoreFile, MAX_SCORE_BYTES, SCORE_EXTENSIONS, scoreExtensionsText } from "./formats.ts";
 import { unpack } from "./gpc.ts";
 import { addSong, editSong, loadSong, setTracks } from "./store.ts";
 import type { Blank, CatalogTrack, Entry } from "./catalog.ts";
@@ -7,7 +7,7 @@ import { type Cue, type CueCandidate, cueFromCandidate, MAX_CUES, newCandidates 
 import type { CueLayout, CueReport } from "../cues/cue-score.ts";
 import { type BarSignature, followScore } from "../player/score-change.ts";
 
-export const importFormats = supportedFormatCommaString + ", .gpc";
+export const importFormats = scoreExtensionsText + ", .gpc";
 
 export interface ImportedTab {
     id: string;
@@ -49,14 +49,14 @@ async function runWorker<T>(message: object, transfer: Transferable[] = []): Pro
 /** @throws If the file is not a tab */
 export async function inspectScore(file: File): Promise<Inspection> {
     const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!supportedFormatList.includes(ext)) {
-        throw new Error(`Unsupported file. Use ${supportedFormatCommaString}`);
+    if (!SCORE_EXTENSIONS.includes(ext)) {
+        throw new Error(`Unsupported file. Use ${scoreExtensionsText}`);
     }
 
-    if (file.size > maxTabBytes) throw new Error("Score exceeds 16 MiB");
+    if (file.size > MAX_SCORE_BYTES) throw new Error("Score exceeds 16 MiB");
     const bytes = new Uint8Array(await file.arrayBuffer());
-    checkTabFile(bytes, ext);
-    return runWorker({ cmd: "mytabs.inspect", bytes }, [bytes.buffer]);
+    checkScoreFile(bytes, ext);
+    return runWorker({ cmd: "tabula.inspect", bytes }, [bytes.buffer]);
 }
 
 /** Open a private draft. Only an accepted review reaches the library. */
@@ -95,12 +95,12 @@ export async function replaceScore(id: string, file: File, inspected: Inspection
 
 /** Guitar Pro copy of a score with its cues, made without blocking the page. */
 export function exportCues(score: Blob, cues: Cue[], layout: CueLayout): Promise<{ bytes: Uint8Array<ArrayBuffer>; report: CueReport }> {
-    return score.arrayBuffer().then((buffer) => runWorker({ cmd: "mytabs.exportCues", bytes: new Uint8Array(buffer), cues: JSON.parse(JSON.stringify(cues)), layout }, [buffer]));
+    return score.arrayBuffer().then((buffer) => runWorker({ cmd: "tabula.exportCues", bytes: new Uint8Array(buffer), cues: JSON.parse(JSON.stringify(cues)), layout }, [buffer]));
 }
 
 /** Create an arrangement with one bar of rests (R06). */
 export async function createTab(blank: Blank, arrangement: string): Promise<string> {
-    const { bytes } = await runWorker<{ bytes: Uint8Array<ArrayBuffer> }>({ cmd: "mytabs.create", blank });
+    const { bytes } = await runWorker<{ bytes: Uint8Array<ArrayBuffer> }>({ cmd: "tabula.create", blank });
     const file = new File([bytes], blank.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 200) + ".gp");
     const { tracks, content } = await inspectScore(file);
     const key = crypto.randomUUID();

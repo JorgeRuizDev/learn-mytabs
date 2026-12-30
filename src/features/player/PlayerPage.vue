@@ -1,5 +1,6 @@
 <script>
-import { ActionBuffer, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../../app/app.js";
+import { APP_NAME } from "@/shared/brand.ts";
+import { Throttle, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../../app/app.js";
 import { defineComponent, markRaw } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
@@ -76,7 +77,7 @@ const alphaTab = await import("@coderline/alphatab");
 const { ScrollMode, StaveProfile, synth: { PlayerState } } = alphaTab;
 useSynthWorker(alphaTab);
 
-const speedActionBuffer = new ActionBuffer(1000);
+const speedThrottle = new Throttle(1000);
 /** Two clicks on the same beat within this time start playback there */
 const DOUBLE_CLICK_MS = 400;
 /** A recording that is not in place by then is not going to be */
@@ -89,8 +90,8 @@ const VOLUME_STEP = 5;
 /** Time to stop typing before showing the speed the recording really has */
 const RATE_SETTLE_MS = 1200;
 
-const syncOffsetYoutubeActionBuffer = new ActionBuffer(200);
-const syncOffsetAudioActionBuffer = new ActionBuffer(200);
+const syncOffsetYoutubeThrottle = new Throttle(200);
+const syncOffsetAudioThrottle = new Throttle(200);
 
 /** The guides that were showing when the editor was opened from a tab: back from it, they show again */
 const guidesBeforeEditing = new Map();
@@ -288,7 +289,7 @@ export default defineComponent({
             ready: false,
             selectedTrack: 0,
             mixer: new Mixer(),
-            hybridAudio: localStorage.getItem("mytabs:hybrid") === "1",
+            hybridAudio: localStorage.getItem("tabula:hybrid") === "1",
             engineRoutes: {},
             enginePrograms: {},
             guitarTones: {},
@@ -564,7 +565,7 @@ export default defineComponent({
         },
         tab(value) {
             if (!value.title || this._isLeaving) return;
-            document.title = `${value.title} – Learn MyTabs`;
+            document.title = `${value.title} – ${APP_NAME}`;
             if (this.$route.name !== "tab") return;
             const slug = [value.artist, value.title].filter(Boolean).join(" ")
                 .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -622,14 +623,14 @@ export default defineComponent({
             // Save
             if (this.currentAudio.startsWith("youtube-")) {
                 this.api.player.output.handler = this.mediaSource?.handler;
-                syncOffsetYoutubeActionBuffer.run(() => {
+                syncOffsetYoutubeThrottle.run(() => {
                     if (oldVal !== -1) {
                         this.saveYoutube();
                     }
                 });
             } else {
                 this.api.player.output.handler = this.mediaSource?.handler;
-                syncOffsetAudioActionBuffer.run(() => {
+                syncOffsetAudioThrottle.run(() => {
                     if (oldVal !== -1) {
                         this.saveAudio();
                     }
@@ -711,7 +712,7 @@ export default defineComponent({
 
             this.setConfig("speed", speed);
             // Rate limit the speed change action
-            speedActionBuffer.run(() => {
+            speedThrottle.run(() => {
                 if (!this.api) {
                     return;
                 }
@@ -1734,11 +1735,11 @@ export default defineComponent({
                 ]),
             );
             this.setConfig("guitarTones", preferences);
-            this.api.player?.instance?.worker?.postMessage({ cmd: "mytabs.tone", track, tone: tone && JSON.parse(JSON.stringify(tone)), impulse });
+            this.api.player?.instance?.worker?.postMessage({ cmd: "tabula.tone", track, tone: tone && JSON.parse(JSON.stringify(tone)), impulse });
         },
         chooseEngine(enabled) {
             this.hybridAudio = enabled;
-            localStorage.setItem("mytabs:hybrid", enabled ? "1" : "0");
+            localStorage.setItem("tabula:hybrid", enabled ? "1" : "0");
             this.configureEngine();
         },
         applyMix() {
@@ -2638,8 +2639,8 @@ export default defineComponent({
                     }
                 };
                 this.api.player?.instance?.worker?.addEventListener("message", ({ data }) => {
-                    if (data.cmd === "mytabs.presets") this.presets = data.presets;
-                    if (data.cmd === "mytabs.route" && this.hybridAudio) {
+                    if (data.cmd === "tabula.presets") this.presets = data.presets;
+                    if (data.cmd === "tabula.route" && this.hybridAudio) {
                         if (data.track === -1) {
                             this.engineRoutes = {};
                             this.enginePrograms = {};

@@ -1,5 +1,5 @@
 import type { AlphaTabApi, model } from "npm:@coderline/alphatab@1.8.4";
-import { midiProgramCodeList } from "./formats.ts";
+import { programName } from "./formats.ts";
 import type { CatalogTrack, Entry } from "./catalog.ts";
 
 export const techniques = [
@@ -124,7 +124,7 @@ export function scoreWarnings(score: model.Score) {
 export function instrument(track: model.Track) {
     if (track.staves.some((staff) => staff.isPercussion)) return "Drums";
     const program = track.playbackInfo.program;
-    return program === 0 ? "Acoustic Grand Piano" : (midiProgramCodeList as Record<number, string>)[program] ?? "Program " + program;
+    return programName(program);
 }
 
 const drumNames = [

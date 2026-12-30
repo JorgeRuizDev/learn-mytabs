@@ -35,10 +35,10 @@ test("CA-R72 local storage shows what it keeps and cleans only what was asked", 
     // In the place of a real voice, which takes 63 MB
     await page.evaluate(async () => {
         const model = "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx";
-        const models = await caches.open("mytabs-voice-models");
+        const models = await caches.open("tabula-voice-models");
         await models.put(model, new Response(new Uint8Array(2_000_000)));
         await models.put(model + ".json", new Response("{}"));
-        await (await caches.open("mytabs-voice-speech")).put("/voice/1/x/hola", new Response(new Uint8Array(5000)));
+        await (await caches.open("tabula-voice-speech")).put("/voice/1/x/hola", new Response(new Uint8Array(5000)));
     });
 
     await page.goto("/settings");

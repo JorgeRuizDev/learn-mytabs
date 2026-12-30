@@ -41,7 +41,7 @@ const buses = new TrackBuses({ samples: !!Deno.env.get("SAMPLES"), room: !Deno.e
 buses.attach(player.synthesizer as Synthesizer);
 buses.articulations.set(articulationsMessage().notes);
 if (Deno.env.get("HYBRID")) {
-    const module = await WebAssembly.compile(await Deno.readFile(new URL("../src/audio/wasm/mytabs_guitar.wasm", import.meta.url)));
+    const module = await WebAssembly.compile(await Deno.readFile(new URL("../src/audio/wasm/tabula_audio.wasm", import.meta.url)));
     const amp = Number(Deno.env.get("AMP") ?? 0);
     const cabinet = Number(Deno.env.get("CABINET") ?? 0);
     if (!Number.isInteger(amp) || amp < 0 || amp > 6 || !Number.isInteger(cabinet) || cabinet < 0 || cabinet > 3) {
@@ -60,7 +60,7 @@ if (Deno.env.get("HYBRID")) {
     const tones = Deno.env.has("AMP") || Deno.env.has("CABINET")
         ? Object.fromEntries([...new Set(strings.tracks)].map((track) => [track, { ...neutral, amp, cabinet }]))
         : undefined;
-    buses.setEngine({ cmd: "mytabs.engine", enabled: true, ensemble: Deno.env.get("ENSEMBLE") === "1", forced: [], score: strings, module, tones });
+    buses.setEngine({ cmd: "tabula.engine", enabled: true, ensemble: Deno.env.get("ENSEMBLE") === "1", forced: [], score: strings, module, tones });
 }
 const solo = Deno.env.get("SOLO")?.split(",").map(Number);
 buses.setMix(score.tracks.map((_, i) => ({ level: !solo || solo.includes(i) ? 1 : 0, pan: 0 })));

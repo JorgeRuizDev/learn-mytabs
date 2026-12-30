@@ -207,7 +207,7 @@ export function readSavedTone(saved?: Partial<Tone> & { manual?: boolean }): Ton
 }
 
 export interface ToneMessage {
-    cmd: "mytabs.tone";
+    cmd: "tabula.tone";
     track: number;
     tone?: Tone;
     impulse?: Impulse;
@@ -215,7 +215,7 @@ export interface ToneMessage {
 
 /** The direction of the strokes, without starting the engine again */
 export interface StrokesMessage {
-    cmd: "mytabs.strokes";
+    cmd: "tabula.strokes";
     events: Float64Array;
     strokes?: number[];
 }
@@ -223,7 +223,7 @@ export interface StrokesMessage {
 export interface EngineMessage {
     tones?: Record<number, Tone | undefined>;
     impulses?: Record<number, Impulse>;
-    cmd: "mytabs.engine";
+    cmd: "tabula.engine";
     enabled: boolean;
     ensemble?: boolean;
     forced: number[];
@@ -233,7 +233,7 @@ export interface EngineMessage {
 }
 
 export interface EngineStatus {
-    cmd: "mytabs.route";
+    cmd: "tabula.route";
     track: number;
     route: string;
     program?: number;

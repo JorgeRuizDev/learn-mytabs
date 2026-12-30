@@ -1,11 +1,8 @@
+// The icons of the app, by name, so that each one only adds its own path to the bundle.
+// A template writes <font-awesome-icon icon="name" />; a new one goes here first.
 import { library } from "@fortawesome/fontawesome-svg-core";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-
-// Add Free Font Awesome Icons
-// https://fontawesome.com/v7/search?ic=free&o=r
-// In order to add an icon, you have to:
-// 1) add the icon name in the import statement below;
-// 2) add the icon name to the library.add() statement below.
+import { faStar as faStarOutline } from "@fortawesome/free-regular-svg-icons";
 import {
     faArrowLeft,
     faArrowRightArrowLeft,
@@ -66,68 +63,13 @@ import {
     faWaveSquare,
     faXmark,
 } from "@fortawesome/free-solid-svg-icons";
-import { faStar as faStarRegular } from "@fortawesome/free-regular-svg-icons";
 
-library.add([
-    faGaugeSimple,
-    faLocationCrosshairs,
-    faClone,
-    faGrip,
-    faHand,
-    faHandPointUp,
-    faRotate,
-    faRulerHorizontal,
-    faTableCells,
-    faTrashCan,
-    faWandMagicSparkles,
-    faFile,
-    faFolder,
-    faGear,
-    faArrowRightFromBracket,
-    faPlus,
-    faPlay,
-    faPause,
-    faCheck,
-    faXmark,
-    faArrowRightToBracket,
-    faMagnifyingGlass,
-    faStar,
-    faStarRegular,
-    faArrowLeft,
-    faArrowRightArrowLeft,
-    faArrowUpFromBracket,
-    faClock,
-    faMusic,
-    faList,
-    faSliders,
-    faRepeat,
-    faVolumeXmark,
-    faStopwatch,
-    faDrum,
-    faChevronDown,
-    faChevronLeft,
-    faChevronRight,
-    faChevronUp,
-    faHeadphones,
-    faEllipsis,
-    faEllipsisVertical,
-    faFileArrowUp,
-    faBackwardStep,
-    faBackward,
-    faBackwardFast,
-    faForward,
-    faForwardFast,
-    faRotateLeft,
-    faRotateRight,
-    faClockRotateLeft,
-    faCircleQuestion,
-    faPen,
-    faTrash,
-    faComment,
-    faGuitar,
-    faMicrophone,
-    faWaveSquare,
-    faUser,
-]);
+const transport = [faPlay, faPause, faBackward, faBackwardFast, faBackwardStep, faForward, faForwardFast, faRepeat, faStopwatch, faGaugeSimple, faVolumeXmark, faHeadphones];
+const editing = [faPen, faTrash, faTrashCan, faClone, faRotate, faRotateLeft, faRotateRight, faClockRotateLeft, faWandMagicSparkles, faRulerHorizontal, faTableCells, faGrip, faHand, faHandPointUp];
+const navigation = [faArrowLeft, faArrowRightArrowLeft, faArrowRightFromBracket, faArrowRightToBracket, faArrowUpFromBracket, faChevronDown, faChevronLeft, faChevronRight, faChevronUp];
+const things = [faFile, faFileArrowUp, faFolder, faList, faMusic, faGuitar, faDrum, faMicrophone, faWaveSquare, faComment, faUser, faClock, faSliders, faGear];
+const marks = [faCheck, faXmark, faPlus, faStar, faStarOutline, faMagnifyingGlass, faLocationCrosshairs, faCircleQuestion, faEllipsis, faEllipsisVertical];
+
+library.add(...transport, ...editing, ...navigation, ...things, ...marks);
 
 export { FontAwesomeIcon };

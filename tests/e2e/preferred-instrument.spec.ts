@@ -1,65 +1,53 @@
-import { expect, test } from "./fixtures.ts";
+// The preferred instrument of the settings chooses the track that a song opens with, if it has none saved.
+import { expect, type Page, test } from "./fixtures.ts";
 import { editStoredSong, openTab, readStoredSong, seedLibrary, TAB_ID } from "./helpers.ts";
 
-/** The track the song keeps, as text, or null */
-async function savedTrackID(page): Promise<string | null> {
-    // The page saves it a moment after it shows the track
-    await page.waitForTimeout(200);
-    const id = (await readStoredSong(page, TAB_ID)).practice.trackID;
-    return id === undefined ? null : String(id);
+/** General MIDI programs of each instrument */
+const PROGRAMS = { bass: [32, 39], guitar: [24, 31] } as const;
+
+function prefer(page: Page, instrument: keyof typeof PROGRAMS) {
+    return page.addInitScript((preferredInstrument) => localStorage.setItem("userSetting", JSON.stringify({ preferredInstrument })), instrument);
 }
 
-async function preferredTrackIndex(page, min: number, max: number): Promise<number> {
-    return page.evaluate(
-        ({ min, max }) => {
-            const tracks = (window as any).api.score.tracks;
-            return tracks.findIndex((t) => t.playbackInfo.program >= min && t.playbackInfo.program <= max);
-        },
-        { min, max },
-    );
+/** The track that the song keeps, as text, or null */
+async function savedTrack(page: Page): Promise<string | null> {
+    // The page saves it a moment after it shows it
+    await page.waitForTimeout(200);
+    const { trackID } = (await readStoredSong(page, TAB_ID)).practice;
+    return trackID === undefined ? null : String(trackID);
+}
+
+const firstOf = (page: Page, [low, high]: readonly [number, number]) =>
+    page.evaluate(([low, high]) => window.api.score.tracks.findIndex(({ playbackInfo: { program } }) => program >= low && program <= high), [low, high]);
+
+async function expectTrackShown(page: Page) {
+    expect((await page.locator(".track-selector .button").innerText()).trim()).not.toBe("");
 }
 
 test.describe("preferred instrument", () => {
-    test("bass preference selects the first bass track when nothing is saved", async ({ page }) => {
-        await page.addInitScript(() => {
-            localStorage.setItem("userSetting", JSON.stringify({ preferredInstrument: "bass" }));
+    for (const instrument of ["bass", "guitar"] as const) {
+        test(`${instrument} preference selects the first ${instrument} track when nothing is saved`, async ({ page }) => {
+            await prefer(page, instrument);
+            await openTab(page, "synth");
+            const track = await firstOf(page, PROGRAMS[instrument]);
+            expect(track).toBeGreaterThan(-1);
+            expect(await savedTrack(page)).toBe(String(track));
+            await expectTrackShown(page);
         });
-        await openTab(page, "synth");
+    }
 
-        const bassIndex = await preferredTrackIndex(page, 32, 39);
-        expect(bassIndex).toBeGreaterThan(-1);
-        expect(await savedTrackID(page)).toBe(String(bassIndex));
-        expect((await page.locator(".track-selector .button").innerText()).trim().length).toBeGreaterThan(0);
-    });
-
-    test("guitar preference selects the first guitar track when nothing is saved", async ({ page }) => {
-        await page.addInitScript(() => {
-            localStorage.setItem("userSetting", JSON.stringify({ preferredInstrument: "guitar" }));
-        });
-        await openTab(page, "synth");
-
-        const guitarIndex = await preferredTrackIndex(page, 24, 31);
-        expect(guitarIndex).toBeGreaterThan(-1);
-        expect(await savedTrackID(page)).toBe(String(guitarIndex));
-        expect((await page.locator(".track-selector .button").innerText()).trim().length).toBeGreaterThan(0);
-    });
-
-    test("a saved track is respected even with a bass preference", async ({ page }) => {
-        await page.addInitScript(() => {
-            localStorage.setItem("userSetting", JSON.stringify({ preferredInstrument: "bass" }));
-        });
+    test("the track the song keeps wins over the preference", async ({ page }) => {
+        await prefer(page, "bass");
         await seedLibrary(page);
         await editStoredSong(page, TAB_ID, (data) => (data.practice.trackID = 0));
         await openTab(page, "synth");
-
-        expect(await savedTrackID(page)).toBe("0");
-        expect((await page.locator(".track-selector .button").innerText()).trim().length).toBeGreaterThan(0);
+        expect(await savedTrack(page)).toBe("0");
+        await expectTrackShown(page);
     });
 
-    test("default (none) keeps the first track", async ({ page }) => {
+    test("without a preference the song opens on its first track", async ({ page }) => {
         await openTab(page, "synth");
-
-        expect(await savedTrackID(page)).toBe("0");
-        expect((await page.locator(".track-selector .button").innerText()).trim().length).toBeGreaterThan(0);
+        expect(await savedTrack(page)).toBe("0");
+        await expectTrackShown(page);
     });
 });

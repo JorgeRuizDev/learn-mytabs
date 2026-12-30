@@ -29,7 +29,7 @@ async function prepare() {
     loading ??= (async () => {
         const [compiled] = await Promise.all([WebAssembly.compileStreaming(fetch(resources.wasm)), ctx.audioWorklet.addModule(resources.worklet)]);
         module = compiled;
-        node = new AudioWorkletNode(ctx, "mytabs-guitar", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { module, strings } });
+        node = new AudioWorkletNode(ctx, "tabula-audio", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { module, strings } });
         node.port.onmessage = ({ data }) => {
             if (data.kind !== "invalid-ir") return;
             impulse = null;

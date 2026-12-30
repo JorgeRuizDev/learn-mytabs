@@ -56,7 +56,7 @@ const SENDS: Record<RigKind | "drums" | "other", number> = {
 const ROOM_LEVEL = 0.4;
 
 export interface MixMessage {
-    cmd: "mytabs.setMix";
+    cmd: "tabula.setMix";
     tracks: TrackMix[];
 }
 
@@ -221,7 +221,7 @@ export class TrackBuses {
     private report(track: number, route: string, program?: number) {
         const previous = this.routes.get(track);
         if (previous?.route === route && previous.program === program) return;
-        const status: EngineStatus = { cmd: "mytabs.route", track, route, program };
+        const status: EngineStatus = { cmd: "tabula.route", track, route, program };
         this.routes.set(track, status);
         this.options.route?.(status);
     }

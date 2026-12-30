@@ -1,6 +1,6 @@
 # Motor híbrido · Cuerdas, pedalera e instrumentos polifónicos
 
-## Usarlo en MyTabs
+## Usarlo en Tabula
 
 1. Pulsa **Audio** en la barra inferior y elige **Synth · Rust**. Es la única elección de motor: **Synth** es el reproductor original y **Synth · Rust** usa los modelos de Rust para todo lo que cubren
    (guitarras, bajos y los instrumentos de la [matriz](../specs/10b-matriz-instrumentos.md)) y SoundFont para lo demás. La preferencia se guarda en el dispositivo. Mientras se carga el módulo se usa
@@ -59,7 +59,7 @@ orquestal y de escobillas, y el laboratorio usan los modelos de Rust, igual que 
 Abre `laboratorio.html` desde el disco con Chromium. El archivo generado incluye WASM y AudioWorklet. Para regenerarlo desde la raíz del worktree, incluso sin Rust:
 
 ```powershell
-deno run --no-config --allow-read=crates/audio-engine,src/audio/wasm/mytabs_guitar.wasm,src/audio/ir.js,specs/10b-matriz-instrumentos.md --allow-write=crates/audio-engine/laboratorio.html crates/audio-engine/pack.ts
+deno run --no-config --allow-read=crates/audio-engine,src/audio/wasm/tabula_audio.wasm,src/audio/ir.js,specs/10b-matriz-instrumentos.md --allow-write=crates/audio-engine/laboratorio.html crates/audio-engine/pack.ts
 ```
 
 - En **Interpretación** puedes probar G024–G037 o la señal directa. En **Otros instrumentos** selecciona el programa y la nota MIDI o el kit y el golpe. **Tocar** dispara una voz sin atravesar la
@@ -111,14 +111,14 @@ Desde `crates/audio-engine/`, con el destino Rust `wasm32-unknown-unknown` insta
 cargo test --offline
 cargo clippy --target wasm32-unknown-unknown --offline -- -D warnings
 cargo build --release --target wasm32-unknown-unknown --offline
-Copy-Item -LiteralPath target/wasm32-unknown-unknown/release/mytabs_guitar.wasm -Destination ../../src/audio/wasm/mytabs_guitar.wasm
+Copy-Item -LiteralPath target/wasm32-unknown-unknown/release/tabula_audio.wasm -Destination ../../src/audio/wasm/tabula_audio.wasm
 ```
 
 Desde la raíz, para comprobar el binario, generar la demo o preparar el reproductor:
 
 ```powershell
 deno test -A crates/audio-engine/guitar_test.ts tests/unit/track-bus_test.ts tests/unit/string-model_test.ts
-deno run --allow-read=src/audio/wasm/mytabs_guitar.wasm crates/audio-engine/guitar_test.ts
+deno run --allow-read=src/audio/wasm/tabula_audio.wasm crates/audio-engine/guitar_test.ts
 $env:HYBRID="1"
 $env:ENSEMBLE="1"
 deno run -A tools/render-synth.ts tools/samples/synth-showcase.tex crates/audio-engine/target/hibrido.wav 20

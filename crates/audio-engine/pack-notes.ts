@@ -101,12 +101,12 @@ for (const layer of [0, 1]) {
 }
 
 await piano.write("piano.mp3", 128, {
-    title: "Piano of MyTabs",
+    title: "Piano of Tabula",
     artist: "Alexander Holm",
     comment: "Some notes, shortened, of Salamander Grand Piano. CC BY 3.0, https://creativecommons.org/licenses/by/3.0/",
 });
 await strings.write("strings.mp3", 128, {
-    title: "Strings of MyTabs",
+    title: "Strings of Tabula",
     artist: "Versilian Studios",
     comment: "Some notes, shortened, of VSCO 2 Community Edition. CC0, https://creativecommons.org/publicdomain/zero/1.0/",
 });
