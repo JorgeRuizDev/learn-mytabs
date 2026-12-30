@@ -309,7 +309,8 @@ export function setupSelection(container: HTMLElement, api: AlphaTabApi, getBarM
 
     // Before alphaTab, which would take it for a click that moves the cursor
     function onShiftClick(e: MouseEvent) {
-        if (!e.shiftKey || e.button !== 0 || wrapper.contains(e.target as Node)) {
+        // Where the score is being written, clicks on it are not for the loop
+        if (!e.shiftKey || e.button !== 0 || wrapper.contains(e.target as Node) || !api.settings.player.enableUserInteraction) {
             return;
         }
         const { relX, relY } = getRelativePosition(container, e);

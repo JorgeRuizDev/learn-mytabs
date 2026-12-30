@@ -134,16 +134,8 @@ export function toggleHarmonic(score: Score, place: Place, type: "natural" | "ar
 export function toggleGrace(score: Score, selection: Selection, onBeat: boolean): Outcome {
     const type = onBeat ? model.GraceType.OnBeat : model.GraceType.BeforeBeat;
     return withBeats(score, selection, (beats) => {
-        toggleAll(
-            beats,
-            (beat) => beat.graceType,
-            (beat, value) => {
-                beat.graceType = value;
-                if (value !== model.GraceType.None && beat.duration < 16) beat.duration = 16;
-            },
-            type,
-            model.GraceType.None,
-        );
+        // The figure stays as it is, so taking it away gives back the same beat
+        toggleAll(beats, (beat) => beat.graceType, (beat, value) => beat.graceType = value, type, model.GraceType.None);
     });
 }
 
@@ -151,16 +143,8 @@ export const DYNAMICS = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"] as cons
 export type Dynamic = typeof DYNAMICS[number];
 
 export function setDynamics(score: Score, selection: Selection, dynamic: Dynamic): Outcome {
-    const value = {
-        ppp: model.DynamicValue.PPP,
-        pp: model.DynamicValue.PP,
-        p: model.DynamicValue.P,
-        mp: model.DynamicValue.MP,
-        mf: model.DynamicValue.MF,
-        f: model.DynamicValue.F,
-        ff: model.DynamicValue.FF,
-        fff: model.DynamicValue.FFF,
-    }[dynamic];
+    const D = model.DynamicValue;
+    const value = { ppp: D.PPP, pp: D.PP, p: D.P, mp: D.MP, mf: D.MF, f: D.F, ff: D.FF, fff: D.FFF }[dynamic];
     return withBeats(score, selection, (beats) => {
         for (const beat of beats) {
             beat.dynamics = value;

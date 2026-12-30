@@ -37,10 +37,19 @@ export interface Position {
     beat: number;
 }
 
-/** The cursor and, when beats are selected, the other end of the selection */
+/** A note picked on its own (Ctrl+click): its beat and string */
+export interface PickedNote extends Position {
+    string: number;
+}
+
+/**
+ * The cursor and, when beats are selected, the other end of the selection.
+ * Notes picked one by one go in `picks`, in the voice of the cursor.
+ */
 export interface Selection {
     place: Place;
     anchor: Position | null;
+    picks?: PickedNote[];
 }
 
 /** What an operation did. `error` explains why nothing changed. */
@@ -51,6 +60,8 @@ export interface Outcome {
     anchor?: Position | null;
     /** A score made again from its JSON, when the operation needed it */
     score?: Score;
+    /** Bars that had to be added at the end of the score for the change to fit */
+    needBars?: number;
     /** Changes the form or every track, not only the current voice */
     structural?: boolean;
 }
@@ -160,13 +171,46 @@ export function selectedRange(selection: Selection): [Position, Position] {
     return comparePositions(anchor, here) <= 0 ? [anchor, here] : [here, anchor];
 }
 
+/** The beats of the range, and those of the picked notes, in order */
 export function selectedBeats(score: Score, selection: Selection): Beat[] {
-    const { place } = selection;
+    const { place, picks } = selection;
     const staff = staffOf(score, place);
     const [from, to] = selectedRange(selection);
+    const inRange = (item: Position) => comparePositions(item, from) >= 0 && comparePositions(item, to) <= 0;
+    const picked = (item: Position) => !!picks?.some((pick) => samePosition(pick, item));
+    // Picks alone leave out the cursor, unless it is one of them
+    const range = picks?.length && !selection.anchor ? () => false : inRange;
     return positions(staff, place.voice)
-        .filter((item) => comparePositions(item, from) >= 0 && comparePositions(item, to) <= 0)
+        .filter((item) => range(item) || picked(item))
         .map(({ bar, beat }) => staff.bars[bar].voices[place.voice].beats[beat]);
+}
+
+/**
+ * The notes a note change acts on: each picked note, every note of the selected beats,
+ * or the note of the cursor when nothing is selected.
+ */
+export function selectedNotes(score: Score, selection: Selection): Place[] {
+    const { place, picks, anchor } = selection;
+    if (!picks?.length && !anchor) return [place];
+    const staff = staffOf(score, place);
+    const places: Place[] = (picks ?? []).map((pick) => ({ ...place, ...pick }));
+    if (anchor) {
+        const [from, to] = selectedRange(selection);
+        for (const item of positions(staff, place.voice)) {
+            if (comparePositions(item, from) < 0 || comparePositions(item, to) > 0) continue;
+            for (const note of staff.bars[item.bar].voices[place.voice].beats[item.beat].notes) {
+                if (!places.some((other) => samePosition(other, item) && other.string === note.string)) places.push({ ...place, ...item, string: note.string });
+            }
+        }
+    }
+    return places.sort((a, b) => comparePositions(a, b) || b.string - a.string);
+}
+
+/** The picked notes, plus or minus one */
+export function togglePick(selection: Selection, pick: PickedNote): PickedNote[] {
+    const picks = selection.picks ?? [];
+    const has = picks.some((item) => samePosition(item, pick) && item.string === pick.string);
+    return has ? picks.filter((item) => !(samePosition(item, pick) && item.string === pick.string)) : [...picks, pick];
 }
 
 // ---------------------------------------------------------------- Duration check (R28)
@@ -638,27 +682,167 @@ export function copyBeats(score: Score, selection: Selection): JsNode[] {
         .map((item) => cleanCopy(jsVoice(js, { ...place, ...item })[item.beat]));
 }
 
-/** Paste from the cursor over as many beats as were copied, following into the next bars */
-export function pasteBeats(score: Score, place: Place, beats: JsNode[], settings: Settings): Outcome {
-    if (!beats.length) return fail("Nothing has been copied");
-    const js = model.JsonConverter.scoreToJsObject(score)!;
-    const list = positions(staffOf(score, place), place.voice);
-    let index = list.findIndex((item) => item.bar === place.bar && item.beat === place.beat);
-    if (index < 0) return fail("There is no beat here");
-    let last: Position = list[index];
-    for (const beat of beats) {
-        const target = list[index++];
-        if (target) {
-            jsVoice(js, { ...place, ...target })[target.beat] = cleanCopy(beat);
-            last = target;
-        } else {
-            // Past the end of the track, the last bar takes the rest
-            const voice = jsVoice(js, { ...place, bar: last.bar });
-            voice.push(cleanCopy(beat));
-            last = { bar: last.bar, beat: voice.length - 1 };
+/** Length of a beat as alphaTab writes it */
+function jsTicks(beat: JsNode): number {
+    if (beat.get("isempty")) return 0;
+    return beatTicks({
+        duration: beat.get("duration") as number,
+        dots: (beat.get("dots") as number) ?? 0,
+        tupletNumerator: (beat.get("tupletnumerator") as number) ?? -1,
+        tupletDenominator: (beat.get("tupletdenominator") as number) ?? -1,
+        graceType: (beat.get("gracetype") as number) ?? 0,
+    });
+}
+
+/** A bar of a voice being written again: its beats, and which of them become rests */
+interface NewBar {
+    beats: JsNode[];
+    rests: { index: number; duration: number }[];
+}
+
+/** Rests for a gap from a time of the bar, each one on a time that its length divides (4r 2r, not 2r 4r) */
+export function restsAt(from: number, ticks: number): number[] {
+    const rests: number[] = [];
+    let at = from;
+    let left = ticks;
+    while (left > 0.5) {
+        const duration = DURATIONS.find((d) => WHOLE / d <= left + 0.5 && Math.abs(at % (WHOLE / d)) < 0.5) ?? DURATIONS.find((d) => WHOLE / d <= left + 0.5);
+        if (!duration) break;
+        rests.push(duration);
+        at += WHOLE / duration;
+        left -= WHOLE / duration;
+    }
+    return rests;
+}
+
+function addRests(bar: NewBar, from: number, ticks: number, template: JsNode) {
+    if (ticks < 0.5) return;
+    // Any beat stands in for them until the score is made: then each is a plain rest
+    for (const duration of restsAt(from, ticks)) {
+        bar.rests.push({ index: bar.beats.length, duration });
+        bar.beats.push(cleanCopy(template));
+    }
+}
+
+/** The new bars in the JSON, then their rests as plain rests in the score */
+function writeBars(js: JsNode, place: Place, bars: Map<number, NewBar>, settings: Settings): Score {
+    for (const [bar, content] of bars) {
+        const beats = jsVoice(js, { ...place, bar });
+        beats.length = 0;
+        beats.push(...content.beats);
+    }
+    const made = model.JsonConverter.jsObjectToScore(js, settings);
+    const staff = staffOf(made, place);
+    for (const [bar, content] of bars) {
+        const voice = staff.bars[bar].voices[place.voice];
+        for (const { index, duration } of content.rests) {
+            const rest = restBeat(duration);
+            rest.voice = voice;
+            voice.beats[index] = rest;
         }
     }
-    return { score: model.JsonConverter.jsObjectToScore(js, settings), place: { ...place, ...last }, anchor: { bar: place.bar, beat: place.beat } };
+    return made;
+}
+
+/** Where each beat goes, one after the other from a time in a bar: a beat that does not fit goes to the next bar */
+function layOut(score: Score, place: Place, fromBar: number, fromTick: number, beats: JsNode[]) {
+    const staff = staffOf(score, place);
+    const placed: { bar: number; start: number; end: number; beat: JsNode }[] = [];
+    let bar = fromBar;
+    let tick = fromTick;
+    let over = 0;
+    for (const beat of beats) {
+        const ticks = jsTicks(beat);
+        if (bar < staff.bars.length && tick > 0.5 && tick + ticks > score.masterBars[bar].calculateDuration() + 0.5) {
+            bar++;
+            tick = 0;
+        }
+        if (bar >= staff.bars.length) {
+            over += ticks;
+            continue;
+        }
+        placed.push({ bar, start: tick, end: tick + ticks, beat });
+        tick += ticks;
+    }
+    const length = score.masterBars.at(-1)!.calculateDuration();
+    return { placed, needBars: over > 0.5 ? Math.ceil(over / length) + 1 : 0 };
+}
+
+/**
+ * Paste from the cursor over the time the copied beats take, following into the next bars
+ * (Ctrl+V). What is left of a beat they cover becomes rests, so the beats after it keep
+ * their time. With `insert`, the beats from the cursor on move later to make room (Ctrl+Shift+V).
+ */
+export function pasteBeats(score: Score, place: Place, beats: JsNode[], settings: Settings, insert = false): Outcome {
+    if (!beats.length) return fail("Nothing has been copied");
+    const staff = staffOf(score, place);
+    const voice = voiceOf(score, place);
+    if (!voice?.beats[place.beat]) return fail("There is no beat here");
+    const js = model.JsonConverter.scoreToJsObject(score)!;
+    const timed = (bar: number) => {
+        let tick = 0;
+        return jsVoice(js, { ...place, bar }).map((beat) => {
+            const start = tick;
+            tick += jsTicks(beat);
+            return { beat, start, end: tick, empty: !!beat.get("isempty") };
+        });
+    };
+    const here = timed(place.bar);
+    const fromTick = here[place.beat].start;
+    const clip = beats.map(cleanCopy);
+    // Inserting, what came from the cursor on comes after the copied beats
+    let sequence = clip;
+    if (insert) {
+        sequence = [...clip];
+        for (let bar = place.bar; bar < staff.bars.length; bar++) {
+            const list = timed(bar).filter((item) => !item.empty);
+            for (const item of bar === place.bar ? list.filter((item) => item.start >= fromTick - 0.5) : list) sequence.push(item.beat);
+        }
+        // Rests at the very end take no room
+        while (sequence.length > clip.length && !child(sequence.at(-1)!, "notes").length) sequence.pop();
+    }
+    const { placed, needBars } = layOut(score, place, place.bar, fromTick, sequence);
+    if (needBars) return { error: "The track ends before the pasted beats do", needBars };
+
+    const template = clip[0];
+    const bars = new Map<number, NewBar>();
+    const touched = [...new Set(placed.map((item) => item.bar))];
+    const lastBar = insert ? staff.bars.length - 1 : touched.at(-1)!;
+    let first: Position | null = null;
+    let last: Position = { bar: place.bar, beat: place.beat };
+    for (let bar = place.bar; bar <= lastBar; bar++) {
+        const content: NewBar = { beats: [], rests: [] };
+        const existing = timed(bar);
+        const empty = existing.every((item) => item.empty);
+        const mine = placed.filter((item) => item.bar === bar);
+        const length = score.masterBars[bar].calculateDuration();
+        const start = bar === place.bar ? fromTick : 0;
+        const end = mine.length ? mine.at(-1)!.end : start;
+        if (!mine.length && empty) continue;
+        // Before the pasted beats
+        if (empty) addRests(content, 0, start, template);
+        else for (const item of existing) if (item.end <= start + 0.5 && !item.empty) content.beats.push(item.beat);
+        for (const item of mine) {
+            const index = content.beats.length;
+            content.beats.push(clip.includes(item.beat) ? cleanCopy(item.beat) : item.beat);
+            if (clip.includes(item.beat)) {
+                first ??= { bar, beat: index };
+                last = { bar, beat: index };
+            }
+        }
+        if (insert || empty) {
+            // Everything from the cursor on was laid out again: the bar is completed with rests
+            addRests(content, end, length - end, template);
+        } else {
+            const covered = existing.filter((item) => !item.empty && item.start < end - 0.5 && item.end > start + 0.5);
+            const coveredEnd = Math.max(end, ...covered.map((item) => item.end));
+            addRests(content, end, coveredEnd - end, template);
+            for (const item of existing) if (!item.empty && item.start >= end - 0.5) content.beats.push(item.beat);
+        }
+        bars.set(bar, content);
+    }
+    const made = writeBars(js, place, bars, settings);
+    return { score: made, place: { ...place, ...last }, anchor: first ?? { bar: place.bar, beat: place.beat } };
 }
 
 /** Repeat the selected beats until the bar is full, in place of what came after them (C) */

@@ -264,6 +264,8 @@ export default defineComponent({
             compactHeader: false,
             compactSongHeader: false,
             songHeaderHeight: 0,
+            /** Height of the compressed header, under which the writing bar sticks */
+            compactSongHeaderHeight: 49,
             saving: false,
             panelHeight: 48,
             // Counts the voices that become ready
@@ -1031,6 +1033,7 @@ export default defineComponent({
             if (!header) return;
             this._songHeaderObserver = new ResizeObserver(() => {
                 if (!this.compactSongHeader) this.songHeaderHeight = header.offsetHeight;
+                else this.compactSongHeaderHeight = header.offsetHeight;
             });
             this._songHeaderObserver.observe(header);
         },
@@ -1042,6 +1045,12 @@ export default defineComponent({
             const previous = this._songScrollTop ?? 0;
             if (Math.abs(top - previous) <= 3 && top > 0) return;
             this._songScrollTop = top;
+            // Writing, the bar goes under the header as soon as the page moves: the header is
+            // compressed at once and stays so, and the bar sticks under it without moving
+            if (this.writing) {
+                this.compactSongHeader = top > 0;
+                return;
+            }
             if (top < this.songHeaderHeight) {
                 this.compactSongHeader = false;
             } else if (top > previous) {
@@ -3569,10 +3578,12 @@ export default defineComponent({
         </header>
         <!-- Fixed, so changing its size does not move the score: the space keeps its place at the top -->
         <div v-if="!editing" class="song-header-space" :style="{ height: `${songHeaderHeight}px` }"></div>
-        <div v-if="!editing" ref="songHeader" class="song-header" :class="{ compact: compactSongHeader }">
+        <div v-if="!editing" ref="songHeader" class="song-header" :class="{ compact: compactSongHeader, writing }">
             <TopBar is-song :library-path="libraryPath" :settings='panel === "settings"' @settings='setPanel(panel === "settings" ? null : "settings")' />
             <div class="heading">
-                <router-link class="compact-only back" :to="libraryPath" aria-label="Library"><font-awesome-icon icon="arrow-left" /></router-link>
+                <router-link class="compact-only back" :to="libraryPath" aria-label="Library">
+                    <font-awesome-icon icon="arrow-left" />
+                </router-link>
                 <div class="names">
                     <h1>{{ tab.title }}</h1>
                     <h2 v-if="tab.artist || tab.arrangement">
@@ -3589,16 +3600,21 @@ export default defineComponent({
                             @click="toggleFavorite()"><font-awesome-icon :icon='[tab.fav ? "fas" : "far", "star"]' /> <span>Favorite</span></button>
                         <button type="button" class="secondary" aria-label="Lists" @click="isChoosingLists = true"><font-awesome-icon icon="list" /> <span>Lists</span></button>
                     </template>
-                    <button type="button" class="secondary" v-if="isLoggedIn" aria-label="Edit" @click="edit()"><font-awesome-icon icon="pen" /> <span>Edit</span></button>
-                    <router-link v-if="!serverMode && !writing" class="secondary" :to="`/tab/${tabID}/write`" aria-label="Write the score" title="Write notes and rhythm in the score file"><font-awesome-icon icon="guitar" /> <span>Write</span></router-link>
-                    <router-link v-if="writing" class="secondary" :to="`/tab/${tabID}`" aria-label="Back to rehearsal" title="Back to rehearsal, keeping the draft (E)"><font-awesome-icon icon="play" /> <span>Rehearse</span></router-link>
+                    <button type="button" class="secondary" v-if="isLoggedIn" aria-label="Sync and video" title="Edit the video, the sync with the score and the cues"
+                        @click="edit()"><font-awesome-icon icon="stopwatch" /> <span>Sync & video</span></button>
+                    <router-link v-if="!serverMode && !writing" class="secondary" :to="`/tab/${tabID}/write`" aria-label="Score"
+                        title="Write notes and rhythm in the score file"><font-awesome-icon icon="guitar" /> <span>Score</span></router-link>
+                    <router-link v-if="writing" class="secondary" :to="`/tab/${tabID}`" aria-label="Back to rehearsal"
+                        title="Back to rehearsal, keeping the draft (E)"><font-awesome-icon icon="play" /> <span>Rehearse</span></router-link>
                     <template v-if="!serverMode">
-                        <router-link class="secondary" :to="`/tab/${tabID}/edit/info`">Edit details</router-link>
+                        <router-link class="secondary" :to="`/tab/${tabID}/edit/info`" title="Title, artist, arrangement and the other details">Details</router-link>
                         <button type="button" class="secondary" aria-label="Export" @click="openExport()"><font-awesome-icon icon="arrow-up-from-bracket" /> <span>Export</span></button>
-                        <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`" aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
+                        <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`"
+                            aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
                         <router-link v-if="neighbors.next" :to="`/tab/${neighbors.next}`" aria-label="Next song"><span>Next</span> <font-awesome-icon icon="chevron-right" /></router-link>
                     </template>
-                    <button type="button" class="compact-only" :aria-expanded='panel === "settings"' aria-label="Settings" @click='setPanel(panel === "settings" ? null : "settings")'><font-awesome-icon icon="gear" /></button>
+                    <button type="button" class="compact-only" :aria-expanded='panel === "settings"' aria-label="Settings"
+                        @click='setPanel(panel === "settings" ? null : "settings")'><font-awesome-icon icon="gear" /></button>
                 </div>
             </div>
             <SettingsPanel
@@ -3621,6 +3637,7 @@ export default defineComponent({
         </div>
 
         <ScoreWriter v-if="writing && ready && api" ref="writer" :api="api" :host="$refs.scoreHost" :song-id="tabID" :track="selectedTrack" :playing="playing"
+            :header-height="compactSongHeader ? compactSongHeaderHeight : songHeaderHeight"
             @render="writerRender" @track="writerTrack" @rehearse="rehearseDraft" />
 
         <div class="score-area" @scroll.passive="editorScroll">
@@ -3981,10 +3998,6 @@ export default defineComponent({
 </template>
 
 <style scoped lang="scss">
-/* Room for the note bar of the writer */
-.main.writing {
-    padding-bottom: calc(var(--bar-height) + 80px) !important;
-}
 .main {
     --video-height: 200px;
     position: relative;
@@ -4257,6 +4270,13 @@ export default defineComponent({
     padding-bottom: calc(var(--bar-height) + var(--dock-height) + 20px);
 }
 
+// Writing, the layers of the score (selection, its close button) stay under the writing bar
+.main.writing .score-host {
+    isolation: isolate;
+    // Room for the favorites of the writing bar, on the left side
+    margin-left: 52px;
+}
+
 // Over the score, so its size can change without moving it
 .song-header {
     position: fixed;
@@ -4350,6 +4370,11 @@ export default defineComponent({
             background: var(--raised);
         }
     }
+}
+
+// Writing, the bar sticks right under it: sliding in would show the page between both
+.song-header.compact.writing {
+    animation: none;
 }
 
 @keyframes song-header-in {

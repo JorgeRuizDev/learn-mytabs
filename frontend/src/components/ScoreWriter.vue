@@ -14,6 +14,7 @@ import { notify } from "@kyvg/vue3-notification";
 import { generalError } from "../app.ts";
 import CommandPalette, { type Command } from "./CommandPalette.vue";
 import FretDiagram from "./FretDiagram.vue";
+import ToolIcon from "./ToolIcon.vue";
 import * as chords from "../writing/chords.ts";
 import { inspectScore, replaceScore } from "../import-tab.ts";
 import { noteName } from "../library/catalog.ts";
@@ -26,6 +27,8 @@ import { History, type State } from "../writing/history.ts";
 import * as ops from "../writing/score-ops.ts";
 import * as fx from "../writing/score-effects.ts";
 import * as form from "../writing/score-form.ts";
+import * as mk from "../writing/score-marks.ts";
+import { DEFAULT_FAVORITES, DEFAULT_ROWS, TOOL_ROWS, type ToolButton, toolButton } from "../writing/toolbar.ts";
 import type { Outcome, Place, Selection } from "../writing/score-ops.ts";
 
 type Score = alphaTab.model.Score;
@@ -39,6 +42,8 @@ const props = defineProps<{
     /** The track the view shows first */
     track: number;
     playing: boolean;
+    /** Height of the page header over the score, when it is fixed there: the bar sticks under it */
+    headerHeight: number;
 }>();
 const emit = defineEmits<{
     /** Draw this score in the view, in place of the one it has */
@@ -102,6 +107,121 @@ const prompt = ref<{ title: string; text?: string; fields: Field[]; submit: (val
 const promptForm = ref<HTMLFormElement>();
 
 const cellBox = ref<HTMLElement>();
+/** Editing, clicks and keys are the writer's; playing, they are rehearsal's (M switches) */
+const MODE_KEY = "mytabs-writer-mode";
+const mode = ref<"edit" | "play">(localStorage.getItem(MODE_KEY) === "play" ? "play" : "edit");
+/** Rows of the writing bar that are shown: each one goes on and off by its name */
+const ROWS_KEY = "mytabs-writer-rows";
+const shownRows = ref<string[]>((() => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(ROWS_KEY) ?? "null");
+        return Array.isArray(saved) ? saved.filter((id) => TOOL_ROWS.some((row) => row.id === id)) : [...DEFAULT_ROWS];
+    } catch {
+        return [...DEFAULT_ROWS];
+    }
+})());
+/** Without the texts only the icons show, and each row takes less room */
+const LABELS_KEY = "mytabs-writer-labels";
+const showLabels = ref(localStorage.getItem(LABELS_KEY) !== "off");
+function setLabels(on: boolean) {
+    showLabels.value = on;
+    localStorage.setItem(LABELS_KEY, on ? "on" : "off");
+}
+/** Buttons kept in the side bar, added with a right click or by dragging them there */
+const FAVORITES_KEY = "mytabs-writer-favorites";
+const favorites = ref<string[]>((() => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "null");
+        return Array.isArray(saved) ? saved.filter((id) => toolButton(id)) : [...DEFAULT_FAVORITES];
+    } catch {
+        return [...DEFAULT_FAVORITES];
+    }
+})());
+const favoriteButtons = computed(() => favorites.value.map((id) => toolButton(id)!));
+function saveFavorites(ids: string[]) {
+    favorites.value = ids;
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids));
+}
+function setFavorite(id: string, on: boolean, at = favorites.value.length) {
+    const rest = favorites.value.filter((item) => item !== id);
+    if (on) rest.splice(Math.min(at, rest.length), 0, id);
+    saveFavorites(rest);
+    say(on ? `${actionById.get(id)?.label} is in the favorites` : "Taken out of the favorites");
+}
+
+/** The menu of a right click on a button */
+const favoriteMenu = ref<{ x: number; y: number; id: string } | null>(null);
+function openFavoriteMenu(e: MouseEvent, id: string) {
+    e.preventDefault();
+    favoriteMenu.value = { x: Math.min(e.clientX, innerWidth - 230), y: Math.min(e.clientY, innerHeight - 60), id };
+    nextTick(() => document.querySelector<HTMLElement>(".favorite-menu button")?.focus());
+}
+function closeFavoriteMenuNow() {
+    favoriteMenu.value = null;
+}
+function closeFavoriteMenu(e: Event) {
+    if ((e.target as HTMLElement).closest?.(".favorite-menu")) return;
+    favoriteMenu.value = null;
+}
+
+// Dragging a button: from a row to the favorites, or a favorite to another place or out of them
+const DRAG_TYPE = "application/x-mytabs-action";
+const dragging = ref<{ id: string; fromFavorites: boolean } | null>(null);
+const dropAt = ref<number | null>(null);
+function onToolDragStart(e: DragEvent, id: string, fromFavorites = false) {
+    dragging.value = { id, fromFavorites };
+    e.dataTransfer?.setData(DRAG_TYPE, id);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
+}
+function onToolDragEnd(e: DragEvent) {
+    // A favorite dropped out of the bar is taken out
+    if (dragging.value?.fromFavorites && e.dataTransfer?.dropEffect === "none") setFavorite(dragging.value.id, false);
+    dragging.value = null;
+    dropAt.value = null;
+}
+function onFavoritesDragOver(e: DragEvent) {
+    if (!dragging.value) return;
+    e.preventDefault();
+    const buttons = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".fav")];
+    const index = buttons.findIndex((button) => {
+        const rect = button.getBoundingClientRect();
+        return e.clientY < rect.top + rect.height / 2;
+    });
+    dropAt.value = index < 0 ? buttons.length : index;
+    if (e.dataTransfer) e.dataTransfer.dropEffect = dragging.value.fromFavorites ? "move" : "copy";
+}
+function onFavoritesDrop(e: DragEvent) {
+    e.preventDefault();
+    const id = e.dataTransfer?.getData(DRAG_TYPE) || dragging.value?.id;
+    if (id && toolButton(id)) {
+        let at = dropAt.value ?? favorites.value.length;
+        const before = favorites.value.indexOf(id);
+        if (before >= 0 && before < at) at--;
+        setFavorite(id, true, at);
+    }
+    // Dropped on the bar: dragend must not take it out
+    if (dragging.value) dragging.value = { ...dragging.value, fromFavorites: false };
+    dropAt.value = null;
+}
+
+/** The click on a button of the bar: the focus goes back to the score, so the keys keep writing */
+function onToolClick(e: MouseEvent, id: string) {
+    (e.currentTarget as HTMLElement).blur();
+    run(id);
+}
+/** The bar does not take the focus, but its buttons can still be dragged */
+function keepFocus(e: MouseEvent) {
+    if (!(e.target as HTMLElement).closest("[draggable='true']")) e.preventDefault();
+}
+
+function toggleRow(id: string) {
+    const rows = shownRows.value.includes(id) ? shownRows.value.filter((item) => item !== id) : TOOL_ROWS.map((row) => row.id).filter((item) => item === id || shownRows.value.includes(item));
+    shownRows.value = rows;
+    localStorage.setItem(ROWS_KEY, JSON.stringify(rows));
+}
+
+// The glyphs of the buttons are drawn with the music font of the score
+
 const overlay = reactive({ cell: null as null | Rect, selected: [] as Rect[], scales: [] as { x: number; y: number; mark: chords.ScaleMark; label: string }[] });
 
 /** Adding or editing a chord, with the ways of playing it */
@@ -175,7 +295,8 @@ const marks = computed(() => {
         slide: !!note && note.slideOutType !== model.SlideOutType.None,
         bend: !!note && note.bendType !== model.BendType.None,
         vibrato: !!note && note.vibrato !== model.VibratoType.None,
-        accent: !!note && note.accentuated !== model.AccentuationType.None,
+        accent: note?.accentuated === model.AccentuationType.Normal,
+        heavyAccent: note?.accentuated === model.AccentuationType.Heavy,
         staccato: !!note?.isStaccato,
         harmonic: !!note && note.harmonicType !== model.HarmonicType.None,
         pickDown: beat?.pickStroke === model.PickStroke.Down,
@@ -189,8 +310,67 @@ const marks = computed(() => {
         repeatStart: !!master?.isRepeatStart,
         repeatEnd: (master?.repeatCount ?? 0) > 0,
         tempo: (master?.tempoAutomations.length ?? 0) > 0,
+        ...(score ? mk.marksAt(score, place.value) : {}),
     };
 });
+
+/** Which buttons of the writing bar are on at the cursor */
+const pressed = computed<Record<string, boolean>>(() => {
+    const m = marks.value as Record<string, unknown>;
+    const on: Record<string, boolean> = {};
+    for (const d of ops.DURATIONS) on[`duration${d}`] = m.duration === d;
+    const same = [
+        "heavyAccent",
+        "dot",
+        "triplet",
+        "rest",
+        "tie",
+        "dead",
+        "ghost",
+        "palmMute",
+        "letRing",
+        "hammer",
+        "slide",
+        "bend",
+        "vibrato",
+        "accent",
+        "staccato",
+        "harmonic",
+        "pickDown",
+        "pickUp",
+        "chord",
+        "scale",
+        "section",
+        "repeatStart",
+        "repeatEnd",
+        "tempo",
+        "tenuto",
+        "stringNumber",
+        "leftFinger",
+        "rightFinger",
+        "ottava8va",
+        "ottava8vb",
+        "stemsUp",
+        "stemsDown",
+        "simile",
+        "simileDouble",
+        "direction",
+        "tripletFeel",
+    ];
+    for (const id of same) on[id] = !!m[id];
+    on.tremolo16 = !!m.tremolo;
+    on.graceBefore = !!m.grace;
+    on.text = !!m.text && !m.scale;
+    return on;
+});
+
+/** What a button says when the pointer is on it: the action and its key */
+function buttonTitle(button: ToolButton): string {
+    const item = actionById.get(button.action);
+    if (!item) return button.text;
+    const keys = keysOf(item, invertDuration.value).map((key) => keyLabel(key));
+    return keys.length ? `${item.label} (${keys[0]})` : item.label;
+}
 
 const problems = computed(() => {
     version.value;
@@ -200,7 +380,10 @@ const problems = computed(() => {
 
 const selectionSize = computed(() => {
     version.value;
-    return score && selection.value.anchor ? ops.selectedBeats(score, selection.value).length : 0;
+    const sel = selection.value;
+    if (!score) return 0;
+    if (sel.picks?.length && !sel.anchor) return sel.picks.length;
+    return sel.anchor ? ops.selectedBeats(score, sel).length : 0;
 });
 
 const changed = computed(() => {
@@ -287,21 +470,29 @@ async function openOtherDraft(draft: Draft) {
 
 // ---------------------------------------------------------------- The view
 
-/** The view draws the score of the draft. If it was playing, it goes on from where it was. */
+/**
+ * The view draws the score of the draft. The new sound puts the player back at the start:
+ * once it is ready, it goes back to where it was, and plays on if it was playing.
+ */
 function render() {
     if (!score) return;
     const api = props.api;
-    const resume = props.playing ? api.tickPosition : null;
+    const wasPlaying = props.playing;
+    const tick = api.tickPosition;
     emit("render", score);
-    if (resume === null) return;
-    // The new sound stops the player: once it is ready, it plays on from the same tick
     let registering = true;
     const goOn = () => {
         if (registering) return;
         api.playerReady.off(goOn);
+        // After the view's own handling of the new sound
         setTimeout(() => {
-            api.tickPosition = resume;
-            if (api.playerState !== alphaTab.synth.PlayerState.Playing) api.play();
+            if (wasPlaying) {
+                api.tickPosition = tick;
+                if (api.playerState !== alphaTab.synth.PlayerState.Playing) api.play();
+            } else {
+                // Stopped, it starts from the cursor, which may have moved with the change
+                seekToCursor(tick);
+            }
         }, 0);
     };
     api.playerReady.on(goOn);
@@ -352,6 +543,10 @@ function drawCursor(scroll = false) {
             overlay.scales.push({ x: dx + bounds.visualBounds.x + 4, y: dy + bounds.barBounds.realBounds.y - 72, mark, label: beat.text!.slice(chords.SCALE_PREFIX.length) });
         }
     }
+    for (const pick of selection.value.picks ?? []) {
+        const rect = box({ ...place.value, ...pick }, true);
+        if (rect) overlay.selected.push(rect);
+    }
     if (selection.value.anchor) {
         const [from, to] = ops.selectedRange(selection.value);
         for (const item of ops.positions(ops.staffOf(score, place.value), place.value.voice)) {
@@ -375,22 +570,19 @@ function tabLines(bounds: alphaTab.rendering.BeatBounds, strings: number): { top
     return { top: tab.y + tab.h - gap * (strings - 1), gap };
 }
 
-/** A click places the cursor on the beat and on the string closest to it (Shift extends the selection) */
-function onHostClick(e: MouseEvent) {
+/** The beat and string under the pointer, in the score of the draft */
+function placeAt(e: MouseEvent): Place | null {
     const lookup = props.api.boundsLookup;
     const surface = props.host.querySelector<HTMLElement>(".at-surface");
-    if (!lookup?.isFinished || !surface || !score || props.api.score !== score) return;
-    if ((e.target as HTMLElement).closest("button, a, input, select")) return;
+    if (!lookup?.isFinished || !surface || !score || props.api.score !== score) return null;
+    if ((e.target as HTMLElement).closest("button, a, input, select, .modal-shade")) return null;
     const rect = surface.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     const beat = lookup.getBeatAtPos(x, y);
-    if (!beat) return;
+    if (!beat) return null;
     const bounds = lookup.findBeat(beat);
     const track = beat.voice.bar.staff.track.index;
-    if (track !== place.value.track) {
-        emit("track", track);
-    }
     const staff = ops.staffOf(score, { track, staff: beat.voice.bar.staff.index });
     const strings = ops.stringCount(staff);
     let string = place.value.string;
@@ -399,25 +591,104 @@ function onHostClick(e: MouseEvent) {
         const line = Math.round((y - tab.top) / tab.gap);
         string = strings - Math.min(Math.max(line, 0), strings - 1);
     }
-    const target: Place = { track, staff: beat.voice.bar.staff.index, bar: beat.voice.bar.index, voice: beat.voice.index, beat: beat.index, string };
+    return ops.clampPlace(score, { track, staff: beat.voice.bar.staff.index, bar: beat.voice.bar.index, voice: beat.voice.index, beat: beat.index, string });
+}
+
+/** Where a drag over the score started, and whether it went on to another beat */
+let dragFrom: Place | null = null;
+let dragged = false;
+
+function onHostPointerDown(e: PointerEvent) {
+    dragged = false;
+    if (mode.value === "play") return void (dragFrom = null);
+    dragFrom = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey ? placeAt(e) : null;
+}
+
+/** Dragging over the score selects the beats it goes over */
+function onHostPointerMove(e: PointerEvent) {
+    if (!dragFrom || !(e.buttons & 1)) return;
+    const target = placeAt(e);
+    if (!target || target.track !== dragFrom.track || target.staff !== dragFrom.staff) return;
+    if (!dragged && target.bar === dragFrom.bar && target.beat === dragFrom.beat) return;
+    dragged = true;
+    window.getSelection()?.removeAllRanges();
     pendingDigit = null;
     pendingText.value = "";
-    const anchor = e.shiftKey && track === place.value.track ? selection.value.anchor ?? { bar: place.value.bar, beat: place.value.beat } : null;
-    selection.value = { place: ops.clampPlace(score, target), anchor };
+    selection.value = { place: { ...target, voice: dragFrom.voice }, anchor: { bar: dragFrom.bar, beat: dragFrom.beat } };
     drawCursor();
 }
 
+function onHostPointerUp() {
+    dragFrom = null;
+}
+
+/**
+ * A click places the cursor on the beat and on the string closest to it. Shift+click selects
+ * from the cursor to there; Ctrl+click picks or drops that note, to change several at once.
+ */
+function onHostClick(e: MouseEvent) {
+    if (mode.value === "play") return;
+    if (dragged) {
+        dragged = false;
+        return;
+    }
+    const target = placeAt(e);
+    if (!target || !score) return;
+    const sameTrack = target.track === place.value.track && target.staff === place.value.staff;
+    if (target.track !== place.value.track) emit("track", target.track);
+    pendingDigit = null;
+    pendingText.value = "";
+    const sel = selection.value;
+    if ((e.ctrlKey || e.metaKey) && sameTrack) {
+        // The notes selected so far become picks, the cursor's one too
+        const before = sel.picks?.length && !sel.anchor ? sel.picks : ops.selectedNotes(score, sel).filter((at) => ops.noteOf(score!, at)).map(({ bar, beat, string }) => ({ bar, beat, string }));
+        const at = { ...target, voice: place.value.voice };
+        const picks = ops.togglePick({ ...sel, picks: before }, { bar: at.bar, beat: at.beat, string: at.string });
+        selection.value = { place: at, anchor: null, picks };
+        say(picks.length ? `${picks.length} picked note${picks.length > 1 ? "s" : ""}` : "Selection cleared");
+    } else if (e.shiftKey && sameTrack) {
+        selection.value = { place: { ...target, voice: place.value.voice }, anchor: sel.anchor ?? { bar: place.value.bar, beat: place.value.beat } };
+    } else {
+        selection.value = { place: target, anchor: null };
+        // The note clicked sounds, to hear what is written there
+        const note = ops.noteOf(score, target);
+        if (note && hear.value && !props.playing && e.detail <= 1) {
+            try {
+                props.api.playNote(note);
+            } catch {
+                // The sound font is still loading
+            }
+        }
+    }
+    drawCursor();
+}
+
+/** A double click takes the playback there, also while it plays, and the cursor stays to write */
+function onHostDoubleClick(e: MouseEvent) {
+    if (mode.value === "play") return;
+    const target = placeAt(e);
+    const beat = target && renderedBeat(target);
+    const cache = props.api.tickCache;
+    if (!beat || !cache) return;
+    try {
+        props.api.tickPosition = cache.getBeatStart(beat);
+        say(`Playback from bar ${target.bar + 1}`);
+    } catch {
+        // The sound of the new score is still being made
+    }
+}
+
 /** The playback starts where the cursor is */
-function seekToCursor() {
+function seekToCursor(fallback?: number) {
     if (props.playing) return;
     const beat = renderedBeat(place.value);
     const cache = props.api.tickCache;
-    if (beat && cache) {
-        try {
-            props.api.tickPosition = cache.getBeatStart(beat);
-        } catch {
-            // The sound of the new score is still being made
-        }
+    try {
+        if (beat && cache) props.api.tickPosition = cache.getBeatStart(beat);
+        else if (fallback !== undefined) props.api.tickPosition = fallback;
+    } catch {
+        // The sound of the new score is still being made
+        if (fallback !== undefined) props.api.tickPosition = fallback;
     }
 }
 
@@ -465,7 +736,8 @@ function commit(label: string, run: (score: Score) => Outcome, options: { merge?
     json = settled.json;
     history.record(before, label, options.merge);
     const next = outcome.place ? ops.clampPlace(score, outcome.place) : ops.clampPlace(score, place.value);
-    selection.value = { place: next, anchor: outcome.anchor !== undefined ? outcome.anchor : selection.value.anchor };
+    const kept = outcome.anchor === undefined;
+    selection.value = { place: next, anchor: kept ? selection.value.anchor : outcome.anchor ?? null, picks: kept ? selection.value.picks : undefined };
     say(label);
     afterChange();
     if (next.track !== props.track) emit("track", next.track);
@@ -765,6 +1037,7 @@ function askTrack(index: number | null) {
 
 const target = computed(() => {
     version.value;
+    if (selection.value.picks?.length && !selection.value.anchor) return `${selectionSize.value} picked notes`;
     if (selection.value.anchor) return `${selectionSize.value} selected beats`;
     if (!info.value) return "";
     return info.value.hasNote ? `the note on string ${info.value.line}` : `beat ${info.value.beat} of bar ${info.value.bar}`;
@@ -797,7 +1070,14 @@ function unavailable(item: Action): string | null {
         case "discard":
             return changed.value || onOtherBase.value ? null : "There are no changes";
     }
-    if (item.scope === "note") return !strings ? "This track has no strings" : info.value.hasNote ? null : "There is no note on this string";
+    if (item.scope === "note") {
+        if (!strings) return "This track has no strings";
+        if (info.value.hasNote) return null;
+        // A technique can go on the selected notes, wherever the cursor is
+        const sel = selection.value;
+        const selected = (NOTE_MARKS[item.id] || ON_SELECTED_NOTES.has(item.id)) && (sel.anchor || sel.picks?.length) && ops.selectedNotes(score, sel).some((at) => ops.noteOf(score!, at));
+        return selected || (item.id === "deleteNote" && sel.picks?.length) ? null : "There is no note on this string";
+    }
     return null;
 }
 
@@ -909,6 +1189,55 @@ const NOTE_CHANGES: Record<string, [string, (s: Score, p: Place) => Outcome]> = 
     duplicateBar: ["Bar copied over the next one", (s, p) => form.duplicateBarInTrack(s, p, settings)],
 };
 
+/** Whether a note has the technique of a change: these go on every selected note at once */
+const NOTE_MARKS: Record<string, (note: alphaTab.model.Note) => boolean> = (() => {
+    const { model } = alphaTab;
+    return {
+        dead: (n) => n.isDead,
+        ghost: (n) => n.isGhost,
+        palmMute: (n) => n.isPalmMute,
+        letRing: (n) => n.isLetRing,
+        staccato: (n) => n.isStaccato,
+        accent: (n) => n.accentuated === model.AccentuationType.Normal,
+        heavyAccent: (n) => n.accentuated === model.AccentuationType.Heavy,
+        hammer: (n) => n.isHammerPullOrigin,
+        slide: (n) => n.slideOutType === model.SlideOutType.Legato,
+        slideShift: (n) => n.slideOutType === model.SlideOutType.Shift,
+        slideOutDown: (n) => n.slideOutType === model.SlideOutType.OutDown,
+        slideOutUp: (n) => n.slideOutType === model.SlideOutType.OutUp,
+        slideInBelow: (n) => n.slideInType === model.SlideInType.IntoFromBelow,
+        slideInAbove: (n) => n.slideInType === model.SlideInType.IntoFromAbove,
+        trill: (n) => n.trillValue >= 0,
+        harmonic: (n) => n.harmonicType === model.HarmonicType.Natural,
+        artificialHarmonic: (n) => n.harmonicType === model.HarmonicType.Artificial,
+        vibrato: (n) => n.vibrato === model.VibratoType.Slight,
+        wideVibrato: (n) => n.vibrato === model.VibratoType.Wide,
+    };
+})();
+
+/** Marks that go on the selected notes by themselves (score-marks) */
+const ON_SELECTED_NOTES = new Set(["tenuto", "stringNumber", "leftFinger", "rightFinger"]);
+
+/** The change on each selected note. It is done if it can be done on one of them. */
+function onEveryNote(s: Score, sel: Selection, change: (s: Score, p: Place) => Outcome, only?: (p: Place) => boolean): Outcome {
+    let error: string | undefined;
+    let done = false;
+    for (const at of ops.selectedNotes(s, sel)) {
+        if (!ops.noteOf(s, at) || (only && !only(at))) continue;
+        const outcome = change(s, at);
+        if (outcome.error) error ??= outcome.error;
+        else done = true;
+    }
+    return done ? {} : { error: error ?? "Select notes first: rests take no technique" };
+}
+
+/** On for all the selected notes, or off for all when they all had it */
+function toggleOnNotes(s: Score, sel: Selection, has: (note: alphaTab.model.Note) => boolean, change: (s: Score, p: Place) => Outcome): Outcome {
+    const notes = ops.selectedNotes(s, sel).filter((at) => ops.noteOf(s, at));
+    const allOn = notes.length > 0 && notes.every((at) => has(ops.noteOf(s, at)!));
+    return onEveryNote(s, sel, change, (at) => has(ops.noteOf(s, at)!) === allOn);
+}
+
 /** Changes that act on every selected beat */
 const BEAT_CHANGES: Record<string, [string, (s: Score, sel: Selection) => Outcome]> = {
     shorter: ["Shorter figure", (s, sel) => ops.stepDuration(s, sel, false)],
@@ -967,8 +1296,15 @@ function run(idOf: string) {
     if (voice) return switchVoice(Number(voice[1]) - 1);
     if (NOTE_CHANGES[idOf]) {
         const [label, change] = NOTE_CHANGES[idOf];
+        const has = NOTE_MARKS[idOf];
+        // A technique goes on every selected note; the other changes act on the cursor
+        if (has && ops.selectedNotes(score!, sel).length > 1) return commit(label, (s) => toggleOnNotes(s, sel, has, change), { listen: HEARD.has(idOf) });
         return commit(label, (s) => change(s, p), { listen: HEARD.has(idOf) });
     }
+    const dynamicName = /^dynamic-(\w+)$/.exec(idOf);
+    if (dynamicName) return commit(`Dynamics ${dynamicName[1]}`, (s) => fx.setDynamics(s, sel, dynamicName[1] as fx.Dynamic));
+    const ottava = /^ottava(\w+)$/.exec(idOf);
+    if (ottava) return commit(ottava[1], (s) => mk.toggleOttava(s, sel, ottava[1] as mk.OttavaName));
     if (BEAT_CHANGES[idOf]) {
         const [label, change] = BEAT_CHANGES[idOf];
         return commit(label, (s) => change(s, sel));
@@ -1006,6 +1342,12 @@ function run(idOf: string) {
         case "redo":
             return redo();
         case "deleteNote":
+            if (sel.picks?.length && !sel.anchor) {
+                return commit("Notes deleted", (s) => {
+                    const outcome = onEveryNote(s, sel, (score, at) => ops.deleteNote(score, at));
+                    return outcome.error ? outcome : { anchor: null };
+                });
+            }
             if (sel.anchor) return commit("Notes deleted", (s) => ops.makeRests(s, sel));
             return commit("Note deleted", (s) => ops.deleteNote(s, p));
         case "deleteNoteBack":
@@ -1047,7 +1389,8 @@ function run(idOf: string) {
                 const clip = barClip;
                 return commit(`${clip.bars.length} bar${clip.bars.length > 1 ? "s" : ""} pasted`, (s) => form.pasteBars(s, p.bar, clip, settings));
             }
-            return commit("Pasted", (s) => ops.pasteBeats(s, p, clipboard, settings));
+            if (!clipboard.length) return say("Copy or cut beats or bars first", true);
+            return commit("Pasted", (s) => pasteHere(s, p, false));
         case "duplicateBars":
             return commit(
                 `${bars[0].toUpperCase()}${bars.slice(1)} duplicated`,
@@ -1202,13 +1545,7 @@ function run(idOf: string) {
                 return commit(`${clip.bars.length} bar${clip.bars.length > 1 ? "s" : ""} inserted`, (s) => form.pasteBars(s, p.bar, clip, settings, true));
             }
             if (!clipboard.length) return say("Copy or cut beats or bars first", true);
-            return commit("Pasted making room", (s) => {
-                for (let i = 0; i < clipboard.length; i++) {
-                    const outcome = ops.insertBeat(s, { ...p, beat: p.beat }, false);
-                    if (outcome.error) return outcome;
-                }
-                return ops.pasteBeats(s, p, clipboard, settings);
-            });
+            return commit("Pasted making room", (s) => pasteHere(s, p, true));
         case "pasteRhythm":
             if (!clipboard.length) return say("Copy beats first: their rhythm is pasted", true);
             return commit("Rhythm pasted", (s) => pasteRhythm(s, p));
@@ -1229,15 +1566,103 @@ function run(idOf: string) {
             return commit(`Track ${info.value!.track} deleted`, (s) => form.deleteTrack(s, p.track));
         case "hearNotes":
             return setHear(!hear.value);
+        case "tenuto":
+            return commit("Tenuto", (s) => mk.toggleTenuto(s, sel));
+        case "stringNumber":
+            return commit("String number", (s) => mk.toggleStringNumber(s, sel));
+        case "leftFinger":
+        case "rightFinger": {
+            const hand = idOf === "leftFinger" ? "left" : "right";
+            const note = ops.noteOf(score, p);
+            const current = note ? (hand === "left" ? note.leftHandFinger : note.rightHandFinger) : -2;
+            return ask(
+                hand === "left" ? "Finger of the fretting hand" : "Finger of the picking hand",
+                [{ key: "finger", label: "Finger", type: "select", value: String(current < 0 ? 1 : current), options: mk.FINGERS.map((f) => ({ value: String(f.value), label: f.label })) }],
+                ({ finger }) => commit(Number(finger) < 0 ? "Fingering taken out" : "Fingering", (s) => mk.setFinger(s, sel, hand, Number(finger))),
+            );
+        }
+        case "stemsUp":
+            return commit("Stems up", (s) => mk.setStems(s, sel, "up"));
+        case "stemsDown":
+            return commit("Stems down", (s) => mk.setStems(s, sel, "down"));
+        case "stemsAuto":
+            return commit("Stems as laid out", (s) => mk.setStems(s, sel, null));
+        case "clef": {
+            const C = alphaTab.model.Clef;
+            const clefs = [{ value: C.G2, label: "Treble (G)" }, { value: C.F4, label: "Bass (F)" }, { value: C.C3, label: "Alto (C3)" }, { value: C.C4, label: "Tenor (C4)" }, {
+                value: C.Neutral,
+                label: "Neutral",
+            }];
+            return ask(
+                `Clef from bar ${p.bar + 1}`,
+                [{ key: "clef", label: "Clef", type: "select", value: String(ops.staffOf(score, p).bars[p.bar].clef), options: clefs.map((c) => ({ value: String(c.value), label: c.label })) }],
+                ({ clef }) => commit("Clef", (s) => mk.setClef(s, p, Number(clef))),
+                "It lasts until the next change, in this track. The tablature does not change.",
+            );
+        }
+        case "keySignature": {
+            const bar = ops.staffOf(score, p).bars[p.bar];
+            const minor = bar.keySignatureType === alphaTab.model.KeySignatureType.Minor;
+            return ask(
+                `Key signature from bar ${p.bar + 1}`,
+                [
+                    { key: "mode", label: "Mode", type: "select", value: minor ? "minor" : "major", options: [{ value: "major", label: "Major" }, { value: "minor", label: "Minor" }] },
+                    {
+                        key: "key",
+                        label: "Key",
+                        type: "select",
+                        value: String(bar.keySignature),
+                        options: mk.KEYS.map((k) => ({
+                            value: String(k.value),
+                            label: `${k.major} major / ${k.minor} minor (${k.value === 0 ? "no" : Math.abs(k.value)}${k.value < 0 ? "♭" : k.value > 0 ? "♯" : ""})`,
+                        })),
+                    },
+                ],
+                ({ key, mode }) => commit("Key signature", (s) => mk.setKeySignature(s, p.bar, Number(key), mode === "minor")),
+                "It lasts until the next change, in every track.",
+            );
+        }
+        case "tripletFeel":
+            return ask(
+                `Triplet feel from bar ${p.bar + 1}`,
+                [{
+                    key: "feel",
+                    label: "Feel",
+                    type: "select",
+                    value: String(score.masterBars[p.bar].tripletFeel),
+                    options: mk.TRIPLET_FEELS.map((f) => ({ value: String(f.value), label: f.label })),
+                }],
+                ({ feel }) => commit("Triplet feel", (s) => mk.setTripletFeel(s, p.bar, Number(feel))),
+                "It lasts until the next change, and it is heard.",
+            );
+        case "simile":
+            return commit("Repeat the bar before", (s) => mk.toggleSimile(s, p, false));
+        case "simileDouble":
+            return commit("Repeat the two bars before", (s) => mk.toggleSimile(s, p, true));
+        case "direction":
+            return ask(
+                `Segno, coda or jump at bar ${p.bar + 1}`,
+                [{ key: "direction", label: "Mark (the same again takes it out)", type: "select", value: "1", options: mk.DIRECTIONS.map((d) => ({ value: String(d.value), label: d.label })) }],
+                ({ direction }) => commit(mk.DIRECTIONS.find((d) => String(d.value) === direction)!.label, (s) => mk.toggleDirection(s, p.bar, Number(direction))),
+            );
+        case "tuplet":
+            return ask(
+                "Group of notes in the time of this beat",
+                [{ key: "count", label: "Notes in the group", type: "select", value: "5", options: [2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ value: String(n), label: String(n) })) }],
+                ({ count }) => run(`tuplet${count}`),
+            );
         case "rehearse":
             return emit("rehearse");
+        case "mode":
+            return setMode(mode.value === "edit" ? "play" : "edit");
         case "commands":
             return openPalette("search");
         case "contextBar":
             return openPalette("context");
         case "escape":
+            if (favoriteMenu.value) return closeFavoriteMenuNow();
             if (palette.value) return closePalette();
-            if (sel.anchor) {
+            if (sel.anchor || sel.picks?.length) {
                 selection.value = { place: p, anchor: null };
                 drawCursor();
                 return say("Selection cleared");
@@ -1251,6 +1676,16 @@ function run(idOf: string) {
             confirming.value = idOf;
             return;
     }
+}
+
+/** The copied beats from the cursor; when the track ends first, bars are added for them */
+function pasteHere(s: Score, p: Place, insert: boolean): Outcome {
+    let outcome = ops.pasteBeats(s, p, clipboard, settings, insert);
+    if (outcome.needBars) {
+        form.insertBars(s, s.masterBars.length, outcome.needBars);
+        outcome = { ...ops.pasteBeats(s, p, clipboard, settings, insert), structural: true };
+    }
+    return outcome;
 }
 
 /** The figures of the copied beats on the beats from the cursor, which keep their notes */
@@ -1274,7 +1709,7 @@ function saveChord(diagram: boolean) {
     const dialog = chordDialog.value;
     if (!dialog) return;
     chordDialog.value = null;
-    const name = dialog.name.trim();
+    const name = chords.chordName(dialog.name) ?? dialog.name.trim();
     commit(name ? `Chord ${name}` : "Chord taken out", (s) => fx.editChord(s, dialog.place, name, diagram));
 }
 
@@ -1282,7 +1717,7 @@ function chooseFingering(frets: number[]) {
     const dialog = chordDialog.value;
     if (!dialog) return;
     chordDialog.value = null;
-    const name = dialog.name.trim();
+    const name = chords.chordName(dialog.name) ?? dialog.name.trim();
     commit(`${name}, played ${frets.map((fret) => fret < 0 ? "x" : fret).join(" ")}`, (s) => fx.applyFingering(s, dialog.place, name, frets), { listen: true });
 }
 
@@ -1335,8 +1770,10 @@ function handleKey(e: KeyboardEvent): boolean {
     if ((key === "Space" || key === "Enter") && (e.target as HTMLElement | null)?.closest?.("button, a, select, summary")) return false;
     const item = actionForKey(key, invertDuration.value);
     if (!item || item.id === "play") return false;
+    // Playing, only the keys that switch the mode or leave are the writer's
+    if (mode.value === "play" && item.id !== "mode" && item.id !== "rehearse") return false;
     // Escape with nothing to close here goes on to rehearsal
-    if (item.id === "escape" && !palette.value && !selection.value.anchor) return false;
+    if (item.id === "escape" && !palette.value && !selection.value.anchor && !selection.value.picks?.length) return false;
     e.preventDefault();
     if (e.repeat && !/Arrow/.test(key) && !["Backspace", "Delete", "+", "-"].includes(key)) return true;
     if (item.id === "fret") {
@@ -1345,6 +1782,51 @@ function handleKey(e: KeyboardEvent): boolean {
     }
     run(item.id);
     return true;
+}
+
+/**
+ * Playing, the score is clicked, dragged and looped as in rehearsal. Back to editing, the
+ * cursor goes to the beat where the player is, so a click while playing also moves it.
+ */
+function setMode(next: "edit" | "play") {
+    if (mode.value === next) return;
+    mode.value = next;
+    localStorage.setItem(MODE_KEY, next);
+    props.api.settings.player.enableUserInteraction = next === "play" && userInteraction;
+    if (next === "play") {
+        seekToCursor();
+        say("Listening: click, drag and loop as in rehearsal. M goes back to writing");
+    } else {
+        const beat = playerBeat();
+        if (beat && score) {
+            const string = place.value.string;
+            selection.value = {
+                place: ops.clampPlace(score, {
+                    track: beat.voice.bar.staff.track.index,
+                    staff: beat.voice.bar.staff.index,
+                    bar: beat.voice.bar.index,
+                    voice: beat.voice.index,
+                    beat: beat.index,
+                    string,
+                }),
+                anchor: null,
+            };
+        }
+        say("Writing");
+    }
+    nextTick(() => drawCursor(next === "edit"));
+}
+
+/** The beat of the draft under the player cursor */
+function playerBeat(): alphaTab.model.Beat | null {
+    const api = props.api;
+    if (!score || api.score !== score) return null;
+    try {
+        const found = api.tickCache?.findBeat(new Set([place.value.track]), api.tickPosition);
+        return found?.beat ?? null;
+    } catch {
+        return null;
+    }
 }
 
 function onBeforeUnload(e: BeforeUnloadEvent) {
@@ -1362,6 +1844,10 @@ async function confirmLeave(): Promise<boolean> {
 
 const redraw = () => drawCursor();
 const onRendered = () => drawCursor(false);
+let lazyLoading = true;
+
+/** Where the header of the song ends: the top block of the writer stays under it */
+let userInteraction = true;
 
 onMounted(() => {
     // The cursor is drawn in the coordinates of the score
@@ -1369,7 +1855,19 @@ onMounted(() => {
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("resize", redraw);
     props.host.addEventListener("click", onHostClick);
+    props.host.addEventListener("dblclick", onHostDoubleClick);
+    window.addEventListener("pointerdown", closeFavoriteMenu);
+    window.addEventListener("resize", closeFavoriteMenuNow);
+    props.host.addEventListener("pointerdown", onHostPointerDown);
+    props.host.addEventListener("pointermove", onHostPointerMove);
+    window.addEventListener("pointerup", onHostPointerUp);
     props.api.postRenderFinished.on(onRendered);
+    // Clicks and drags on the score are the writer's: the loop of rehearsal is not made with them
+    userInteraction = props.api.settings.player.enableUserInteraction;
+    props.api.settings.player.enableUserInteraction = mode.value === "play" && userInteraction;
+    // Drawn in parts as they come into view, each change would leave the score blank for a moment
+    lazyLoading = props.api.settings.core.enableLazyLoading;
+    props.api.settings.core.enableLazyLoading = false;
     load();
 });
 
@@ -1377,7 +1875,15 @@ onBeforeUnmount(() => {
     window.removeEventListener("beforeunload", onBeforeUnload);
     window.removeEventListener("resize", redraw);
     props.host.removeEventListener("click", onHostClick);
+    props.host.removeEventListener("dblclick", onHostDoubleClick);
+    window.removeEventListener("pointerdown", closeFavoriteMenu);
+    window.removeEventListener("resize", closeFavoriteMenuNow);
+    props.host.removeEventListener("pointerdown", onHostPointerDown);
+    props.host.removeEventListener("pointermove", onHostPointerMove);
+    window.removeEventListener("pointerup", onHostPointerUp);
     props.api.postRenderFinished.off(onRendered);
+    props.api.settings.player.enableUserInteraction = userInteraction;
+    props.api.settings.core.enableLazyLoading = lazyLoading;
     clearTimeout(saveTimer);
     if (saveState.value === "pending") save();
 });
@@ -1406,46 +1912,119 @@ const durations = ops.DURATIONS;
 </script>
 
 <template>
-    <div class="score-writer" :class="{ 'has-context': palette === 'context' }">
-        <div class="writer-head" role="toolbar" aria-label="Writing the score">
-            <span class="badge-writing"><font-awesome-icon icon="pen" /> Writing</span>
-            <div class="state" :class="saveState" role="status" aria-live="polite">
-                <span>{{ saveLabel }}</span>
-                <template v-if="saveState === 'failed'">
-                    <button type="button" class="btn btn-sm btn-warning" @click="save()">Retry</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="download()">Download a copy</button>
-                </template>
-            </div>
-            <div class="status" v-if="info">
-                <span>{{ info.track }}</span>
-                <span>Bar <strong>{{ info.bar }}</strong>/{{ info.bars }} ({{ info.meter }}{{ info.bar === 1 && info.anacrusis ? ", pickup" : "" }})</span>
-                <span>Beat <strong>{{ info.beat }}</strong>/{{ info.beats }}</span>
-                <span v-if="info.strings">String <strong>{{ info.line }}</strong> ({{ info.stringName }})</span>
-                <span>Voice {{ info.voice }}</span>
-                <span>{{ info.figure }} · {{ info.content }}</span>
-                <span v-if="selectionSize">{{ selectionSize }} selected</span>
-                <span v-if="pendingText" class="pending">{{ pendingText }}</span>
-            </div>
-            <span class="message" :class="{ error: message.error }" role="status" aria-live="polite">{{ message.text }}</span>
-            <div class="actions" v-if="!loading && !loadError">
-                <button type="button" class="btn btn-sm" :disabled="!history.canUndo || busy" :title="`Undo ${history.undoLabel} (Ctrl+Z)`" aria-label="Undo" @click="undo()" :key="`u${version}`">
-                    <font-awesome-icon icon="rotate-left" />
-                </button>
-                <button type="button" class="btn btn-sm" :disabled="!history.canRedo || busy" :title="`Redo ${history.redoLabel} (Ctrl+Y)`" aria-label="Redo" @click="redo()" :key="`r${version}`">
-                    <font-awesome-icon icon="rotate-right" />
-                </button>
-                <button type="button" class="btn btn-sm" title="Keys of the editor" aria-label="Keys of the editor" @click="showHelp = true"><font-awesome-icon icon="circle-question" /></button>
-                <div class="menu" @focusout="($event.relatedTarget as Node | null) && !($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node) && (menuOpen = false)">
-                    <button type="button" class="btn btn-sm btn-primary" :aria-expanded="menuOpen" aria-haspopup="menu" :disabled="busy"
-                        @click="menuOpen = !menuOpen">Draft <font-awesome-icon icon="chevron-down" /></button>
-                    <ul v-if="menuOpen" class="menu-list" role="menu" @click="menuOpen = false" @keydown.escape.stop="menuOpen = false">
-                        <li><button role="menuitem" type="button" @click="download()">Download as .gp</button></li>
-                        <li><button role="menuitem" type="button" :disabled="!!unavailable(actionById.get('apply')!)" @click="run('apply')">Use as the score of this song…</button></li>
-                        <li><button role="menuitem" type="button" :disabled="!!unavailable(actionById.get('applyCopy')!)" @click="run('applyCopy')">Save as a new arrangement…</button></li>
-                        <li><button role="menuitem" type="button" class="danger" :disabled="!!unavailable(actionById.get('discard')!)" @click="run('discard')">Discard the draft…</button></li>
-                    </ul>
+    <div class="score-writer" :class="{ 'has-context': palette === 'context', playing: mode === 'play' }" :style="{ '--writer-top': `${headerHeight}px` }">
+        <div class="writer-top">
+            <div class="writer-head" role="toolbar" aria-label="Writing the score">
+                <div class="mode" role="radiogroup" aria-label="Mode (M)">
+                    <button type="button" role="radio" :aria-checked="mode === 'edit'" title="Write: clicks and keys write the score (M)"
+                        @click="setMode('edit')"><font-awesome-icon icon="pen" /> Write</button>
+                    <button type="button" role="radio" :aria-checked="mode === 'play'" title="Listen: click, drag and loop as in rehearsal (M)"
+                        @click="setMode('play')"><font-awesome-icon icon="headphones" /> Listen</button>
+                </div>
+                <div class="state" :class="saveState" role="status" aria-live="polite">
+                    <span>{{ saveLabel }}</span>
+                    <template v-if="saveState === 'failed'">
+                        <button type="button" class="btn btn-sm btn-warning" @click="save()">Retry</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="download()">Download a copy</button>
+                    </template>
+                </div>
+                <div class="status" v-if="info">
+                    <span>{{ info.track }}</span>
+                    <span>Bar <strong>{{ info.bar }}</strong>/{{ info.bars }} ({{ info.meter }}{{ info.bar === 1 && info.anacrusis ? ", pickup" : "" }})</span>
+                    <span>Beat <strong>{{ info.beat }}</strong>/{{ info.beats }}</span>
+                    <span v-if="info.strings">String <strong>{{ info.line }}</strong> ({{ info.stringName }})</span>
+                    <span>Voice {{ info.voice }}</span>
+                    <span>{{ info.figure }} · {{ info.content }}</span>
+                    <span v-if="selectionSize">{{ selectionSize }} selected</span>
+                    <span v-if="pendingText" class="pending">{{ pendingText }}</span>
+                </div>
+                <span class="message" :class="{ error: message.error }" role="status" aria-live="polite" :title="message.text">{{ message.text }}</span>
+                <div class="actions" v-if="!loading && !loadError">
+                    <button type="button" class="btn btn-sm" :disabled="!history.canUndo || busy" :title="`Undo ${history.undoLabel} (Ctrl+Z)`" aria-label="Undo" @click="undo()" :key="`u${version}`">
+                        <font-awesome-icon icon="rotate-left" />
+                    </button>
+                    <button type="button" class="btn btn-sm" :disabled="!history.canRedo || busy" :title="`Redo ${history.redoLabel} (Ctrl+Y)`" aria-label="Redo" @click="redo()" :key="`r${version}`">
+                        <font-awesome-icon icon="rotate-right" />
+                    </button>
+                    <button type="button" class="btn btn-sm" title="Keys of the editor" aria-label="Keys of the editor" @click="showHelp = true"><font-awesome-icon icon="circle-question" /></button>
+                    <div class="menu" @focusout="($event.relatedTarget as Node | null) && !($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node) && (menuOpen = false)">
+                        <button type="button" class="btn btn-sm btn-primary" :aria-expanded="menuOpen" aria-haspopup="menu" :disabled="busy"
+                            @click="menuOpen = !menuOpen">Draft <font-awesome-icon icon="chevron-down" /></button>
+                        <ul v-if="menuOpen" class="menu-list" role="menu" @click="menuOpen = false" @keydown.escape.stop="menuOpen = false">
+                            <li><button role="menuitem" type="button" @click="download()">Download as .gp</button></li>
+                            <li><button role="menuitem" type="button" :disabled="!!unavailable(actionById.get('apply')!)" @click="run('apply')">Use as the score of this song…</button></li>
+                            <li><button role="menuitem" type="button" :disabled="!!unavailable(actionById.get('applyCopy')!)" @click="run('applyCopy')">Save as a new arrangement…</button></li>
+                            <li><button role="menuitem" type="button" class="danger" :disabled="!!unavailable(actionById.get('discard')!)" @click="run('discard')">Discard the draft…</button></li>
+                        </ul>
+                    </div>
                 </div>
             </div>
+            <!-- The note bar, under the head and apart from the player: what the cursor has, and the usual changes -->
+            <div class="note-bar" :class="{ off: mode === 'play', 'icons-only': !showLabels }" role="toolbar" aria-label="Writing" :aria-disabled="mode === 'play'" :inert="mode === 'play'"
+                v-if="!loading && !loadError"
+                @mousedown="keepFocus">
+                <div class="row-switch">
+                    <div class="chips" role="group" aria-label="Rows shown">
+                        <button v-for="row in TOOL_ROWS" :key="row.id" type="button" class="chip" :aria-pressed="shownRows.includes(row.id)" :title="`Show or hide the ${row.label} row`"
+                            @click="toggleRow(row.id)">{{ row.label }}</button>
+                    </div>
+                    <div class="tools-end">
+                        <button type="button" class="tb" :aria-pressed="showLabels" title="Show the names beside the icons" @click="setLabels(!showLabels)">Aa <span class="tx">Names</span></button>
+                        <div class="voices" role="group" aria-label="Voice">
+                            <span class="row-name">Voice</span>
+                            <button v-for="v in 4" :key="v" type="button" class="tb voice" :aria-pressed="place.voice === v - 1" :title="`Voice ${v} (Ctrl+Alt+${v})`"
+                                @click="switchVoice(v - 1)">{{ v }}</button>
+                        </div>
+                        <button type="button" class="tb" :aria-pressed="hear" :title="hear ? 'The notes sound while writing' : 'The notes are silent while writing'"
+                            aria-label="Hear the notes while writing"
+                            @click="setHear(!hear)">
+                            <font-awesome-icon icon="headphones" />
+                        </button>
+                        <button type="button" class="tb" :title="`Invert + and − (now + is ${invertDuration ? 'shorter' : 'longer'})`" @click="setInvert(!invertDuration)">+/−</button>
+                        <button type="button" class="tb" title="Track: add, change or delete" @click="run('trackSettings')"><font-awesome-icon icon="guitar" /> <span class="tx">Track</span></button>
+                        <button type="button" class="tb" title="Search every action (Ctrl+K)"
+                            @click="openPalette('search')"><font-awesome-icon icon="magnifying-glass" /> <span class="tx">All</span></button>
+                    </div>
+                </div>
+                <div v-for="row in TOOL_ROWS.filter((item) => shownRows.includes(item.id))" :key="row.id" class="tool-row" role="group" :aria-label="row.label">
+                    <span class="row-name">{{ row.label }}</span>
+                    <button v-for="button in row.buttons" :key="button.action" type="button" class="tb"
+                        :class="{ unavailable: !!unavailable(actionById.get(button.action)!) }"
+                        :aria-pressed="button.action in pressed ? pressed[button.action] : undefined"
+                        :aria-label="actionById.get(button.action)?.label"
+                        :title="buttonTitle(button) + (unavailable(actionById.get(button.action)!) ? ` · ${unavailable(actionById.get(button.action)!)}` : '')"
+                        draggable="true" @dragstart="onToolDragStart($event, button.action)" @dragend="onToolDragEnd" @contextmenu="openFavoriteMenu($event, button.action)"
+                        @click="onToolClick($event, button.action)">
+                        <ToolIcon :button="button" />
+                        <span v-if="button.text && button.text !== button.icon" class="tx">{{ button.action === "timeSignature" && info ? info.meter : button.text }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <nav v-if="!loading && !loadError" class="favorites" :class="{ target: !!dragging, off: mode === 'play' }" aria-label="Favorite buttons" :inert="mode === 'play'"
+            @mousedown="keepFocus"
+            @dragover="onFavoritesDragOver" @dragleave="dropAt = null" @drop="onFavoritesDrop">
+            <span class="fav-title" title="Favorites: right click a button, or drag it here"><font-awesome-icon icon="star" /></span>
+            <template v-for="(button, index) in favoriteButtons" :key="button.action">
+                <span v-if="dropAt === index" class="drop-mark"></span>
+                <button type="button" class="tb fav" :class="{ unavailable: !!unavailable(actionById.get(button.action)!) }"
+                    :aria-pressed="button.action in pressed ? pressed[button.action] : undefined" :aria-label="actionById.get(button.action)?.label"
+                    :title="buttonTitle(button)" draggable="true" @dragstart="onToolDragStart($event, button.action, true)" @dragend="onToolDragEnd"
+                    @contextmenu="openFavoriteMenu($event, button.action)" @click="onToolClick($event, button.action)">
+                    <ToolIcon :button="button" />
+                </button>
+            </template>
+            <span v-if="dropAt === favoriteButtons.length" class="drop-mark"></span>
+            <span v-if="!favoriteButtons.length" class="fav-hint">Right click or drag a button here</span>
+        </nav>
+        <div v-if="favoriteMenu" class="favorite-menu" role="menu" :style="{ left: `${favoriteMenu.x}px`, top: `${favoriteMenu.y}px` }" @keydown.esc.stop="closeFavoriteMenuNow">
+            <button v-if="!favorites.includes(favoriteMenu.id)" type="button" role="menuitem" @click="setFavorite(favoriteMenu.id, true); closeFavoriteMenuNow()">
+                <font-awesome-icon icon="star" /> Add to favorites
+            </button>
+            <button v-else type="button" role="menuitem" @click="setFavorite(favoriteMenu.id, false); closeFavoriteMenuNow()">
+                <font-awesome-icon :icon="['far', 'star']" /> Take out of favorites
+            </button>
         </div>
 
         <div v-if="loading" class="banner">Opening the draft…</div>
@@ -1481,7 +2060,7 @@ const durations = ops.DURATIONS;
         </template>
 
         <Teleport :to="host">
-            <div class="writer-overlay" aria-hidden="true">
+            <div v-show="mode === 'edit'" class="writer-overlay" aria-hidden="true">
                 <div v-for="(rect, i) in overlay.selected" :key="i" class="selected" :style="{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }"></div>
                 <div v-for="(item, i) in overlay.scales" :key="`scale${i}`" class="scale" :style="{ left: `${item.x}px`, top: `${item.y}px` }">
                     <FretDiagram :strings="tuning.length" :dots="chords.scaleDots(item.mark, tuning)" :from="item.mark.position" :label="item.label" />
@@ -1490,67 +2069,6 @@ const durations = ops.DURATIONS;
                     :style="{ left: `${overlay.cell.x}px`, top: `${overlay.cell.y}px`, width: `${overlay.cell.w}px`, height: `${overlay.cell.h}px` }"></div>
             </div>
         </Teleport>
-
-        <!-- The note bar, over the rehearsal bar: what the cursor has, and the usual changes -->
-        <div class="note-bar" role="toolbar" aria-label="Note" v-if="!loading && !loadError" @mousedown.prevent>
-            <div class="group" role="group" aria-label="Figure">
-                <button v-for="d in durations" :key="d" type="button" class="nb figure" :aria-pressed="marks.duration === d" :title="`Figure 1/${d}`" @click="run(`duration${d}`)">
-                    <span class="fraction">1/{{ d }}</span>
-                </button>
-                <button type="button" class="nb" :aria-pressed="marks.dot" title="Dot (.)" @click="run('dot')">•</button>
-                <button type="button" class="nb" :aria-pressed="marks.triplet" title="Triplet (/)" @click="run('triplet')">3</button>
-                <button type="button" class="nb" :aria-pressed="marks.rest" title="Rest (R)" @click="run('rest')">Rest</button>
-                <button type="button" class="nb" :aria-pressed="marks.tie" title="Tie (L)" @click="run('tie')">Tie</button>
-            </div>
-            <div class="group" role="group" aria-label="Note techniques">
-                <button type="button" class="nb" :aria-pressed="marks.dead" title="Dead note (X)" @click="run('dead')">X</button>
-                <button type="button" class="nb" :aria-pressed="marks.ghost" title="Ghost note (O)" @click="run('ghost')">( )</button>
-                <button type="button" class="nb" :aria-pressed="marks.palmMute" title="Palm mute (P)" @click="run('palmMute')">P.M.</button>
-                <button type="button" class="nb" :aria-pressed="marks.letRing" title="Let ring (I)" @click="run('letRing')">L.R.</button>
-                <button type="button" class="nb" :aria-pressed="marks.hammer" title="Hammer-on or pull-off (H)" @click="run('hammer')">H/P</button>
-                <button type="button" class="nb" :aria-pressed="marks.slide" title="Slide (S)" @click="run('slide')">Sl.</button>
-                <button type="button" class="nb" :aria-pressed="marks.bend" title="Bend (B)" @click="run('bend')">Bend</button>
-                <button type="button" class="nb" :aria-pressed="marks.vibrato" title="Vibrato (Shift+V)" @click="run('vibrato')">~</button>
-                <button type="button" class="nb" :aria-pressed="marks.accent" title="Accent (;)" @click="run('accent')">&gt;</button>
-                <button type="button" class="nb" :aria-pressed="marks.staccato" title="Staccato (!)" @click="run('staccato')">Stac.</button>
-                <button type="button" class="nb" :aria-pressed="marks.harmonic" title="Natural harmonic (Y)" @click="run('harmonic')">Harm.</button>
-            </div>
-            <div class="group" role="group" aria-label="Beat">
-                <button type="button" class="nb" :aria-pressed="marks.pickDown" title="Downstroke (Shift+D)" @click="run('pickDown')">⊓</button>
-                <button type="button" class="nb" :aria-pressed="marks.pickUp" title="Upstroke (Shift+U)" @click="run('pickUp')">V</button>
-                <button type="button" class="nb" :aria-pressed="marks.grace" title="Grace note (G)" @click="run('graceBefore')">Grace</button>
-                <button type="button" class="nb" :aria-pressed="marks.tremolo" title="Tremolo picking (Shift+G)" @click="run('tremolo16')">Trem.</button>
-            </div>
-            <div class="group" role="group" aria-label="Chords and texts">
-                <button type="button" class="nb" :aria-pressed="marks.chord" title="Add or edit a chord (A)" @click="run('chord')">Chord</button>
-                <button type="button" class="nb" title="Name the chord of the notes (Shift+A)" @click="run('detectChord')">Detect</button>
-                <button type="button" class="nb" title="Next way of playing the chord (Alt+F)" @click="run('fingering')">Fingering</button>
-                <button type="button" class="nb" :aria-pressed="marks.scale" title="Scale diagram (Shift+S)" @click="run('scale')">Scale</button>
-                <button type="button" class="nb" :aria-pressed="marks.text && !marks.scale" title="Annotation (T)" @click="run('text')">Text</button>
-                <button type="button" class="nb" title="Lyrics of the track (Alt+Shift+L)" @click="run('lyrics')">Lyrics</button>
-            </div>
-            <div class="group" role="group" aria-label="Bar">
-                <button type="button" class="nb" title="Insert a bar after (Alt+Shift+R)" @click="run('insertBarAfter')">+ Bar</button>
-                <button type="button" class="nb" title="Delete the bar (Ctrl+Delete)" @click="run('deleteBar')">− Bar</button>
-                <button type="button" class="nb" title="Time signature (Shift+T)" @click="run('timeSignature')">{{ info?.meter }}</button>
-                <button type="button" class="nb" :aria-pressed="marks.tempo" title="Tempo (Shift+M)" @click="run('tempo')">♩=</button>
-                <button type="button" class="nb" :aria-pressed="marks.section" title="Section (Shift+Insert)" @click="run('section')">Section</button>
-                <button type="button" class="nb" :aria-pressed="marks.repeatStart" title="Start of repeat ([)" @click="run('repeatStart')">|:</button>
-                <button type="button" class="nb" :aria-pressed="marks.repeatEnd" title="End of repeat (])" @click="run('repeatEnd')">:|</button>
-            </div>
-            <div class="group" role="group" aria-label="Voice">
-                <button v-for="v in 4" :key="v" type="button" class="nb voice" :aria-pressed="place.voice === v - 1" :title="`Voice ${v} (Ctrl+Alt+${v})`" @click="switchVoice(v - 1)">{{ v }}</button>
-            </div>
-            <div class="group end" role="group" aria-label="More">
-                <button type="button" class="nb" :aria-pressed="hear" :title="hear ? 'The notes sound while writing' : 'The notes are silent while writing'" aria-label="Hear the notes while writing"
-                    @click="setHear(!hear)">
-                    <font-awesome-icon icon="headphones" />
-                </button>
-                <button type="button" class="nb" :title="`Invert + and − (now + is ${invertDuration ? 'shorter' : 'longer'})`" @click="setInvert(!invertDuration)">+/−</button>
-                <button type="button" class="nb" title="Track: add, change or delete" @click="run('trackSettings')"><font-awesome-icon icon="guitar" /></button>
-                <button type="button" class="nb" title="Search every action (Ctrl+K)" @click="openPalette('search')"><font-awesome-icon icon="magnifying-glass" /> All</button>
-            </div>
-        </div>
 
         <CommandPalette v-if="palette" :commands="commands" :mode="palette" :target="target" :pinned="pinned" @run="runFromPalette" @close="closePalette" @pin="setPinned" />
 
@@ -1590,13 +2108,14 @@ const durations = ops.DURATIONS;
                     </span>
                     <small v-if="chordUnknown">This name is written as it is, but its fingerings cannot be found.</small>
                 </label>
-                <label class="check"><input v-model="chordDialog.diagram" type="checkbox" class="form-check-input"> Show its diagram over the score</label>
+                <label class="check"><input v-model="chordDialog.diagram" type="checkbox"> Show its diagram over the score</label>
                 <div v-if="chordChoices.length" class="choices">
                     <span>Write it in the beat, played as (Alt+F goes through them later):</span>
                     <div class="grid">
                         <button v-for="(frets, i) in chordChoices" :key="i" type="button" class="choice" :title="frets.map((fret) => fret < 0 ? 'x' : fret).join(' ')"
                             @click="chooseFingering(frets)">
-                            <FretDiagram :strings="tuning.length" :frets="frets" :label="`${chordDialog.name} ${frets.map((fret) => fret < 0 ? 'x' : fret).join(' ')}`" />
+                            <FretDiagram :strings="tuning.length" :frets="frets"
+                                :label="`${chords.chordName(chordDialog.name) ?? chordDialog.name} ${frets.map((fret) => fret < 0 ? 'x' : fret).join(' ')}`" />
                         </button>
                     </div>
                 </div>
@@ -1691,19 +2210,50 @@ const durations = ops.DURATIONS;
 
 <style scoped lang="scss">
 .score-writer {
-    --palette-bottom: calc(var(--bar-height, 84px) + 74px);
+    --palette-bottom: calc(var(--bar-height, 84px) + 12px);
+    /* Its parts go in the page itself, so the top block can stay in view over the whole score */
+    display: contents;
+}
+/* The head and the note bar stay on top of the score, apart from the player at the bottom */
+.writer-top {
+    /* The left side stays free for the favorites, from the top down to the rehearsal bar */
+    margin-left: 52px;
+    position: sticky;
+    top: var(--writer-top, 0px);
+    z-index: 15;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+.mode {
+    display: inline-flex;
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+    overflow: hidden;
+    button {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        padding: 3px 10px;
+        border: 0;
+        background: none;
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 0.85rem;
+        &[aria-checked="true"] {
+            background: var(--ink);
+            color: var(--surface);
+        }
+        & + button {
+            border-left: 1px solid var(--edge);
+        }
+    }
 }
 .writer-head {
-    position: sticky;
-    top: 0;
-    z-index: 15;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 14px;
     padding: 6px 16px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
     font-size: 0.88rem;
 }
 .badge-writing {
@@ -1732,8 +2282,14 @@ const durations = ops.DURATIONS;
         color: var(--accent);
     }
 }
+/* It takes the room left and is cut, so a message never moves the bar or the score */
 .message {
-    margin-left: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: right;
     color: var(--ink);
     &.error {
         color: #e5534b;
@@ -1864,6 +2420,14 @@ const durations = ops.DURATIONS;
     .name-row {
         display: flex;
         gap: 6px;
+        input {
+            flex: 1;
+            min-width: 0;
+        }
+        .btn {
+            flex: none;
+            white-space: nowrap;
+        }
     }
     .grid {
         display: flex;
@@ -1888,6 +2452,12 @@ const durations = ops.DURATIONS;
     display: flex;
     gap: 8px;
     align-items: center;
+    input {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--ink);
+    }
 }
 .scale-fields {
     display: flex;
@@ -1902,45 +2472,174 @@ const durations = ops.DURATIONS;
     margin: 20px 0;
 }
 .note-bar {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(var(--bar-height, 84px) + 10px);
-    z-index: 30;
     display: flex;
-    flex-wrap: nowrap;
-    gap: 4px 8px;
-    max-width: calc(100vw - 16px);
-    overflow-x: auto;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 16px 6px;
+    /* With many rows shown, the bar scrolls by itself and the score stays in view */
+    max-height: 40dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
-    padding: 6px 10px;
+    border-top: 1px solid var(--line);
+    /* Playing, it stays where it is, so the score does not move */
+    &.off {
+        opacity: 0.35;
+        pointer-events: none;
+    }
+    &.icons-only .tool-row .tx {
+        display: none;
+    }
+}
+.row-switch {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 2px 0;
+    .chips,
+    .tools-end,
+    .voices {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px;
+    }
+    .tools-end {
+        gap: 2px 6px;
+    }
+}
+/* Favorites: a column on the left side, as the right one may have the video */
+.favorites {
+    position: fixed;
+    left: 6px;
+    top: calc(var(--writer-top, 0px) + 8px);
+    max-height: calc(100dvh - var(--writer-top, 0px) - var(--bar-height, 0px) - 24px);
+    z-index: 16;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    width: 46px;
+    padding: 6px 3px;
+    overflow-y: auto;
+    scrollbar-width: none;
     background: var(--surface);
     border: 1px solid var(--edge);
     border-radius: 10px;
-    box-shadow: 0 6px 22px rgb(0 0 0 / 30%);
-    .group {
-        display: flex;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 12%);
+    &.target {
+        border-color: var(--accent);
+        border-style: dashed;
+    }
+    &.off {
+        opacity: 0.35;
+        pointer-events: none;
+    }
+    .fav-title {
+        color: var(--muted, #888);
+        font-size: 0.75rem;
+        padding-bottom: 2px;
+    }
+    .fav {
+        width: 38px;
+        justify-content: center;
+        padding: 0;
+    }
+    .fav-hint {
+        writing-mode: vertical-rl;
+        color: var(--muted, #888);
+        font-size: 0.72rem;
+        padding: 6px 0;
+    }
+    .drop-mark {
         flex: none;
-        gap: 1px;
+        width: 30px;
+        height: 3px;
+        border-radius: 2px;
+        background: var(--accent);
+    }
+}
+.favorite-menu {
+    position: fixed;
+    z-index: 1040;
+    background: var(--raised);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 4px;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 20%);
+    button {
+        display: flex;
         align-items: center;
-        padding-right: 8px;
-        border-right: 1px solid var(--line);
-        &:last-child {
-            border-right: 0;
-            padding-right: 0;
+        gap: 8px;
+        width: 100%;
+        padding: 6px 12px;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        color: var(--ink);
+        font-size: 0.85rem;
+        white-space: nowrap;
+        &:hover,
+        &:focus-visible {
+            background: var(--surface);
         }
     }
 }
-.nb {
+.chip {
+    padding: 2px 10px;
+    border: 1px solid var(--edge);
+    border-radius: 999px;
+    background: none;
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+    &[aria-pressed="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--surface);
+    }
+}
+/* A row of one group: when it does not fit it goes on in the next line, so every button stays in view */
+.tool-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding-top: 3px;
+    border-top: 1px dashed var(--line);
+}
+.row-name {
     flex: none;
-    min-width: 28px;
-    height: 30px;
-    padding: 0 5px;
+    width: 86px;
+    color: var(--muted, #888);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.voices .row-name {
+    width: auto;
+    margin-right: 4px;
+}
+.tb {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 30px;
+    height: 32px;
+    padding: 0 7px;
     border: 1px solid transparent;
     border-radius: 6px;
     background: none;
     color: var(--ink);
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 600;
     white-space: nowrap;
     &:hover {
@@ -1950,8 +2649,11 @@ const durations = ops.DURATIONS;
         background: var(--accent);
         color: var(--surface);
     }
-    .fraction {
-        font-size: 0.75rem;
+    &.unavailable {
+        opacity: 0.45;
+    }
+    .tx {
+        font-size: 0.76rem;
     }
 }
 .modal-shade {

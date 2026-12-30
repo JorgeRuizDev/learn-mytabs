@@ -10,6 +10,8 @@ const form = await import("../frontend/src/writing/score-form.ts");
 const { History } = await import("../frontend/src/writing/history.ts");
 const { ACTIONS, actionForKey, keyOf } = await import("../frontend/src/writing/actions.ts");
 const chords = await import("../frontend/src/writing/chords.ts");
+const mk = await import("../frontend/src/writing/score-marks.ts");
+const { TOOL_ROWS } = await import("../frontend/src/writing/toolbar.ts");
 type Score = ReturnType<typeof importer.ScoreLoader.loadAlphaTex>;
 type Place = import("../frontend/src/writing/score-ops.ts").Place;
 
@@ -406,4 +408,128 @@ Deno.test("chords in the score: name, detect, go through fingerings, scale and l
     assertEquals(fx.readLyrics(score, 0).text, "hel-lo");
     const back = importer.ScoreLoader.loadScoreFromBytes(new exporter.Gp7Exporter().export(score, settings), settings);
     assertEquals(back.tracks[0].staves[0].chords?.get(ops.beatOf(back, at(0, 0))!.chordId!)?.name, "Am");
+});
+
+Deno.test("CA-R26 notes picked one by one and the beats of a range are what a change acts on", () => {
+    let score = guitar();
+    score = apply(score, (s) => ops.setFret(s, at(0, 0, 1), 3));
+    score = apply(score, (s) => ops.setFret(s, at(0, 0, 2), 5));
+    score = apply(score, (s) => ops.setFret(s, at(0, 2, 1), 7));
+    score = apply(score, (s) => ops.setFret(s, at(0, 3, 3), 2));
+
+    // Nothing selected: the note of the cursor
+    assertEquals(ops.selectedNotes(score, { place: at(0, 0, 2), anchor: null }), [at(0, 0, 2)]);
+
+    // A range: every note of its beats, on every string
+    const range = ops.selectedNotes(score, { place: at(0, 2, 6), anchor: { bar: 0, beat: 0 } });
+    assertEquals(range.map((p) => [p.beat, p.string]), [[0, 2], [0, 1], [2, 1]]);
+
+    // Picks: only those notes, and only their beats, wherever the cursor is
+    let selection: import("../frontend/src/writing/score-ops.ts").Selection = { place: at(0, 1, 6), anchor: null, picks: [] };
+    selection.picks = ops.togglePick(selection, { bar: 0, beat: 3, string: 3 });
+    selection.picks = ops.togglePick(selection, { bar: 0, beat: 0, string: 1 });
+    selection.picks = ops.togglePick(selection, { bar: 0, beat: 2, string: 1 });
+    selection.picks = ops.togglePick(selection, { bar: 0, beat: 2, string: 1 });
+    assertEquals(ops.selectedNotes(score, selection).map((p) => [p.beat, p.string]), [[0, 1], [3, 3]]);
+    assertEquals(ops.selectedBeats(score, selection).map((beat) => beat.index), [0, 3]);
+    selection = { ...selection, place: at(0, 0, 1) };
+    score = apply(score, (s) => ops.setDuration(s, selection, 8));
+    assertEquals([0, 1, 2, 3].map((beat) => ops.beatOf(score, at(0, beat))!.duration), [8, 4, 4, 8]);
+});
+
+Deno.test("CA-R31 chord names are read in any case and written as usual", () => {
+    for (
+        const [typed, written] of [["am7", "Am7"], ["AM7", "Amaj7"], ["Am7", "Am7"], ["cmaj7", "Cmaj7"], ["bb", "Bb"], ["d/f#", "D/F#"], ["e", "E"], ["F#m", "F#m"], ["gsus4", "Gsus4"], ["AM", "A"]]
+    ) {
+        assertEquals(chords.chordName(typed), written, typed);
+        assert(chords.fingerings(typed, [40, 45, 50, 55, 59, 64]).length > 0, typed);
+    }
+    assertEquals(chords.parseChord("am")!.tones, chords.parseChord("Am")!.tones);
+    assertEquals(chords.chordName("Hm7"), null);
+});
+
+Deno.test("CA-R27 pasting goes by time: over the next bar, making room, and adding bars at the end", () => {
+    const tex = (bars: string[]) =>
+        importer.ScoreLoader.loadAlphaTex([`\\track "Guitar" {instrument 25} \\staff{tabs}`, `\\tuning (E4 B3 G3 D3 A2 E2)`, `\\ts 4 4 \\tempo 120`, bars.join(" | ")].join("\n"), settings);
+    const figures = (score: Score, bar: number) =>
+        ops.staffOf(score, at(bar, 0)).bars[bar].voices[0].beats.map((beat) => `${beat.duration}${beat.isRest ? "r" : `:${beat.notes.map((note) => note.fret).join("+")}`}`).join(" ");
+    const full = (score: Score) => assertEquals(ops.durationProblems(score, 0, 0), []);
+    let score = tex(["1.6.8 2.6.8 3.6.8 4.6.8 5.6.8 6.6.8 7.6.8 8.6.8", "r.1", "r.1"]);
+    const clip = ops.copyBeats(score, { place: at(0, 3), anchor: { bar: 0, beat: 0 } });
+
+    // Two beats are left in the bar: the other two go on into the next one, the rest of it is rests
+    score = apply(score, (s) => ops.pasteBeats(s, at(0, 6), clip, settings));
+    assertEquals(figures(score, 0), "8:1 8:2 8:3 8:4 8:5 8:6 8:1 8:2");
+    assertEquals(figures(score, 1), "8:3 8:4 4r 2r");
+    full(score);
+
+    // Over a longer beat, what is left of it stays as rests and the beats after keep their time
+    score = tex(["1.6.2 2.6.4 3.6.4", "r.1"]);
+    score = apply(score, (s) => ops.pasteBeats(s, at(0, 0), ops.copyBeats(tex(["5.6.8 6.6.8 r.2 r.4"]), { place: at(0, 0), anchor: null }), settings));
+    assertEquals(figures(score, 0), "8:5 8r 4r 4:2 4:3");
+    full(score);
+
+    // Making room: what came after moves later, into the next bars
+    score = tex(["1.6.4 2.6.4 3.6.4 4.6.4", "5.6.4 6.6.4 7.6.4 8.6.4"]);
+    const two = ops.copyBeats(score, { place: at(0, 1), anchor: { bar: 0, beat: 0 } });
+    let outcome = ops.pasteBeats(score, at(0, 2), two, settings, true);
+    assertEquals(outcome.needBars! > 0, true);
+    form.insertBars(score, score.masterBars.length, outcome.needBars!);
+    score = apply(score, (s) => ops.pasteBeats(s, at(0, 2), two, settings, true));
+    assertEquals(figures(score, 0), "4:1 4:2 4:1 4:2");
+    assertEquals(figures(score, 1), "4:3 4:4 4:5 4:6");
+    assertEquals(figures(score, 2), "4:7 4:8 2r");
+    full(score);
+
+    // At the end of the track, bars are asked for
+    outcome = ops.pasteBeats(score, at(score.masterBars.length - 1, 2), two, settings);
+    assertEquals(outcome.error === undefined, false);
+});
+
+Deno.test("CA-R30 every button of the writing bar is an action, and the marks of the rows survive a save", () => {
+    const ids = new Set(ACTIONS.map((item) => item.id));
+    for (const row of TOOL_ROWS) for (const button of row.buttons) assert(ids.has(button.action), `${row.id}: ${button.action}`);
+
+    let score = guitar(4);
+    score = apply(score, (s) => ops.setFret(s, at(0, 0, 1), 3));
+    score = apply(score, (s) => ops.setFret(s, at(0, 0, 2), 5));
+    const both = { place: at(0, 0, 1), anchor: { bar: 0, beat: 0 } };
+    score = apply(score, (s) => mk.toggleTenuto(s, both));
+    score = apply(score, (s) => mk.setFinger(s, both, "left", 2));
+    score = apply(score, (s) => mk.toggleStringNumber(s, { place: at(0, 0, 2), anchor: null }));
+    score = apply(score, (s) => mk.toggleOttava(s, both, "8va"));
+    score = apply(score, (s) => mk.setStems(s, both, "down"));
+    score = apply(score, (s) => fx.setDynamics(s, both, "pp"));
+    score = apply(score, (s) => mk.setKeySignature(s, 1, -3, true));
+    score = apply(score, (s) => mk.setTripletFeel(s, 2, model.TripletFeel.Triplet8th));
+    score = apply(score, (s) => mk.toggleSimile(s, at(3, 0), false));
+    score = apply(score, (s) => mk.toggleDirection(s, 2, model.Direction.TargetSegno));
+
+    // Written to Guitar Pro and read again
+    const saved = importer.ScoreLoader.loadScoreFromBytes(new exporter.Gp7Exporter().export(score, settings), settings);
+    const beat = ops.beatOf(saved, at(0, 0))!;
+    assertEquals(beat.notes.map((note) => note.accentuated), [model.AccentuationType.Tenuto, model.AccentuationType.Tenuto]);
+    assertEquals(beat.notes.map((note) => note.leftHandFinger), [2, 2]);
+    assertEquals(beat.notes.map((note) => note.showStringNumber).sort(), [false, true]);
+    assertEquals(beat.ottava, model.Ottavia._8va);
+    assertEquals(beat.preferredBeamDirection, 1);
+    assertEquals(beat.dynamics, model.DynamicValue.PP);
+    const bars = saved.tracks[0].staves[0].bars;
+    assertEquals(bars.map((bar) => bar.keySignature), [0, -3, -3, -3]);
+    assertEquals(bars[1].keySignatureType, model.KeySignatureType.Minor);
+    assertEquals(saved.masterBars.map((bar) => bar.tripletFeel), [0, 0, 2, 2]);
+    assertEquals(bars[3].simileMark, model.SimileMark.Simple);
+    assert(saved.masterBars[2].directions?.has(model.Direction.TargetSegno));
+
+    // The same again takes them out
+    score = apply(score, (s) => mk.toggleTenuto(s, both));
+    score = apply(score, (s) => mk.toggleOttava(s, both, "8va"));
+    score = apply(score, (s) => mk.toggleDirection(s, 2, model.Direction.TargetSegno));
+    assertEquals(ops.beatOf(score, at(0, 0))!.notes.map((note) => note.accentuated), [0, 0]);
+    assertEquals(ops.beatOf(score, at(0, 0))!.ottava, model.Ottavia.Regular);
+    assert(!score.masterBars[2].directions?.size);
+    // A simile needs a bar before it, and the clef stays until the next change
+    assertEquals(mk.toggleSimile(score, at(0, 0), false).error, "The first bar has no bar before to repeat");
+    score = apply(score, (s) => mk.setClef(s, at(2, 0), model.Clef.F4));
+    assertEquals(score.tracks[0].staves[0].bars.map((bar) => bar.clef), [model.Clef.G2, model.Clef.G2, model.Clef.F4, model.Clef.F4]);
 });

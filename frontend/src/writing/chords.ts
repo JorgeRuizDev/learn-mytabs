@@ -62,16 +62,35 @@ export function detectChord(notes: number[]): string | null {
 }
 
 /** Root, chord tones and bass of a name such as F#m7 or C/E. Null when it is not understood. */
-export function parseChord(name: string): { root: number; tones: number[]; bass: number } | null {
-    const match = /^([A-G])([#b]?)(.*?)(?:\/([A-G])([#b]?))?$/.exec(name.trim());
+/** A chord name read loosely: am7, AM7 and Am7 are the same chord, and so are Bb and bb */
+function readChordName(name: string): { root: number; quality: { suffix: string; intervals: number[] }; bass: number | null } | null {
+    const match = /^([A-Ga-g])([#b]?)(.*?)(?:\/([A-Ga-g])([#b]?))?$/.exec(name.trim());
     if (!match) return null;
-    const note = (letter: string, accidental: string) => pc(LETTERS[letter] + (accidental === "#" ? 1 : accidental === "b" ? -1 : 0));
-    const root = note(match[1], match[2]);
-    const suffix = match[3].replace(/^min(?!or)/, "m").replace(/^M7/, "maj7").replace(/^maj$/, "").replace(/^-/, "m");
-    const quality = QUALITIES.find((item) => item.suffix === suffix);
+    const note = (letter: string, accidental: string) => pc(LETTERS[letter.toUpperCase()] + (accidental === "#" ? 1 : accidental === "b" ? -1 : 0));
+    const typed = match[3];
+    const aliases = (suffix: string) => suffix.replace(/^M$/, "").replace(/^min(?!or)/, "m").replace(/^M7/, "maj7").replace(/^maj$/, "").replace(/^-/, "m");
+    // As written first, where M and m differ; then in any case, where "M" alone means major
+    const quality = QUALITIES.find((item) => item.suffix === aliases(typed)) ??
+        QUALITIES.find((item) => item.suffix.toLowerCase() === aliases(typed.toLowerCase().replace(/^maj7?$/, (all) => all === "maj" ? "" : "maj7")).toLowerCase());
     if (!quality) return null;
-    const bass = match[4] ? note(match[4], match[5]) : root;
-    return { root, tones: [...new Set([...quality.intervals.map((interval) => pc(root + interval)), bass])], bass };
+    return { root: note(match[1], match[2]), quality, bass: match[4] ? note(match[4], match[5]) : null };
+}
+
+export function parseChord(name: string): { root: number; tones: number[]; bass: number } | null {
+    const chord = readChordName(name);
+    if (!chord) return null;
+    const bass = chord.bass ?? chord.root;
+    return { root: chord.root, tones: [...new Set([...chord.quality.intervals.map((interval) => pc(chord.root + interval)), bass])], bass };
+}
+
+/** The name as it is usually written (am7 → Am7, c/e → C/E), or null when it is not a known chord */
+export function chordName(name: string): string | null {
+    const chord = readChordName(name);
+    if (!chord) return null;
+    const accidental = /^[A-Ga-g]([#b]?)/.exec(name.trim())![1];
+    const root = name.trim()[0].toUpperCase() + accidental;
+    const bassMatch = /\/([A-Ga-g])([#b]?)$/.exec(name.trim());
+    return root + chord.quality.suffix + (bassMatch ? `/${bassMatch[1].toUpperCase()}${bassMatch[2]}` : "");
 }
 
 /** Frets of a fingering, from the lowest string to the highest; -1 is a string not played */

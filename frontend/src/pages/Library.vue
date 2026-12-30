@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
                                     <button class="btn btn-sm btn-secondary" :disabled="inView[inView.length - 1] === entry" @click="moveEntry(entry, 1)" aria-label="Move down">↓</button>
                                 </template>
                                 <template v-if='view !== "trash"' #menu>
-                                    <router-link :to="`/tab/${entry.id}/edit/info`">Edit details</router-link>
+                                    <router-link :to="`/tab/${entry.id}/edit/info`">Details</router-link>
                                     <button type="button" @click="choosing = entry">Lists…</button>
                                     <button v-if='view === "list"' type="button" @click="removeFromList(entry)">Remove from this list</button>
                                     <button type="button" @click="duplicate(entry)">Duplicate</button>
