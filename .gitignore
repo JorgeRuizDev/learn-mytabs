@@ -9,5 +9,5 @@ node_modules
 test-results/
 playwright-report/
 
-# Songs written by frontend/e2e/fixtures/make.ts
-frontend/e2e/.fixtures/
+# Songs written by tests/e2e/fixtures/make.ts
+tests/e2e/.fixtures/

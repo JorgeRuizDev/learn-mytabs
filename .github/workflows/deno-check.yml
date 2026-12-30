@@ -43,7 +43,7 @@ jobs:
               with:
                   deno-version: v2.x
 
-            - name: Install frontend dependencies
+            - name: Install dependencies
               run: deno task install-deps
 
             # Keep the .debs so `--with-deps` can reuse them instead of hitting the apt mirrors
@@ -100,14 +100,14 @@ jobs:
             - name: Install Playwright browser
               if: matrix.browser
               timeout-minutes: 10
-              run: cd frontend && deno run -A npm:@playwright/test install ${{ matrix.browser }}
+              run: deno run -A npm:@playwright/test install ${{ matrix.browser }}
 
             # Mostly fonts on the runner image; never let the apt mirror block the tests
             - name: Install Playwright system deps
               if: matrix.browser
               timeout-minutes: 8
               continue-on-error: true
-              run: cd frontend && deno run -A npm:@playwright/test install-deps ${{ matrix.browser }}
+              run: deno run -A npm:@playwright/test install-deps ${{ matrix.browser }}
 
             # apt runs as root; the cache tar cannot read root-owned files
             - name: Hand the apt archives back to the cache
@@ -119,4 +119,4 @@ jobs:
               env:
                   # YouTube needs real network + the embed player; skip on CI
                   MYTABS_SKIP_YOUTUBE: 1
-              run: cd frontend && deno run -A npm:@playwright/test test --project=${{ matrix.browser }}
+              run: deno run -A npm:@playwright/test test --project=${{ matrix.browser }}
