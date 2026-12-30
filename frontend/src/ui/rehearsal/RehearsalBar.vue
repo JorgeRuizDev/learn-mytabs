@@ -231,8 +231,7 @@ function place() {
 function resize() {
     listed.value = small.matches;
     if (!listed.value && props.panel === "sections") emit("update:panel", null);
-    // What fits is measured again
-    if (props.panel === "more") emit("update:panel", null);
+    // What fits is measured again, or once "All controls" is closed
     measure();
     nextTick(place);
 }
