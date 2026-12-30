@@ -218,19 +218,19 @@ alphaTab solo cambia en vivo el volumen y el silencio, de golpe y por canal MIDI
 
 | ID | Estado | Lo que hay en el fork | Lo que falta |
 |---|---|---|---|
-| R24 | ❌ Falta | — | Todo. |
+| R24 | 🟡 Parcial | Añadir pista de cuerdas con plantillas (guitarra, drop D, 7 cuerdas, bajo de 4 y 5, ukelele), cambiar nombre, sonido MIDI, afinación y cejilla, duplicar y borrar con deshacer; se rechaza quitar cuerdas con notas ([score-form.ts](../frontend/src/writing/score-form.ts)). | Preescuchar la pista, pistas de batería y teclado. |
 | R25 | ❌ Falta | — | Todo. |
-| R26 | ❌ Falta | — | Todo. |
-| R27 | ❌ Falta | — | Todo. |
-| R28 | ❌ Falta | — | Todo. |
-| R29 | 🟡 Parcial | Solo lectura: lo que alphaTab reconoce del archivo. | Escritura. |
-| R30 | 🟡 Parcial | Solo lectura: técnicas del archivo dibujadas por alphaTab. | Escritura y tabla de qué técnicas suenan. |
-| R31 | 🟡 Parcial | Solo lectura, igual que R30. | Escritura. |
-| R32 | ❌ Falta | — | Todo. |
+| R26 | 🟡 Parcial | Escritura en `/tab/:id/write`, modo de la vista de ensayo con su barra inferior, acordes, mezclador y sintetizador; aparte del editor .gpc. Traste de una o dos cifras, acordes, cuerda conservando altura o traste, traste y octava, mover en el tiempo, borrar y transponer; cada nota suena al escribirla ([ScoreWriter.vue](../frontend/src/components/ScoreWriter.vue)). | Arrastrar notas con Alt. |
+| R27 | 🟡 Parcial | Insertar, borrar, cortar, copiar, pegar, pegar abriendo hueco, pegar solo ritmo y clonar pulsos; figuras de 1/1 a 1/64, puntillos, silencio, grupos de 2 a 9 y ligadura de nota o de pulso. | Pegar abriendo hueco crea compases nuevos cuando no caben. |
+| R28 | 🟡 Parcial | Déficit y exceso por voz y compás, completar con silencios y anacrusa. El borrador incompleto se guarda. | Revisar la selección desde el aviso. |
+| R29 | 🟡 Parcial | Cuatro voces por pista, grupos de 2 a 9, calderón y apoyaturas antes o sobre el pulso. | Mover notas entre voces. |
+| R30 | 🟡 Parcial | Escritura de nota muerta y fantasma, H/P, deslizamientos (ligado, con ataque, de entrada y salida), bend con forma y amplitud, vibrato leve y amplio, P.M., let ring, acentos, staccato y armónicos ([score-effects.ts](../frontend/src/writing/score-effects.ts)). | Tabla de qué técnicas suenan. |
+| R31 | 🟡 Parcial | Trino, trémolo de púa, palanca, wah, púa arriba o abajo, rasgueos, arpegios, rasgueado, tapping, slap, pop, golpes, dinámicas y crescendo. Acordes con nombre, detección desde las notas, digitaciones alternativas con diagrama; diagramas de escala como texto del pulso; letra de la pista y anotaciones ([chords.ts](../frontend/src/writing/chords.ts)). | Cambios de instrumento por posición, partitura y batería. |
+| R32 | 🟡 Parcial | Insertar, borrar, cortar, copiar, pegar y duplicar compases en todas las pistas; duplicar en la pista actual; métrica hasta el siguiente cambio, tempo, secciones, doble barra, repeticiones y finales alternativos; corregir la duración del compás. | Mover compases y aplicar a compases coincidentes (Ctrl+E). |
 | R33 | 🟡 Parcial | alphaTab interpreta repeticiones y casillas del archivo. | Mostrar el recorrido y detectar rutas sin salida. |
 | R34 | ❌ Falta | — | Todo. |
-| R35 | ❌ Falta | — | Todo. |
-| R36 | ❌ Falta | — | Todo. |
+| R35 | 🟡 Parcial | Deshacer y rehacer operaciones completas con su selección ([history.ts](../frontend/src/writing/history.ts)), preescucha con Espacio y descarte con confirmación. | El historial no sobrevive a recargar la página. |
+| R36 | 🟡 Parcial | Autoguardado del borrador en el navegador por archivo base, estados pendiente, guardado y fallo, reintento y copia .gp, borradores de otra base abiertos aparte ([drafts.ts](../frontend/src/writing/drafts.ts)). | Borrador en la nube. Usarlo como partitura reescribe el .gp con alphaTab (R73). |
 | R37 | ❌ Falta | Al sustituir el archivo, el anterior queda en disco con marca de tiempo. | Historial visible, notas, escucha y recuperación. |
 | R38 | ❌ Falta | — | Todo. |
 | R71 | ❌ Falta | El servidor heredado guarda el archivo anterior con marca de tiempo, sin forma de consultarlo. En el navegador, [replaceScore](../frontend/src/import-tab.ts) borra el archivo anterior. Al sincronizar, [cloud.ts](../frontend/src/library/cloud.ts) lo borra también de la nube. | Todo. Aplazado, con su [plan](planes/fase-6-bis.md) preparado. Hasta entonces, sustituir un archivo en la biblioteca del navegador no se puede deshacer. |
