@@ -200,3 +200,50 @@ export class Limiter {
     }
 }
 
+/**
+ * Holds the whole band together: the loudest hits push everything down by 1 to 3 dB
+ * for a moment, and that is how a mix breathes. The bass weighs less, so that the
+ * kick does not pump the guitars.
+ */
+export class Glue {
+    private low = [0, 0];
+    private power = 0;
+    private gain = 1;
+    private readonly cut: number;
+    private readonly average: number;
+    private readonly attack: number;
+    private readonly release: number;
+
+    constructor(rate: number, private threshold = 0.13, private makeup = 1.12) {
+        const pole = (seconds: number) => 1 - Math.exp(-1 / (seconds * rate));
+        this.cut = 1 - Math.exp(-2 * Math.PI * 110 / rate);
+        this.average = pole(0.008);
+        this.attack = pole(0.02);
+        this.release = pole(0.16);
+    }
+
+    process(buffer: Float32Array, frames: number): void {
+        const { low, cut, average, attack, release, threshold, makeup } = this;
+        for (let i = 0; i < frames; i++) {
+            const left = buffer[2 * i], right = buffer[2 * i + 1];
+            low[0] += cut * (left - low[0]);
+            low[1] += cut * (right - low[1]);
+            const a = left - low[0], b = right - low[1];
+            this.power += average * ((a * a + b * b) / 2 - this.power);
+            const over = Math.sqrt(Math.max(0, this.power)) / threshold;
+            // 2:1 over the threshold, and never more than 4 dB
+            const aim = over > 1 ? Math.max(0.63, 1 / Math.sqrt(over)) : 1;
+            this.gain += (aim < this.gain ? attack : release) * (aim - this.gain);
+            const gain = this.gain * makeup;
+            buffer[2 * i] = left * gain;
+            buffer[2 * i + 1] = right * gain;
+        }
+        if (this.power < 1e-12) this.power = low[0] = low[1] = 0;
+    }
+
+    clear(): void {
+        this.low.fill(0);
+        this.power = 0;
+        this.gain = 1;
+    }
+}

@@ -2,6 +2,8 @@
 import { defineComponent, type PropType } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { fromShownVolume, FULL_VOLUME, MAX_PAN, type Mixer, panLabel, shownVolume } from "../practice/mixer.ts";
+import type { Impulse, Tone } from "../practice/hybrid.ts";
+import GuitarBoard from "./GuitarBoard.vue";
 import NumberField from "./NumberField.vue";
 
 /** Which sliders the tracks show, on this device. A hidden one keeps its value. */
@@ -16,9 +18,9 @@ function readShown(): { volume: boolean; pan: boolean } {
 
 /** Track list and mixer. Changes the mixer it is given and says so: the player applies and saves it. */
 export default defineComponent({
-    components: { FontAwesomeIcon, NumberField },
+    components: { FontAwesomeIcon, GuitarBoard, NumberField },
     props: {
-        tracks: { type: Array as PropType<{ id: number; name: string; instrument?: string }[]>, required: true },
+        tracks: { type: Array as PropType<{ id: number; name: string; instrument?: string; program: number }[]>, required: true },
         selected: { type: Number, required: true },
         /** Those of the tab when it has several, null when it has one */
         shownTracks: { type: Array as PropType<number[] | null>, default: null },
@@ -28,6 +30,12 @@ export default defineComponent({
         sounding: { type: Array as PropType<number[]>, default: () => [] },
         /** The one that the song always opens on */
         defaultTrack: { type: Number as PropType<number | null>, default: null },
+        hybrid: Boolean,
+        tones: { type: Object as PropType<Record<number, Tone>>, default: () => ({}) },
+        impulses: { type: Object as PropType<Record<number, Impulse>>, default: () => ({}) },
+        stringTracks: { type: Array as PropType<number[]>, default: () => [] },
+        routes: { type: Object as PropType<Record<number, string>>, default: () => ({}) },
+        programs: { type: Object as PropType<Record<number, number>>, default: () => ({}) },
         mixer: { type: Object as PropType<Mixer>, required: true },
         /** Why the tracks cannot be mixed with this source, empty when they can */
         blocked: { type: String, default: "" },
@@ -37,7 +45,21 @@ export default defineComponent({
         hasGuide: { type: Boolean, default: false },
         guideVisible: { type: Boolean, default: false },
     },
-    emits: ["select", "toggleMultitrack", "toggleLowerOthers", "toggleDefault", "change", "update:guideVisible", "editCues", "exportMix", "importMix", "update:master", "toggleMasterMute", "close"],
+    emits: [
+        "tone",
+        "select",
+        "toggleMultitrack",
+        "toggleLowerOthers",
+        "toggleDefault",
+        "change",
+        "update:guideVisible",
+        "editCues",
+        "exportMix",
+        "importMix",
+        "update:master",
+        "toggleMasterMute",
+        "close",
+    ],
     data() {
         return { FULL_VOLUME, MAX_PAN, shown: readShown() };
     },
@@ -67,6 +89,7 @@ export default defineComponent({
             const pan = this.mixer.panOf(id);
             return [
                 instrument,
+                this.hybrid && !this.blocked && this.routes[id],
                 !this.blocked && this.mixer.isLowered(id, this.leadTracks) && "Lowered",
                 !this.shown.volume && volume !== FULL_VOLUME && `${shownVolume(volume)} %`,
                 !this.shown.pan && pan !== 0 && panLabel(pan),
@@ -127,6 +150,7 @@ export default defineComponent({
             <button type="button" class="btn-close close" aria-label="Close" @click='$emit("close")'></button>
         </header>
         <p class="hint blocked" v-if="blocked">Track levels: {{ blocked }}</p>
+        <p class="hint" role="status" v-else-if="hybrid">{{ routes[-1] || "Preparing" }}</p>
 
         <div class="sliders" role="group" aria-label="Sliders of the tracks">
             <button v-if="tracks.length > 1" type="button" role="switch" class="switch" :aria-checked="!!shownTracks" title="Press the tracks to add them to the tab or take them away"
@@ -145,7 +169,8 @@ export default defineComponent({
             </div>
             <label class="slider">
                 <span aria-hidden="true">Vol</span>
-                <input type="range" min="0" :max="FULL_VOLUME" step="1" aria-label="Volume of all instruments" :disabled="!!blocked" :value="shownVolume(mixer.instruments)" @input="setInstruments(valueOf($event))" />
+                <input type="range" min="0" :max="FULL_VOLUME" step="1" aria-label="Volume of all instruments" :disabled="!!blocked" :value="shownVolume(mixer.instruments)"
+                    @input="setInstruments(valueOf($event))" />
                 <span class="value">{{ shownVolume(mixer.instruments) }}</span>
                 <span class="reset"></span>
             </label>
@@ -175,6 +200,9 @@ export default defineComponent({
                         @click="toggleMute(track.id)"><font-awesome-icon icon="volume-xmark" /></button>
                 </div>
             </div>
+            <GuitarBoard v-if="hybrid && !blocked && (stringTracks.includes(track.id) || routes[track.id] === 'Rust')"
+                :name="track.name" :program="programs[track.id] ?? track.program" :tone="tones[track.id]" :impulse="impulses[track.id]"
+                @change="(tone, impulse) => $emit('tone', track.id, tone, impulse)" />
             <div v-if="shown.volume" class="slider">
                 <span aria-hidden="true">Vol</span>
                 <input type="range" min="0" :max="FULL_VOLUME" step="1" :aria-label="`Volume slider, ${track.name}`" :disabled="!!blocked" :value="shownVolume(mixer.volumeOf(track.id))"
@@ -219,7 +247,8 @@ export default defineComponent({
                 </div>
                 <div class="pair">
                     <button type="button" class="toggle show" :aria-pressed="guideVisible" :class="{ active: guideVisible }" @click='$emit("update:guideVisible", !guideVisible)'>Show</button>
-                    <button type="button" class="toggle mute" aria-label="Mute" title="Mute" :aria-pressed="mixer.isGuideMuted" :class="{ active: mixer.isGuideMuted }" @click="toggleGuideMute()"><font-awesome-icon icon="volume-xmark" /></button>
+                    <button type="button" class="toggle mute" aria-label="Mute" title="Mute" :aria-pressed="mixer.isGuideMuted" :class="{ active: mixer.isGuideMuted }"
+                        @click="toggleGuideMute()"><font-awesome-icon icon="volume-xmark" /></button>
                 </div>
             </div>
             <label class="slider">
@@ -242,7 +271,8 @@ export default defineComponent({
         <div class="levels">
             <div class="line">
                 <label class="who" for="masterLevel">Master volume</label>
-                <button type="button" class="toggle mute-all" aria-label="Mute all" title="Mute all" :aria-pressed="masterMuted" :class="{ active: masterMuted }" @click='$emit("toggleMasterMute")'><font-awesome-icon icon="volume-xmark" /></button>
+                <button type="button" class="toggle mute-all" aria-label="Mute all" title="Mute all" :aria-pressed="masterMuted" :class="{ active: masterMuted }"
+                    @click='$emit("toggleMasterMute")'><font-awesome-icon icon="volume-xmark" /></button>
             </div>
             <div class="slider">
                 <span aria-hidden="true">Vol</span>

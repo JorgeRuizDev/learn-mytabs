@@ -37,7 +37,8 @@ import { clampVolume, exportMix, getLowerOthers, getMasterVolume, importMix, mat
 import { soundingTracks } from "../practice/sounding.ts";
 import { isTextField, resolveShortcut } from "../practice/shortcuts.ts";
 import { clampSpeed, effectiveBpm, formatNumber, MAX_SPEED, MIN_SPEED, NORMAL_SPEED, stepBpm } from "../practice/speed.ts";
-import { sendArticulations, sendClicks, sendMix, useSynthWorker } from "../practice/synth.ts";
+import { sendArticulations, sendClicks, sendEngine, sendMix, sendStrokes, useSynthWorker } from "../practice/synth.ts";
+import { readSavedTone } from "../practice/hybrid.ts";
 import { metronomeClicks, readStyle } from "../practice/metronome.ts";
 import { Transport } from "../practice/transport.ts";
 import { decodeClip } from "../practice/voice.ts";
@@ -273,6 +274,12 @@ export default defineComponent({
             ready: false,
             selectedTrack: 0,
             mixer: new Mixer(),
+            hybridAudio: localStorage.getItem("mytabs:hybrid") === "1",
+            engineRoutes: {},
+            enginePrograms: {},
+            guitarTones: {},
+            guitarIRs: {},
+            stringTracks: [],
             lowerOthers: getLowerOthers(),
             // Tracks with a note where the music is
             sounding: [],
@@ -434,7 +441,7 @@ export default defineComponent({
         },
 
         sourceName() {
-            const names = { synth: "Synth", none: "No sound", backingTrack: "Backing track" };
+            const names = { synth: this.hybridAudio ? "Synth · Rust" : "Synth", none: "No sound", backingTrack: "Backing track" };
             return names[this.currentAudio] ?? (this.isVideo ? "YouTube" : this.currentAudio.substring(6));
         },
 
@@ -528,6 +535,9 @@ export default defineComponent({
     },
 
     watch: {
+        strumBook(book) {
+            if (this.hybridAudio && this.api?.score) sendStrokes(this.api, book);
+        },
         editing(value) {
             this.compactSongHeader = false;
             if (!value) this.$nextTick(() => this.observeSongHeader());
@@ -1706,6 +1716,32 @@ export default defineComponent({
             this.listener?.refresh();
         },
 
+        configureEngine() {
+            this.engineRoutes = {};
+            this.enginePrograms = {};
+            // One switch: Rust covers every modelled instrument, SoundFont takes over on its own when Rust cannot.
+            sendEngine(this.api, this.hybridAudio, [], this.guitarTones, this.guitarIRs, this.hybridAudio, this.strumBook);
+        },
+        changeTone(track, tone, impulse) {
+            if (tone?.cabinet === 4 && this.guitarTones[track]?.cabinet !== 4 && !impulse) impulse = this.guitarIRs[track];
+            if (tone) this.guitarTones[track] = tone;
+            else delete this.guitarTones[track];
+            if (impulse) this.guitarIRs[track] = markRaw(impulse);
+            // Local audio stays in memory. Restore Auto when the file is unavailable.
+            const preferences = Object.fromEntries(
+                Object.entries(this.guitarTones).map(([id, value]) => [
+                    id,
+                    { ...value, cabinet: value.cabinet === 4 ? 0 : value.cabinet, manual: true },
+                ]),
+            );
+            this.setConfig("guitarTones", preferences);
+            this.api.player?.instance?.worker?.postMessage({ cmd: "mytabs.tone", track, tone: tone && JSON.parse(JSON.stringify(tone)), impulse });
+        },
+        chooseEngine(enabled) {
+            this.hybridAudio = enabled;
+            localStorage.setItem("mytabs:hybrid", enabled ? "1" : "0");
+            this.configureEngine();
+        },
         applyMix() {
             sendMix(this.api, this.mixer.output(this.leadTracks));
             this.sendMetronome();
@@ -2595,7 +2631,22 @@ export default defineComponent({
                 // this right after a source switch (while the range is saved),
                 // and on a later tick once the re-initialized player settles.
                 // The string models play palm mutes, harmonics and hammer-ons as they are written
-                this.api.midiLoad.on(() => sendArticulations(this.api));
+                this.api.midiLoad.on(() => {
+                    sendArticulations(this.api);
+                    const tones = {};
+                    for (const [id, saved] of Object.entries(this.getConfig("guitarTones", {}) ?? {})) {
+                        const tone = readSavedTone(saved);
+                        if (tone) tones[id] = tone;
+                    }
+                    for (const id of Object.keys(this.guitarIRs)) {
+                        if (this.guitarTones[id]?.cabinet === 4) tones[id] = this.guitarTones[id];
+                    }
+                    this.guitarTones = tones;
+                    this.stringTracks = (this.api.score?.tracks ?? []).filter((t) =>
+                        t.playbackInfo.program >= 24 && t.playbackInfo.program <= 37 && t.staves.some((staff) => !staff.isPercussion && staff.tuning.length)
+                    ).map((t) => t.index);
+                    if (this.hybridAudio) this.configureEngine();
+                });
                 this.api.soundFontLoaded.on(() => this.fontStatus = "Sonivox loaded");
                 // A download started for the synthesizer may end once a recording has taken its place.
                 // The recording does not need it, and loading it there pauses the recording.
@@ -2608,6 +2659,15 @@ export default defineComponent({
                 };
                 this.api.player?.instance?.worker?.addEventListener("message", ({ data }) => {
                     if (data.cmd === "mytabs.presets") this.presets = data.presets;
+                    if (data.cmd === "mytabs.route" && this.hybridAudio) {
+                        if (data.track === -1) {
+                            this.engineRoutes = {};
+                            this.enginePrograms = {};
+                        }
+                        if (data.route === "Rust" && Number.isInteger(data.program)) this.enginePrograms[data.track] = data.program;
+                        else delete this.enginePrograms[data.track];
+                        this.engineRoutes[data.track] = data.route;
+                    }
                 });
                 this.api.player?.soundFontLoadFailed.on(() => {
                     this.fontStatus = "SoundFont unavailable";
@@ -3135,8 +3195,11 @@ export default defineComponent({
             }
         },
 
-        async audioSynth() {
+        /** The only engine choice: the original SoundFont player or the Rust models, with SoundFont for the rest. */
+        async audioSynth(rust = this.hybridAudio) {
             this.currentAudio = "synth";
+            // Choosing Rust again after a failure or an overload tries it once more.
+            if (rust !== this.hybridAudio || (rust && /failed|unavailable|overload/.test(this.engineRoutes[-1] || ""))) this.chooseEngine(rust);
             this.closeAllList();
         },
 
@@ -3833,6 +3896,14 @@ export default defineComponent({
 
             <TrackMixer
                 v-if="panel === 'track'"
+                :hybrid="hybridAudio"
+                :tones="guitarTones"
+                :impulses="guitarIRs"
+                :string-tracks="stringTracks"
+                @tone="changeTone"
+                :routes="engineRoutes"
+                :programs="enginePrograms"
+                @engine="chooseEngine"
                 class="list"
                 :tracks="tracks"
                 :selected="selectedTrack"
@@ -3866,8 +3937,14 @@ export default defineComponent({
                     <button class="btn-close" aria-label="Close" @click="closeAllList()"></button>
                 </div>
 
-                <button type="button" class="audio item" @click="audioSynth" :class='{ active: currentAudio === "synth" }'>
+                <button type="button" class="audio item" @click="audioSynth(false)" :class='{ active: currentAudio === "synth" && !hybridAudio }'>
                     <div class="name">Synth</div>
+                </button>
+
+                <button type="button" class="audio item" @click="audioSynth(true)" :class='{ active: currentAudio === "synth" && hybridAudio }'
+                    title="Modelled instruments in Rust. SoundFont plays what they do not cover.">
+                    <div class="name">Synth · Rust</div>
+                    <small class="ms-2" v-if="currentAudio === 'synth' && hybridAudio">{{ engineRoutes[-1] || "Preparing" }}</small>
                 </button>
 
                 <button type="button" class="audio item" @click="audioBackingTrack" :class='{ active: currentAudio === "backingTrack" }' v-if="enableBackingTrack">

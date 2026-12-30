@@ -18,8 +18,10 @@
  * against the real synthesizer, so an update that breaks them does not go unseen.
  */
 import { ArticulationTable } from "./articulations.ts";
+import { DrumKit, type KitVoice, type Recording } from "./drums.ts";
+import { Doubler, type EngineMessage, type EngineStatus, type EnsembleVoice, type Impulse, RustVoice, StringBank, type StrokesMessage, type Tone } from "./hybrid.ts";
 import type { TrackMix } from "./mixer.ts";
-import { Limiter, Reverb } from "./room.ts";
+import { Glue, Limiter, Reverb } from "./room.ts";
 import { PluckedString, profileOf, type StringProfile } from "./string-model.ts";
 import { makeKit, makeRig, type RigKind } from "./string-rig.ts";
 
@@ -32,6 +34,11 @@ const RELEASE = 6;
 const DRUMS = 128;
 /** Level of a string model against the samples of the other instruments */
 const STRING_LEVEL = 0.9;
+/** Leave room for simultaneous attacks and the return of the amp effects. */
+const RUST_OUTPUT = 0.62;
+
+/** Level of the recorded kit against the strings, as in a separated record */
+const KIT_LEVEL = 1;
 
 /** How much of each track goes to the room */
 const SENDS: Record<RigKind | "drums" | "other", number> = {
@@ -54,7 +61,7 @@ export interface MixMessage {
 }
 
 interface StringNote {
-    model: PluckedString;
+    model: PluckedString | RustVoice;
     profile: StringProfile;
     velocity: number;
 }
@@ -78,6 +85,9 @@ interface Voice {
     bus?: Bus | null;
     /** Set when a model plays the note instead of the sample */
     string?: StringNote | null;
+    ensemble?: EnsembleVoice;
+    /** A blow of the recorded kit */
+    blow?: KitVoice;
     /** Semitones of the bends, slides and tuning, as alphaTab works them out */
     pitchShift?: number;
 }
@@ -93,7 +103,7 @@ export interface Synthesizer {
     _channels: { channelList: unknown[] } | null;
     synthesize(buffer: Float32Array, offset: number, frames: number): unknown;
     noteOn(preset: number, key: number, velocity: number): void;
-    processMidiMessage(event: { track?: number; tick?: number; noteKey?: number }): void;
+    processMidiMessage(event: { track?: number; tick?: number; channel?: number; noteKey?: number; value?: number }): void;
 }
 
 /** A value that moves in a straight line to its target. */
@@ -128,6 +138,8 @@ export function soften(sample: number): number {
 }
 
 interface Bus {
+    track: number;
+    insert?: StringBank;
     level: Ramp;
     pan: Ramp;
     /** The notes of the string models, before the rig, the level and the pan */
@@ -146,6 +158,9 @@ interface Bus {
     room: Reverb | null;
     /** What goes into the room, before the level */
     roomIn: Float32Array;
+    /** The second take of a driven guitar, and both sides of it */
+    doubler?: Doubler;
+    wide?: Float32Array;
 }
 
 /**
@@ -163,6 +178,7 @@ export interface BusOptions {
     room?: boolean;
     /** Guitars and basses with the samples of the sound font, as before the string models */
     samples?: boolean;
+    route?: (status: EngineStatus) => void;
 }
 
 export class TrackBuses {
@@ -171,25 +187,103 @@ export class TrackBuses {
     private master = new Ramp(1);
     private synth: Synthesizer | null = null;
     private scratch = new Float32Array(64);
+    private sides = new Float32Array(128);
     private frames = 64;
     private music = new Float32Array(128);
     private roomOut = new Float32Array(128);
     private clicks = new Float32Array(128);
     private limiter: Limiter | null = null;
+    private glue: Glue | null = null;
     private rate = 44100;
     /** Palm mutes, harmonics and the like of the notes, by the page */
     readonly articulations = new ArticulationTable();
 
     constructor(private options: BusOptions = {}) {}
 
+    private hybrid = false;
+    private bank?: StringBank;
+    private recording?: Recording;
+    private kit?: DrumKit;
+    private forced = new Set<number>();
+    private routes = new Map<number, EngineStatus>();
+    private noteTrack: number | null = null;
+
+    private report(track: number, route: string, program?: number) {
+        const previous = this.routes.get(track);
+        if (previous?.route === route && previous.program === program) return;
+        const status: EngineStatus = { cmd: "mytabs.route", track, route, program };
+        this.routes.set(track, status);
+        this.options.route?.(status);
+    }
+
+    private fallback(reason: string) {
+        if (this.bank) this.bank.invalid = true;
+        for (const bus of this.buses) if (bus) bus.insert = undefined;
+        this.bank = undefined;
+        this.routes.clear();
+        this.report(-1, "SoundFont · " + reason);
+    }
+
+    setEngine(message: EngineMessage) {
+        this.stopModels();
+        this.hybrid = message.enabled;
+        this.forced = new Set(message.forced);
+        this.routes.clear();
+        this.bank = undefined;
+        for (const bus of this.buses) if (bus) bus.insert = undefined;
+        if (!this.hybrid) return;
+        const { module, score } = message;
+        if (!module || !score || (!score.tuning.length && !message.ensemble)) {
+            this.report(-1, message.error ?? "SoundFont");
+            return;
+        }
+        try {
+            this.bank = new StringBank(module, score, this.rate, message.ensemble);
+            for (const [track, tone] of Object.entries(message.tones ?? {})) this.bank.setTone(Number(track), tone, message.impulses?.[Number(track)]);
+            this.report(-1, "Hybrid · ready");
+        } catch {
+            this.fallback("Rust unavailable");
+        }
+    }
+
+    /** From then on, the drums of the Rust engine are the recorded ones. */
+    setKit(recording: Recording) {
+        this.recording = recording;
+        this.kit = new DrumKit(recording, this.rate);
+    }
+
+    setStrokes(message: StrokesMessage) {
+        this.bank?.setStrokes(message);
+    }
+
+    setTone(track: number, tone?: Tone, impulse?: Impulse) {
+        try {
+            this.bank?.setTone(track, tone, impulse);
+        } catch {
+            this.fallback("Rust insert failed");
+        }
+    }
+
     setMix(tracks: TrackMix[]): void {
         this.mix = tracks;
         this.buses.forEach((_, track) => this.aim(track));
     }
 
+    private stopModels() {
+        for (const voice of this.synth?._voices ?? []) {
+            if (voice.ensemble || voice.blow || voice.string?.model instanceof RustVoice) {
+                voice.string = null;
+                voice.kill();
+            }
+        }
+    }
+
     /** After a stop: the room and the bodies do not ring on when the music starts again. */
     silence(): void {
         this.limiter?.clear();
+        this.glue?.clear();
+        this.stopModels();
+        this.bank?.clear();
         for (const bus of this.buses) {
             if (bus) {
                 bus.room?.clear();
@@ -206,12 +300,16 @@ export class TrackBuses {
         }
         this.synth = synth;
         this.rate = synth.outSampleRate;
+        if (this.recording) this.setKit(this.recording);
         this.limiter = new Limiter(this.rate);
+        this.glue = new Glue(this.rate);
         this.attachMaster(synth);
         // Track of the note that is starting, null for the metronome
         let track: number | null = null;
         let technique = 0;
         let tick = -1;
+        let channel = -1;
+        let noteKey = -1;
         // Notes of the same track that start together are a chord, and the pick goes across them
         let chord = { bus: null as Bus | null, tick: -1, count: 0 };
 
@@ -219,30 +317,50 @@ export class TrackBuses {
         synth.processMidiMessage = (event) => {
             track = event.track ?? null;
             tick = event.tick ?? -1;
+            channel = event.channel ?? -1;
+            noteKey = event.noteKey ?? -1;
             technique = track !== null && event.noteKey !== undefined ? this.articulations.find(track, tick, event.noteKey) : 0;
-            processMidiMessage.call(synth, event);
+            const { value } = event;
+            const pitch = value === undefined || track === null || this.forced.has(track) ? undefined : this.bank?.pitch(track, tick, channel, noteKey);
+            if (pitch !== undefined) event.value = pitch * 2 ** 32;
+            try {
+                processMidiMessage.call(synth, event);
+            } finally {
+                if (pitch !== undefined) event.value = value;
+            }
             track = null;
             technique = 0;
         };
         synth.noteOn = (preset, key, velocity) => {
             const note = synth._voicePlayIndex;
-            noteOn.call(synth, preset, key, velocity);
+            this.noteTrack = track;
+            try {
+                noteOn.call(synth, preset, key, velocity);
+            } finally {
+                this.noteTrack = null;
+            }
             // Voices are reused, so the metronome has to clear it
             const bus = track === null ? null : this.bus(track);
             const font = synth.presets?.[preset];
             const isDrums = !!font && font.bank >= DRUMS;
-            const profile = bus && font && !isDrums && !this.options.samples ? profileOf(font.presetNumber) : null;
+            let profile = bus && font && !isDrums && !this.options.samples ? profileOf(font.presetNumber) : null;
+            const bank = track !== null && !this.forced.has(track) ? this.bank : undefined;
+            // Match generated fingering against the original MIDI key. The voice
+            // pitch already includes the player's live transposition.
+            const finger = bank && track !== null && profile && font?.bank === 0 ? bank.find(track, tick, channel, noteKey) : undefined;
+            if (this.hybrid && !finger) profile = null;
+            let route = "SoundFont";
             if (bus) {
                 bus.send = SENDS[profile?.rig ?? (isDrums ? "drums" : "other")];
-                if (isDrums && !bus.kit) {
-                    bus.kit = makeKit(this.rate);
-                }
+                // The recorded kit already has the sound of its microphones
+                if (isDrums) bus.kit = bank?.ensembleBuffer && this.kit?.plays(font.presetNumber, 36) ? null : bus.kit ?? makeKit(this.rate);
                 if (profile && bus.rigKind !== profile.rig) {
                     bus.rigKind = profile.rig;
                     bus.rig = makeRig(profile.rig, this.rate);
                 }
             }
             let isPlayed = false;
+            let triedEnsemble = false;
             for (const voice of synth._voices) {
                 if (voice.playIndex === note && voice.playingPreset !== -1) {
                     if (!Object.hasOwn(voice, "render")) {
@@ -255,6 +373,37 @@ export class TrackBuses {
                     }
                     voice.bus = bus;
                     voice.string = null;
+                    voice.ensemble?.dispose();
+                    voice.ensemble = undefined;
+                    voice.blow = undefined;
+                    const seed = ((Math.max(0, tick) * 131 + (isDrums ? noteKey : key)) * 31 + (track ?? 0)) | 0;
+                    if (bank?.ensembleBuffer && bus && font && !profile && (font.bank === 0 || isDrums)) {
+                        if (isPlayed) {
+                            voice.kill();
+                            continue;
+                        }
+                        // Only the first layer decides the route. If it cannot
+                        // start, every layer of this note stays on SoundFont.
+                        if (triedEnsemble) continue;
+                        triedEnsemble = true;
+                        if (isDrums && this.kit?.plays(font.presetNumber, noteKey)) {
+                            const played = bank.blow(bus.track, tick, velocity, seed);
+                            voice.blow = this.kit.start(bus.track, noteKey, played.velocity, tick, played.wait);
+                            isPlayed = true;
+                            route = "Rust · ensemble";
+                            continue;
+                        }
+                        try {
+                            voice.ensemble = bank.startEnsemble(bus.track, font.presetNumber, isDrums ? noteKey : key, this.hzOf(voice), velocity, seed, isDrums, tick);
+                            if (voice.ensemble) {
+                                isPlayed = true;
+                                route = "Rust · ensemble";
+                                continue;
+                            }
+                        } catch {
+                            this.fallback("Rust attack failed");
+                        }
+                    }
                     if (profile) {
                         // One string for each note, although the sound font layers several samples
                         if (isPlayed) {
@@ -264,13 +413,27 @@ export class TrackBuses {
                         isPlayed = true;
                         chord = chord.bus === bus && chord.tick === tick && tick >= 0 ? { ...chord, count: chord.count + 1 } : { bus, tick, count: 0 };
                         // The same note of the score sounds the same each time it is played, also lap after lap of a loop
-                        const seed = ((Math.max(0, tick) * 131 + key) * 31 + (track ?? 0)) | 0;
-                        this.startString(voice, profile, velocity, technique, chord.count * profile.strum * this.rate, seed);
+                        if (bank && finger && font && bus) {
+                            try {
+                                bank.setProgram(bus.track, font.presetNumber);
+                                bus.insert = bank;
+                                const model = bank.start(finger, this.hzOf(voice), velocity, font.presetNumber, profile, seed);
+                                voice.string = { model, profile, velocity };
+                                route = "Rust";
+                            } catch {
+                                this.fallback("Rust attack failed");
+                            }
+                        } else {
+                            this.startString(voice, profile, velocity, technique, chord.count * profile.strum * this.rate, seed);
+                        }
                     }
                 }
             }
+            if (this.hybrid && track !== null) this.report(track, route, route === "Rust" ? font?.presetNumber : undefined);
         };
         synth.synthesize = (buffer, offset, frames) => {
+            const bank = this.bank;
+            const started = bank ? performance.now() : 0;
             for (const bus of this.buses) {
                 bus?.level.advance(frames);
                 bus?.pan.advance(frames);
@@ -280,15 +443,15 @@ export class TrackBuses {
             this.mixDown(buffer, offset, frames);
             this.applyMaster(buffer, offset, frames);
             for (let i = offset; i < offset + frames * 2; i++) buffer[i] = soften(buffer[i]);
+            if (bank && bank === this.bank && bank.overBudget(frames, performance.now() - started)) this.fallback("CPU overload");
             return events;
         };
     }
 
     private startString(voice: Voice, profile: StringProfile, velocity: number, technique: number, wait: number, seed: number): void {
-        const note = voice.string ??= { model: new PluckedString(this.rate), profile, velocity };
-        note.profile = profile;
-        note.velocity = velocity;
-        note.model.start(profile, this.hzOf(voice), velocity, seed, technique, wait);
+        const model = new PluckedString(this.rate);
+        model.start(profile, this.hzOf(voice), velocity, seed, technique, wait);
+        voice.string = { model, profile, velocity };
     }
 
     private hzOf(voice: Voice): number {
@@ -329,11 +492,28 @@ export class TrackBuses {
             const isHeard = level.from !== 0 || level.to !== 0;
             if (rig) {
                 // The rig keeps sounding while the track is muted, so that it comes back as it was
+                const insert = bus.insert;
+                const useRust = insert && !insert.invalid && insert === this.bank;
+                if (useRust) {
+                    try {
+                        insert.process(bus.track, mono, frames);
+                    } catch {
+                        mono.fill(0);
+                        this.fallback("Rust insert failed");
+                    }
+                }
                 for (let i = 0; i < frames; i++) {
-                    mono[i] = rig(mono[i]);
+                    mono[i] = useRust ? mono[i] * RUST_OUTPUT : rig(mono[i]);
                     roomIn[i] += mono[i];
                 }
-                if (isHeard) {
+                if (isHeard && useRust && insert.doubled(bus.track)) {
+                    bus.doubler ??= new Doubler(this.rate);
+                    if (!bus.wide || bus.wide.length < frames * 2) bus.wide = new Float32Array(frames * 2);
+                    bus.doubler.process(mono, bus.wide, frames);
+                    // Each side at the level a centered mono track gives
+                    for (let i = 0; i < frames * 2; i++) bus.wide[i] *= Math.SQRT1_2;
+                    this.placeSides(bus.wide, stereo, frames, level, pan);
+                } else if (isHeard) {
                     this.place(mono, stereo, 0, frames, level, pan, 0);
                 }
             }
@@ -350,6 +530,7 @@ export class TrackBuses {
                 music[i] += stereo[i];
             }
         }
+        if (this.bank && !this.bank.invalid && this.options.room !== false) this.glue?.process(music, frames);
         this.limiter?.process(music, 0, frames);
         for (let i = 0; i < frames * 2; i++) {
             buffer[offset + i] += music[i] + this.clicks[i];
@@ -417,24 +598,49 @@ export class TrackBuses {
     }
 
     private attachVoice(voice: Voice): void {
-        const { render, calcPitchRatio, end, endQuick } = voice;
+        const { render, calcPitchRatio, end, endQuick, kill } = voice;
+        voice.kill = () => {
+            voice.ensemble?.dispose();
+            voice.ensemble = undefined;
+            voice.blow = undefined;
+            kill.call(voice);
+        };
         voice.calcPitchRatio = (pitchShift, rate) => {
             voice.pitchShift = pitchShift;
             calcPitchRatio.call(voice, pitchShift, rate);
         };
         voice.end = (rate) => {
             voice.string?.model.release();
+            voice.ensemble?.end();
             end.call(voice, rate);
         };
         voice.endQuick = (rate) => {
+            // SoundFont exclusive groups share channel 10. A hi-hat on another
+            // track must not choke a modeled hat. Rust handles its own groups.
+            if ((voice.ensemble || voice.blow) && this.noteTrack !== null && this.noteTrack !== voice.bus?.track) return;
             voice.string?.model.release(true);
+            voice.ensemble?.end(true);
+            voice.blow?.end(true);
             endQuick.call(voice, rate);
         };
         voice.render = (synth, buffer, offset, frames, isMuted) => {
-            const { bus, region, string } = voice;
+            const { bus, region, string, ensemble } = voice;
             if (string && bus) {
-                this.renderString(voice, string, bus, frames);
-                return;
+                if (!(string.model instanceof RustVoice)) {
+                    this.renderString(voice, string, bus, frames);
+                    return;
+                }
+                if (!string.model.bank.invalid) {
+                    try {
+                        this.renderString(voice, string, bus, frames);
+                        return;
+                    } catch {
+                        string.model.bank.invalid = true;
+                        if (this.bank === string.model.bank) this.fallback("Rust render failed");
+                    }
+                }
+                // The original SoundFont region is still attached to this voice.
+                voice.string = null;
             }
             if (!bus) {
                 // The metronome, apart from the music
@@ -444,17 +650,43 @@ export class TrackBuses {
             if (this.scratch.length < frames) {
                 this.scratch = new Float32Array(frames);
             }
+            const { blow } = voice;
+            if (blow) {
+                if (this.sides.length < frames * 2) this.sides = new Float32Array(frames * 2);
+                const gain = KIT_LEVEL * 10 ** ((voice.noteGainDb + region.attenuation) / 20) / Math.max(blow.velocity, 1e-3);
+                const isAlive = blow.render(this.sides, frames, gain);
+                for (let i = 0; i < frames; i++) bus.roomIn[i] += (this.sides[2 * i] + this.sides[2 * i + 1]) / 2;
+                if (bus.level.from !== 0 || bus.level.to !== 0) this.placeSides(this.sides, bus.stereo, frames, bus.level, bus.pan);
+                if (!isAlive) voice.kill();
+                return;
+            }
             const mono = this.scratch.fill(0);
             // Muted tracks are rendered too: their notes are still there on return
-            voice.mixVolume = 1;
-            render.call(voice, { outputMode: MONO, outSampleRate: synth.outSampleRate }, mono, 0, frames, false);
+            if (ensemble && !ensemble.bank.invalid) {
+                try {
+                    if (voice.ampEnv.segment >= RELEASE) ensemble.end();
+                    const gain = 10 ** ((voice.noteGainDb + region.attenuation) / 20) / Math.max(ensemble.velocity, 1e-3);
+                    if (!ensemble.render(mono, frames, this.hzOf(voice), gain)) {
+                        voice.kill();
+                    }
+                } catch {
+                    mono.fill(0);
+                    this.fallback("Rust render failed");
+                }
+            }
+            if (!ensemble || ensemble.bank.invalid) {
+                voice.ensemble?.dispose();
+                voice.ensemble = undefined;
+                voice.mixVolume = 1;
+                render.call(voice, { outputMode: MONO, outSampleRate: synth.outSampleRate }, mono, 0, frames, false);
+            }
             for (let i = 0; i < frames; i++) bus.roomIn[i] += mono[i];
 
             const { level, pan } = bus;
             if (level.from === 0 && level.to === 0) {
                 return;
             }
-            this.place(mono, bus.stereo, 0, frames, level, pan, region.pan);
+            this.place(mono, bus.stereo, 0, frames, level, pan, ensemble ? 0 : region.pan);
         };
     }
 
@@ -469,6 +701,7 @@ export class TrackBuses {
         const gain = 10 ** ((voice.noteGainDb + voice.region.attenuation) / 20) / Math.max(velocity, 1e-3);
         model.render(bus.mono, frames, gain * profile.gain * STRING_LEVEL);
         if (model.isDone) {
+            voice.string = null;
             voice.kill();
         }
     }
@@ -476,6 +709,7 @@ export class TrackBuses {
     private bus(track: number): Bus {
         const { level, pan } = this.targetOf(track);
         return this.buses[track] ??= {
+            track,
             level: new Ramp(level),
             pan: new Ramp(pan),
             mono: new Float32Array(this.frames),

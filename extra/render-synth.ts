@@ -1,10 +1,17 @@
 /**
  * Renders a score with the synthesizer of the app, as the worker plays it, to a 16-bit stereo .wav.
  * deno run -A extra/render-synth.ts <score.gp> <out.wav> [seconds] [from seconds]
- * SOLO=1,2 plays only those tracks, SAMPLES=1 the guitars and basses of the sound font, DRY=1 without the room.
+ * SOLO=1,2 plays only those tracks, SAMPLES=1 uses samples, HYBRID=1 enables Rust, DRY=1 disables the room.
+ * HYBRID=1 uses each score program's full board. Setting AMP=0..6 or CABINET=0..3
+ * uses the neutral manual board with those choices on all string tracks, as before.
+ * ENSEMBLE=1 enables the optional Rust models for other instruments, with the recorded
+ * drums if ffmpeg can read them. KIT=0 leaves them out.
  */
 import { articulationsMessage, collectArticulations } from "../frontend/src/practice/articulations.ts";
+import { pickedScore } from "../frontend/src/practice/strokes.ts";
 import { type Synthesizer, TrackBuses } from "../frontend/src/practice/track-bus.ts";
+import { readRecording } from "../frontend/src/practice/drums.ts";
+import { neutral } from "../frontend/src/practice/hybrid.ts";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
@@ -30,9 +37,28 @@ for (const name of ["open", "activate", "play", "pause", "addSamples", "resetSam
 }
 // deno-lint-ignore no-explicit-any
 const player: any = new alphaTab.synth.AlphaSynth(out as any, 500);
-const buses = new TrackBuses({ samples: !!Deno.env.get("SAMPLES"), room: !Deno.env.get("DRY") });
+const buses = new TrackBuses({ samples: !!Deno.env.get("SAMPLES"), room: !Deno.env.get("DRY"), route: ({track,route})=>console.log(track,route) });
 buses.attach(player.synthesizer as Synthesizer);
 buses.articulations.set(articulationsMessage().notes);
+if (Deno.env.get("HYBRID")) {
+    const module = await WebAssembly.compile(await Deno.readFile(new URL("../frontend/src/practice/mytabs_guitar.wasm", import.meta.url)));
+    const amp = Number(Deno.env.get("AMP") ?? 0);
+    const cabinet = Number(Deno.env.get("CABINET") ?? 0);
+    if (!Number.isInteger(amp) || amp < 0 || amp > 6 || !Number.isInteger(cabinet) || cabinet < 0 || cabinet > 3) {
+        throw Error("Use AMP=0..6 and CABINET=0..3");
+    }
+    if (Deno.env.get("ENSEMBLE") === "1" && Deno.env.get("KIT") !== "0") {
+        const kit = new URL("../frontend/src/practice/drum-kit.mp3", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
+        const { stdout } = await new Deno.Command("ffmpeg", { args: ["-v", "error", "-i", kit, "-f", "f32le", "-ac", "2", "-ar", "44100", "-"] }).output();
+        const both = new Float32Array(stdout.buffer);
+        buses.setKit(readRecording(both.filter((_, i) => i % 2 === 0), both.filter((_, i) => i % 2 === 1)));
+    }
+    const strings = pickedScore();
+    const tones = Deno.env.has("AMP") || Deno.env.has("CABINET")
+        ? Object.fromEntries([...new Set(strings.tracks)].map((track) => [track, { ...neutral, amp, cabinet }]))
+        : undefined;
+    buses.setEngine({ cmd: "mytabs.engine", enabled: true, ensemble: Deno.env.get("ENSEMBLE") === "1", forced: [], score: strings, module, tones });
+}
 const solo = Deno.env.get("SOLO")?.split(",").map(Number);
 buses.setMix(score.tracks.map((_, i) => ({ level: !solo || solo.includes(i) ? 1 : 0, pan: 0 })));
 player.loadSoundFont(await Deno.readFile(font), false);

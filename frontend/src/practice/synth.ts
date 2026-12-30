@@ -1,8 +1,13 @@
 /** Connects the page with `synth-worker.ts`. */
 import { articulationsMessage, collectArticulations } from "./articulations.ts";
+import { KIT_RATE } from "./drum-kit.ts";
+import { type KitMessage, readRecording } from "./drums.ts";
+import type { EngineMessage, Impulse, StrokesMessage, Tone } from "./hybrid.ts";
 import type { TrackMix } from "./mixer.ts";
 import type { MetronomeClick } from "./metronome.ts";
 import type { ClicksMessage } from "./synth-metronome.ts";
+import { pickedScore } from "./strokes.ts";
+import type { StrumBook } from "./strum.ts";
 import type { MixMessage } from "./track-bus.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -33,4 +38,59 @@ export function sendMix(api: AlphaTab, tracks: TrackMix[]): void {
 export function sendClicks(api: AlphaTab, clicks: MetronomeClick[]): void {
     const message: ClicksMessage = { cmd: "mytabs.setClicks", clicks };
     api.player?.instance?.worker?.postMessage(message);
+}
+
+/** The strumming patterns have changed, and the strings follow them. */
+export function sendStrokes(api: AlphaTab, book: StrumBook): void {
+    const { events, strokes } = pickedScore(book);
+    const message: StrokesMessage = { cmd: "mytabs.strokes", events, strokes };
+    api.player?.instance?.worker?.postMessage(message);
+}
+
+let guitar: Promise<WebAssembly.Module> | undefined;
+const revisions = new WeakMap<Worker, number>();
+const drummers = new WeakSet<Worker>();
+
+/** The recorded kit, once for each worker. Without it, the engine makes up the drums. */
+async function sendKit(worker: Worker): Promise<void> {
+    if (drummers.has(worker)) return;
+    drummers.add(worker);
+    try {
+        const response = await fetch(new URL("./drum-kit.mp3", import.meta.url));
+        if (!response.ok) throw Error("Cannot load drums");
+        const audio = await new OfflineAudioContext(2, 1, KIT_RATE).decodeAudioData(await response.arrayBuffer());
+        const kit = readRecording(audio.getChannelData(0), audio.getChannelData(1));
+        const message: KitMessage = { cmd: "mytabs.kit", kit };
+        worker.postMessage(message, [kit.left.buffer, kit.right.buffer]);
+    } catch {
+        drummers.delete(worker);
+    }
+}
+
+/** Never fetch WASM in the original player or when all eligible tracks are excluded. */
+export async function sendEngine(api: AlphaTab, enabled: boolean, forced: number[], tones: Record<number, Tone | undefined>, impulses: Record<number, Impulse>, ensemble = false, book?: StrumBook) {
+    const worker: Worker | undefined = api.player?.instance?.worker;
+    if (!worker) return;
+    const revision = (revisions.get(worker) ?? 0) + 1;
+    revisions.set(worker, revision);
+    const msg: EngineMessage = { cmd: "mytabs.engine", enabled, ensemble, forced: [...forced], tones: JSON.parse(JSON.stringify(tones)) };
+    const score = pickedScore(book);
+    const eligible = ensemble ? api.score?.tracks.some((track: { index: number }) => !forced.includes(track.index)) : score.tracks.some((t) => !forced.includes(t));
+    if (!enabled || !eligible) {
+        worker.postMessage(msg);
+        return;
+    }
+    worker.postMessage({ ...msg, error: "SoundFont · loading Rust" });
+    if (ensemble && api.score?.tracks.some((track: AlphaTab) => !forced.includes(track.index) && track.staves.some((staff: AlphaTab) => staff.isPercussion))) sendKit(worker);
+    try {
+        guitar ??= fetch(new URL("./mytabs_guitar.wasm", import.meta.url)).then(async (response) => {
+            if (!response.ok) throw Error("Cannot load guitar");
+            return WebAssembly.compile(await response.arrayBuffer());
+        });
+        const module = await guitar;
+        if (revisions.get(worker) === revision) worker.postMessage({ ...msg, module, score, impulses: { ...impulses }, tones: JSON.parse(JSON.stringify(tones)) });
+    } catch {
+        guitar = undefined;
+        if (revisions.get(worker) === revision) worker.postMessage({ ...msg, error: "SoundFont · Rust unavailable" });
+    }
 }

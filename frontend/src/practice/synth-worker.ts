@@ -5,11 +5,14 @@
  */
 import * as alphaTab from "@coderline/alphatab";
 import type { ArticulationsMessage } from "./articulations.ts";
+import type { KitMessage } from "./drums.ts";
+import type { EngineMessage, StrokesMessage, ToneMessage } from "./hybrid.ts";
 import type { MetronomeClick } from "./metronome.ts";
 import { ACCENT_SEMITONES, type ClicksMessage, METRONOME_KEY, replaceClicks, type SequenceEvent, type SequenceState, velocityOf } from "./synth-metronome.ts";
 import { type MixMessage, type Synthesizer, TrackBuses } from "./track-bus.ts";
 
-const buses = new TrackBuses();
+const buses = new TrackBuses({ route: (status) => self.postMessage(status) });
+let pendingEngine: EngineMessage | null = null;
 /** Null until the page tells them: alphaTab's own clicks */
 let clicks: MetronomeClick[] | null = null;
 let player: alphaTab.synth.AlphaSynthBase | null = null;
@@ -43,6 +46,10 @@ const loadMidiFile = prototype.loadMidiFile;
 prototype.loadMidiFile = function (midi) {
     const { synthesizer } = this as unknown as Internals;
     buses.attach(synthesizer);
+    if (pendingEngine) {
+        buses.setEngine(pendingEngine);
+        pendingEngine = null;
+    }
     weighClicks(synthesizer);
     loadMidiFile.call(this, midi);
     player = this;
@@ -97,9 +104,19 @@ function weighClicks(synth: Internals["synthesizer"]): void {
     };
 }
 
-self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | ArticulationsMessage>) => {
-    if (e.data.cmd === "mytabs.setArticulations") {
+self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | ArticulationsMessage | EngineMessage | StrokesMessage | ToneMessage | KitMessage>) => {
+    if (e.data.cmd === "mytabs.tone") {
+        buses.setTone(e.data.track, e.data.tone, e.data.impulse);
+    } else if (e.data.cmd === "mytabs.strokes") {
+        if (pendingEngine?.score) Object.assign(pendingEngine.score, { events: e.data.events, strokes: e.data.strokes });
+        buses.setStrokes(e.data);
+    } else if (e.data.cmd === "mytabs.engine") {
+        if (player) buses.setEngine(e.data);
+        else pendingEngine = e.data;
+    } else if (e.data.cmd === "mytabs.setArticulations") {
         buses.articulations.set(e.data.notes);
+    } else if (e.data.cmd === "mytabs.kit") {
+        buses.setKit(e.data.kit);
     } else if (e.data.cmd === "mytabs.setMix") {
         buses.setMix(e.data.tracks);
     } else if (e.data.cmd === "mytabs.setClicks") {

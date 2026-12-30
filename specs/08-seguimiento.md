@@ -2,6 +2,8 @@
 
 [Alcance](01-alcance.md) · [Requisitos](03-requisitos.md) · [Datos](04-datos.md) · [Pruebas](05-criterios-aceptacion.md) · [Decisiones pendientes](06-preguntas-abiertas.md) · [Plan por fases](09-plan-fases.md)
 
+**Audio alternativo experimental** · [Especificación](10-motor-audio.md), [matriz de instrumentos](10b-matriz-instrumentos.md) e [informe de pruebas](../audio-engine/README.md). El mezclador ofrece Rust para G024–G037 con N cuerdas, resonancia entre cuerdas, diez efectos reordenables, [IR de pantallas](../audio-engine/ir/README.md) y respaldo SoundFont. La opción Rust ensemble añade 106 programas y 61 golpes en cuatro kits. El reproductor original sigue seleccionado de inicio. MA01–MA08 cuentan con comprobaciones parciales. Quedan pendientes aceptación musical, ensayos de estabilidad y recuperación completa.
+
 **Base comparada** · Fork de [It's MyTabs](https://github.com/louislam/its-mytabs) 1.8.0, commit `2e2e4b9`, revisado el 25 de diciembre de 2026.
 
 **Método** · Lectura del código para lo que no lleva fecha. Lo atribuido a alphaTab está por validar con la obra M.
