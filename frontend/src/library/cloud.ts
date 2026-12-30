@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reactive } from "vue";
-import { checkTabFile } from "../../../backend/common.ts";
+import { checkTabFile } from "./formats.ts";
 import { type Files, filesOf, manifest, mediaType } from "./gpc.ts";
-import { acknowledge, applyRemote, changed, list, loadSong, moveGuests, serverMode, type Song, useLibrary } from "./store.ts";
+import { acknowledge, applyRemote, changed, list, loadSong, moveGuests, type Song, useLibrary } from "./store.ts";
 
 const url = window.supabase?.url ?? import.meta.env.VITE_SUPABASE_URL;
 const key = window.supabase?.publishableKey ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -13,7 +13,7 @@ let timer: ReturnType<typeof setTimeout>;
 let pending = false;
 
 export async function connect() {
-    if (serverMode || !url || !key) return;
+    if (!url || !key) return;
     const { createClient } = await import("@supabase/supabase-js");
     client = createClient(url, key, { auth: { flowType: "pkce" } });
     cloud.enabled = true;

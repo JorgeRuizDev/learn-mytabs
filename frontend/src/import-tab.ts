@@ -1,14 +1,13 @@
 import { notify } from "@kyvg/vue3-notification";
-import { baseURL, checkFetch } from "./app.ts";
-import { checkTabFile, maxTabBytes, supportedFormatCommaString, supportedFormatList } from "../../backend/common.ts";
+import { checkTabFile, maxTabBytes, supportedFormatCommaString, supportedFormatList } from "./library/formats.ts";
 import { unpack } from "./library/gpc.ts";
-import { addSong, editSong, loadSong, serverMode, setTracks } from "./library/store.ts";
+import { addSong, editSong, loadSong, setTracks } from "./library/store.ts";
 import type { Blank, CatalogTrack, Entry } from "./library/catalog.ts";
 import { type Cue, type CueCandidate, cueFromCandidate, MAX_CUES, newCandidates } from "./practice/cues.ts";
 import type { CueLayout, CueReport } from "./practice/cue-score.ts";
 import { type BarSignature, followScore } from "./practice/score-change.ts";
 
-export const importFormats = supportedFormatCommaString + (serverMode ? "" : ", .gpc");
+export const importFormats = supportedFormatCommaString + ", .gpc";
 
 export interface ImportedTab {
     id: string;
@@ -60,7 +59,7 @@ export async function inspectScore(file: File): Promise<Inspection> {
     return runWorker({ cmd: "mytabs.inspect", bytes }, [bytes.buffer]);
 }
 
-/** Open a private draft. Only an accepted review can reach the library or server. */
+/** Open a private draft. Only an accepted review reaches the library. */
 export async function inspectTab(file: File, replacing = false, metadata?: { title: string; artist: string }) {
     const inspection = await inspectScore(file);
     const { reviewImport } = await import("./ui/import/review.ts");
@@ -70,7 +69,6 @@ export async function inspectTab(file: File, replacing = false, metadata?: { tit
         title: metadata?.title ?? (inspection.title.trim() || file.name),
         artist: metadata?.artist ?? inspection.artist,
         replacing,
-        serverMode,
     });
 }
 
@@ -144,10 +142,10 @@ function chooseCues({ cues, tracks }: Inspection): Cue[] {
 
 /**
  * Add a tab file to the library.
- * @throws If the file is not a tab, or the server rejects it
+ * @throws If the file is not a tab
  */
 export async function importTab(file: File): Promise<ImportedTab | null> {
-    if (!serverMode && file.name.toLowerCase().endsWith(".gpc")) {
+    if (file.name.toLowerCase().endsWith(".gpc")) {
         const { data, files } = await unpack(file);
         const score = new File([files.get(data.score.key)!], data.score.filename);
         const inspected = await inspectTab(score, false, data);
@@ -164,40 +162,23 @@ export async function importTab(file: File): Promise<ImportedTab | null> {
     const score = await inspectTab(file);
     if (!score) return null;
     file = score.file;
-    if (!serverMode) {
-        const key = crypto.randomUUID();
-        const title = score.title.trim() || file.name;
-        const artist = score.artist.trim();
-        const id = await addSong({
-            version: 1,
-            title,
-            artist,
-            folder: [artist || "Unknown Artist"],
-            tracks: score.tracks,
-            content: score.content,
-            score: { key, filename: file.name, size: file.size },
-            media: [],
-            youtube: [],
-            cues: chooseCues(score),
-            practice: {},
-        }, new Map([[key, file]]));
-        return { id, name: [artist, title].filter(Boolean).join(" - ") };
-    }
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("title", score.title);
-    formData.append("artist", score.artist);
-
-    const res = await fetch(baseURL + "/api/new-tab", {
-        method: "POST",
-        credentials: "include",
-        body: formData,
-    });
-    await checkFetch(res);
-
-    const { id } = await res.json();
-    return { id, name: [score.artist, score.title || file.name].filter(Boolean).join(" - ") };
+    const key = crypto.randomUUID();
+    const title = score.title.trim() || file.name;
+    const artist = score.artist.trim();
+    const id = await addSong({
+        version: 1,
+        title,
+        artist,
+        folder: [artist || "Unknown Artist"],
+        tracks: score.tracks,
+        content: score.content,
+        score: { key, filename: file.name, size: file.size },
+        media: [],
+        youtube: [],
+        cues: chooseCues(score),
+        practice: {},
+    }, new Map([[key, file]]));
+    return { id, name: [artist, title].filter(Boolean).join(" - ") };
 }
 
 /**

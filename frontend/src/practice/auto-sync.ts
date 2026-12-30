@@ -4,8 +4,8 @@
  * It listens to a piece of the start and to another near the end. If both have the same tempo, as in a song
  * recorded with a click, the rest is known. Otherwise it goes on by the widest unknown gap.
  */
-import type { SyncMark } from "../../../backend/sync-map.ts";
-import type { FoundBeat, Piece } from "../../../pitch-analyzer/pitch.ts";
+import type { SyncMark } from "./sync-map.ts";
+import type { FoundBeat, Piece } from "./pitch.ts";
 import type { TabBeat } from "./score-notes.ts";
 
 const PIECE_S = 20;

@@ -5,8 +5,6 @@ const IGNORED_CONSOLE_ERRORS: RegExp[] = [
     // YouTube embed fires errors when the iframe fails to cue the video;
     // the youtube.spec tests assert playback state themselves.
     /youtube|ytplayer|playerError/i,
-    // Socket.IO reconnection noise on server restarts.
-    /websocket|socket\.io|websocket error/i,
     // Failed media loads are surfaced by the browser, not the app.
     /media element.*(error|fail)|notallowed|networkerror/i,
     // WebKit reports navigation-aborted fetches as load failures.
@@ -24,13 +22,7 @@ const IGNORED_PAGE_ERRORS: RegExp[] = [
 export { expect };
 export type { APIRequestContext, Page };
 
-// Each worker has its own server, so tests in parallel do not share data.
-const ports = process.env.MYTABS_E2E_PORTS?.split(",");
-
 export const test = base.extend({
-    baseURL: async ({ baseURL }, use, testInfo) => {
-        await use(ports ? `http://127.0.0.1:${ports[testInfo.parallelIndex]}` : baseURL);
-    },
     page: async ({ page }, use, testInfo) => {
         const errors: string[] = [];
         // Errors reported right after an aborted request are the app's

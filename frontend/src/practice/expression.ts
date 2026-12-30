@@ -2,7 +2,7 @@
  * Bends, vibrato and tremolo as they were played in a recording: what to listen to, what is kept in the GPC
  * project, and how to say it.
  */
-import { hop, type Note, type Report } from "../../../pitch-analyzer/pitch.ts";
+import { hop, type Note, type Report } from "./pitch.ts";
 import type { BarMap, BarRange } from "./bar-map.ts";
 import { hasTechnique, type LinePoint, type WrittenNote } from "./score-notes.ts";
 

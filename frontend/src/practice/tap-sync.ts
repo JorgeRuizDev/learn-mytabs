@@ -5,7 +5,7 @@
  * What is tapped is a list of ticks in listening order: the beats, the hits of the drums or the notes of a
  * riff (tap-source.ts).
  */
-import { resolveMarks, type SyncMark, type SyncPoint } from "../../../backend/sync-map.ts";
+import { resolveMarks, type SyncMark, type SyncPoint } from "./sync-map.ts";
 import { type BarMap, type PlayedBar, routeOf } from "./bar-map.ts";
 import { beatTicks, writtenClock } from "./media-map.ts";
 

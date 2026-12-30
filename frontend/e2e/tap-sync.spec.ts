@@ -12,7 +12,7 @@ async function openEditor(page: Page) {
     await logClicks(page);
     await page.route("https://www.youtube.com/player_api", (route) => route.fulfill({ contentType: "text/javascript", body: `(${simulatedApi})();` }));
     await page.goto("/new-tab");
-    await page.locator('input[type="file"]').setInputFiles("../extra/e2e-test.gp");
+    await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/backing.gp");
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);

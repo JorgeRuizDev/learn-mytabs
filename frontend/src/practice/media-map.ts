@@ -1,5 +1,5 @@
 /** Times of a recording or video for the positions of the score between the first and last mark (R39, R54). */
-import { resolveMarks, type SyncMark, type SyncPoint } from "../../../backend/sync-map.ts";
+import { resolveMarks, type SyncMark, type SyncPoint } from "./sync-map.ts";
 import { type BarMap, type PlayedBar, routeOf, TICKS_PER_QUARTER } from "./bar-map.ts";
 import { beatTicks, metronomeClicks, type MetronomeStyle, PLAIN_STYLE } from "./metronome.ts";
 

@@ -1,11 +1,11 @@
 import { deepStrictEqual, throws } from "node:assert";
-import { checkTabFile, maxTabBytes } from "../backend/common.ts";
+import { checkTabFile, maxTabBytes } from "../frontend/src/library/formats.ts";
 import { loadLinearMidi } from "../frontend/src/practice/score-view.ts";
 import { drumLegend, routeProblems } from "../frontend/src/practice/score-view.ts";
 import type { AlphaTabApi } from "npm:@coderline/alphatab@1.8.4";
 
 Deno.test("N07 rejects invalid score headers and truncated archives", async () => {
-    const bytes = await Deno.readFile(new URL("../extra/e2e-test.gp", import.meta.url));
+    const bytes = await Deno.readFile(new URL("../frontend/e2e/fixtures/backing.gp", import.meta.url));
     checkTabFile(bytes, "gp");
     throws(() => checkTabFile(bytes.subarray(0, bytes.length - 1), "gp"));
     throws(() => checkTabFile(new Uint8Array(), "gp"));

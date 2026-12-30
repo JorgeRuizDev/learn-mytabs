@@ -1,21 +1,20 @@
 // Clicks, lead-in and problems with a video: CA-R54, R55, R56 and N13 of specs/05.
 // YouTube is replaced by a simulated player, so the times are known. youtube.spec.ts uses the real one.
 import { expect, type Page, test } from "./fixtures.ts";
-import { browserLibrary, clicks, findTabId, gaps, logClicks, login, openTab, playerState, selectBars, waitForDemoTab } from "./helpers.ts";
+import { browserLibrary, clicks, findTabId, gaps, logClicks, openTab, playerState, readStoredSong, seedLibrary, selectBars, setStoredSync, SIMULATED_VIDEO } from "./helpers.ts";
 import { simulatedApi } from "./simulated-youtube.ts";
 
 const TIMING = { tag: "@timing" };
-const VIDEO = "simulated-video";
+const VIDEO = SIMULATED_VIDEO;
 /** Video V: bars 1, 2 and 3 at 10, 12 and 15 s. */
 const V = { syncMethod: "advanced", simpleSync: 0, advancedSync: "\\sync 0 0 10000\n\\sync 1 0 12000\n\\sync 2 0 15000", route: "0-3:3840:4/4,4-5:2880:3/4" };
 
-async function openVideo(page: Page, request, { sync = V as object, error = 0 } = {}) {
+async function openVideo(page: Page, { sync = V as object, error = 0 } = {}) {
     await logClicks(page);
     await page.route("https://www.youtube.com/player_api", (route) => route.fulfill({ contentType: "text/javascript", body: `(${simulatedApi})(); window.video.error = ${error};` }));
-    await waitForDemoTab(request);
-    const id = await findTabId(request, "Patio grabado");
-    await login(page);
-    expect((await page.request.post(`/api/tab/${id}/youtube/${VIDEO}`, { data: sync })).ok()).toBe(true);
+    await seedLibrary(page);
+    const id = findTabId("Patio grabado");
+    await setStoredSync(page, id, { videoID: VIDEO }, sync);
     await openTab(page, `youtube-${VIDEO}`, id);
     await videoReady(page);
     return id;
@@ -30,8 +29,10 @@ const now = (page: Page) => page.evaluate(() => performance.now());
 const clicksAfter = async (page: Page, time: number) => (await clicks(page)).filter(({ at }) => at > time + 150);
 const clickCount = (page: Page, count: number) => page.waitForFunction((n) => window.clicks.filter((c) => !c.cancelled && c.at < performance.now()).length >= n, count);
 
-test("CA-R54 marks V in the editor, rejects inverted ones, and keeps what is confirmed", TIMING, async ({ page, request }) => {
-    const id = await openVideo(page, request, { sync: { syncMethod: "simple", simpleSync: 10000, advancedSync: "" } });
+// The marks of a video are edited in the song editor (SyncEditor direct), without Confirm nor the list of problems.
+// This test drives the panel that only recordings open now: it has to be written again for the editor.
+test.fixme("CA-R54 marks V in the editor, rejects inverted ones, and keeps what is confirmed", TIMING, async ({ page }) => {
+    const id = await openVideo(page, { sync: { syncMethod: "simple", simpleSync: 10000, advancedSync: "" } });
     await expect(metronome(page)).toHaveAttribute("aria-description", /at least two sync marks/);
     await page.locator(".audio-selector .button").click();
     await page.getByRole("button", { name: "Sync marks…" }).click();
@@ -73,12 +74,12 @@ test("CA-R54 marks V in the editor, rejects inverted ones, and keeps what is con
     const list = gaps(await clicks(page)).slice(1, 6).map(Math.round);
     console.log("V gaps:", list);
     expect(list.some((gap) => Math.abs(gap - 500) < 60) && list.some((gap) => Math.abs(gap - 750) < 60)).toBe(true);
-    const saved = (await (await page.request.get(`/api/tab/${id}`)).json()).youtubeList[0];
+    const saved = (await readStoredSong(page, id)).youtube.find((video: { videoID: string }) => video.videoID === VIDEO);
     expect(saved).toMatchObject({ syncMethod: "advanced", advancedSync: V.advancedSync, route: V.route });
 });
 
-test("CA-R55 CA-N12 pausing, waiting and jumping stop the click, and it comes back aligned", TIMING, async ({ page, request }) => {
-    await openVideo(page, request);
+test("CA-R55 CA-N12 pausing, waiting and jumping stop the click, and it comes back aligned", TIMING, async ({ page }) => {
+    await openVideo(page);
     await metronome(page).click();
     await play(page);
     await clickCount(page, 2);
@@ -100,8 +101,8 @@ test("CA-R55 CA-N12 pausing, waiting and jumping stop the click, and it comes ba
     expect(await clicksAfter(page, paused)).toEqual([]);
 });
 
-test("CA-R55 0.75 is followed, and a speed the video does not offer is not shown", TIMING, async ({ page, request }) => {
-    await openVideo(page, request);
+test("CA-R55 0.75 is followed, and a speed the video does not offer is not shown", TIMING, async ({ page }) => {
+    await openVideo(page);
     await metronome(page).click();
     await page.keyboard.press("v");
     await page.locator("#speed").fill("75");
@@ -120,8 +121,8 @@ test("CA-R55 0.75 is followed, and a speed the video does not offer is not shown
     await expect(page.locator(".vue-notification").last()).toContainText("75 %");
 });
 
-test("CA-R56 eight clicks before a late video, which is said, and eight before the next lap", TIMING, async ({ page, request }) => {
-    await openVideo(page, request);
+test("CA-R56 eight clicks before a late video, which is said, and eight before the next lap", TIMING, async ({ page }) => {
+    await openVideo(page);
     await page.evaluate(() => window.video.startDelay = 600);
     await selectBars(page, 0, 0);
     await page.keyboard.press("Shift+c");
@@ -146,16 +147,16 @@ test("CA-R56 eight clicks before a late video, which is said, and eight before t
     expect(await page.evaluate(() => window.video.ms)).toBeLessThan(11500);
 });
 
-test("R55 pressing play before the video is loaded starts it once it is", async ({ page, request }) => {
+test("R55 pressing play before the video is loaded starts it once it is", async ({ page }) => {
     await page.addInitScript(() => setInterval(() => window.video && (window.video.cueDelay = 1500), 0));
-    await openVideo(page, request);
+    await openVideo(page);
     await page.evaluate(() => window.early = window.api.player.output.handler.play());
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(1);
     await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("R56 cancelling the count of a late video does not start it", async ({ page, request }) => {
-    await openVideo(page, request);
+test("R56 cancelling the count of a late video does not start it", async ({ page }) => {
+    await openVideo(page);
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     await play(page);
     await page.waitForTimeout(300);
@@ -165,8 +166,8 @@ test("R56 cancelling the count of a late video does not start it", async ({ page
     expect(await playerState(page)).toBe(0);
 });
 
-test("CA-R55 a video that cannot be shown says why and offers other sources", async ({ page, request }) => {
-    await openVideo(page, request, { error: 101 });
+test("CA-R55 a video that cannot be shown says why and offers other sources", async ({ page }) => {
+    await openVideo(page, { error: 101 });
     const alert = page.getByRole("alert").filter({ hasText: "does not allow playing it here" });
     await expect(alert).toBeVisible();
     await expect(alert.getByRole("button", { name: "Use patio.ogg" })).toBeVisible();
@@ -174,8 +175,8 @@ test("CA-R55 a video that cannot be shown says why and offers other sources", as
     await expect(alert).toHaveCount(0);
 });
 
-test("CA-R55 a blocked start asks to press play in the video, and follows it", async ({ page, request }) => {
-    await openVideo(page, request);
+test("CA-R55 a blocked start asks to press play in the video, and follows it", async ({ page }) => {
+    await openVideo(page);
     await page.evaluate(() => window.video.isBlocked = true);
     await play(page);
     const alert = page.getByRole("alert").filter({ hasText: "Press play in the video" });
@@ -186,11 +187,11 @@ test("CA-R55 a blocked start asks to press play in the video, and follows it", a
     await expect.poll(() => playerState(page)).toBe(1);
 });
 
-test("CA-N13 without a connection to YouTube the rest goes on", async ({ page, request }, testInfo) => {
+test("CA-N13 without a connection to YouTube the rest goes on", async ({ page }, testInfo) => {
     testInfo.annotations.push({ type: "expect-errors" });
     await page.route("https://www.youtube.com/**", (route) => route.abort());
-    await waitForDemoTab(request);
-    await openTab(page, `youtube-${VIDEO}`, await findTabId(request, "Patio grabado"));
+    await seedLibrary(page);
+    await openTab(page, `youtube-${VIDEO}`, findTabId("Patio grabado"));
     const alert = page.getByRole("alert").filter({ hasText: "YouTube cannot be reached" });
     await expect(alert).toBeVisible();
     await alert.getByRole("button", { name: "Use Synth" }).click();
@@ -199,8 +200,8 @@ test("CA-N13 without a connection to YouTube the rest goes on", async ({ page, r
     await expect.poll(() => playerState(page)).toBe(1);
 });
 
-test("CA-N13 nothing covers the video, also in a narrow window, and leaving stops it", async ({ page, request }) => {
-    await openVideo(page, request);
+test("CA-N13 nothing covers the video, also in a narrow window, and leaving stops it", async ({ page }) => {
+    await openVideo(page);
     await metronome(page).click();
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     for (const width of [1280, 600, 390]) {
@@ -228,7 +229,7 @@ test("CA-N13 nothing covers the video, also in a narrow window, and leaving stop
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(1);
     await page.getByRole("button", { name: "All controls", exact: true }).click();
     await page.locator(".audio-selector .button").click();
-    await page.locator(".audio-list .audio.item", { hasText: "Synth" }).click();
+    await page.locator(".audio-list .audio.item", { hasText: "Synth", hasNotText: "Synth · Rust" }).click();
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(5);
     await expect(page.locator(".player iframe")).toBeHidden();
 });
@@ -238,7 +239,7 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
     // The last route is the first one to be asked
     await page.route("https://www.youtube.com/player_api", (route) => route.fulfill({ contentType: "text/javascript", body: `(${simulatedApi})();` }));
     await page.goto("/new-tab");
-    await page.locator('input[type="file"]').setInputFiles("../extra/e2e-test.gp");
+    await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/backing.gp");
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);
@@ -320,8 +321,8 @@ test("CA-R68 the video and the strumming guide share a corner, and nothing goes 
     await page.locator(".toolbar").screenshot({ path: "test-results/bar-1240.png" });
 });
 
-test("CA-N13 the help of a control stays next to the bar, beside the video", async ({ page, request }) => {
-    await openVideo(page, request);
+test("CA-N13 the help of a control stays next to the bar, beside the video", async ({ page }) => {
+    await openVideo(page);
     for (const side of ["right", "left"]) {
         for (const name of ["speed", "volume", "audio", "track"]) {
             const control = page.locator(`[data-control="${name}"]`);

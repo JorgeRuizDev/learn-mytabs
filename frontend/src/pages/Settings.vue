@@ -1,127 +1,28 @@
-<script lang="ts">
-import { serverMode } from "../library/store.ts";
-import { defineComponent } from "vue";
+<script setup lang="ts">
+// Preferences of this browser. They are saved as they change.
+import { ref, watch } from "vue";
 import StorageSettings from "../components/StorageSettings.vue";
-import { ScrollMode, SettingSchema } from "../zod.ts";
-import { applyTheme, baseURL, checkFetch, generalError, getSetting, successMessage } from "../app.js";
+import { ScrollMode, type Setting, SettingSchema } from "../zod.ts";
+import { applyTheme, generalError, getSetting, successMessage } from "../app.ts";
 
-export default defineComponent({
-    components: { StorageSettings },
-    computed: {
-        ScrollMode() {
-            return ScrollMode;
-        },
-    },
-    data() {
-        return {
-            setting: {
-                scoreColor: "",
-                noteColor: "",
-                scoreStyle: "",
-                groupByArtist: false,
-                showKeySignature: false,
-                showSyncOffset: true,
-                scrollMode: "",
-                scale: 1,
-                barsPerRow: 0,
-                toolbarAutoHide: false,
-                preferredInstrument: "none",
-            },
-            isProcessing: false,
-            serverMode,
-        };
-    },
-    mounted() {
-        this.setting = getSetting();
-    },
-    methods: {
-        /**
-         * Load the setting from the server
-         */
-        async loadFromServer() {
-            const ok = window.confirm("This will overwrite your local settings. Are you sure?");
-            if (!ok) {
-                return;
-            }
+const setting = ref<Setting>(getSetting());
+const scales = [0.8, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 2, 3];
+const isHorizontal = () => setting.value.scoreStyle === "horizontal-tab";
 
-            try {
-                this.isProcessing = true;
-                const res = await fetch(baseURL + `/api/settings`, {
-                    credentials: "include",
-                });
-                await checkFetch(res);
-                const data = await res.json();
-                const serverSetting = data.setting || {};
-                const parsed = SettingSchema.parse(serverSetting);
-                this.setting = parsed;
-                localStorage.setItem("userSetting", JSON.stringify(parsed));
-                successMessage("Settings loaded from server");
-            } catch (e) {
-                generalError(e);
-            } finally {
-                this.isProcessing = false;
-            }
-        },
+watch(setting, (changed) => {
+    localStorage.setItem("userSetting", JSON.stringify(SettingSchema.parse(changed)));
+    applyTheme(false);
+}, { deep: true });
 
-        /**
-         * Save the current setting to the server.
-         */
-        async saveToServer() {
-            const ok = window.confirm("This will overwrite the settings stored on the server. Are you sure?");
-            if (!ok) {
-                return;
-            }
-
-            try {
-                this.isProcessing = true;
-                const parsedSetting = SettingSchema.parse(this.setting);
-                const res = await fetch(baseURL + `/api/settings`, {
-                    method: "POST",
-                    credentials: "include",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify(parsedSetting),
-                });
-                await checkFetch(res);
-                successMessage("Settings saved to server");
-            } catch (e) {
-                generalError(e);
-            } finally {
-                this.isProcessing = false;
-            }
-        },
-
-        /**
-         * Reset local/client settings to default values
-         */
-        async resetToDefault() {
-            const ok = window.confirm("Are you sure you want to reset your local settings? This will not affect the settings stored on the server.");
-            if (!ok) {
-                return;
-            }
-
-            try {
-                const defaults = SettingSchema.parse({});
-                this.setting = defaults;
-                localStorage.setItem("userSetting", JSON.stringify(defaults));
-                successMessage("Reset to default settings successfully");
-            } catch (e) {
-                generalError(e);
-            }
-        },
-    },
-    watch: {
-        setting: {
-            handler(newSetting) {
-                const parsedSetting = SettingSchema.parse(newSetting);
-                localStorage.setItem("userSetting", JSON.stringify(parsedSetting));
-                applyTheme(false);
-            },
-            deep: true,
-        },
-    },
-});
+function resetToDefault() {
+    if (!window.confirm("Are you sure you want to reset your local settings?")) return;
+    try {
+        setting.value = SettingSchema.parse({});
+        successMessage("Reset to default settings successfully");
+    } catch (error) {
+        generalError(error);
+    }
+}
 </script>
 
 <template>
@@ -129,8 +30,6 @@ export default defineComponent({
         <h1 class="mb-3">Settings</h1>
 
         <h2 class="mt-4 mb-4">Tab Player</h2>
-
-        <!--     scoreStyle: z.enum(["tab", "score-tab", "score"]).default("tab"), -->
         <div class="mb-3">
             <label for="scoreStyle" class="form-label">Style</label>
             <select id="scoreStyle" class="form-select" v-model="setting.scoreStyle">
@@ -140,8 +39,6 @@ export default defineComponent({
                 <option value="horizontal-tab">Horizontal Tab</option>
             </select>
         </div>
-
-        <!-- Score Color Dropdown -->
         <div class="mb-3">
             <label for="scoreColor" class="form-label">Paper of the Tabs and Pages</label>
             <select id="scoreColor" class="form-select" v-model="setting.scoreColor">
@@ -149,8 +46,6 @@ export default defineComponent({
                 <option value="dark">Dark</option>
             </select>
         </div>
-
-        <!-- Preferred Instrument -->
         <div class="mb-3">
             <label for="preferredInstrument" class="form-label">Preferred Instrument</label>
             <select id="preferredInstrument" class="form-select" v-model="setting.preferredInstrument">
@@ -159,46 +54,29 @@ export default defineComponent({
                 <option value="guitar">Guitar</option>
             </select>
         </div>
-
-        <!-- Tab/Score Display Scale -->
         <div class="mb-3">
             <label for="scale" class="form-label">Tab/Score Display Scale</label>
             <select id="scale" class="form-select" v-model.number="setting.scale">
-                <option :value="0.8">80%</option>
-                <option :value="1">100%</option>
-                <option :value="1.1">110%</option>
-                <option :value="1.2">120%</option>
-                <option :value="1.3">130%</option>
-                <option :value="1.4">140%</option>
-                <option :value="1.5">150%</option>
-                <option :value="2">200%</option>
-                <option :value="3">300%</option>
+                <option v-for="scale in scales" :key="scale" :value="scale">{{ Math.round(scale * 100) }}%</option>
             </select>
         </div>
-
-        <!-- Bars per line -->
         <div class="mb-3">
             <label for="barsPerRow" class="form-label">Bars per Line</label>
-            <select id="barsPerRow" class="form-select" v-model.number="setting.barsPerRow" :disabled='setting.scoreStyle === "horizontal-tab"'>
+            <select id="barsPerRow" class="form-select" v-model.number="setting.barsPerRow" :disabled="isHorizontal()">
                 <option :value="0">As many as fit</option>
                 <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
             </select>
         </div>
-
-        <!-- Scroll Mode -->
         <div class="mb-3">
             <label for="scrollMode" class="form-label">
-                Scroll
-                <span v-if='setting.scoreStyle === "horizontal-tab"'> (Force Smooth Scroll for Horizontal Tab)</span>
+                Scroll<span v-if="isHorizontal()"> (always smooth with the horizontal tab)</span>
             </label>
-            <select id="scrollMode" class="form-select" v-model="setting.scrollMode" :disabled='setting.scoreStyle === "horizontal-tab"'>
+            <select id="scrollMode" class="form-select" v-model="setting.scrollMode" :disabled="isHorizontal()">
                 <option :value="ScrollMode.Continuous">Scroll</option>
                 <option :value="ScrollMode.Off">Off</option>
                 <option :value="ScrollMode.Smooth">Smooth Scroll</option>
             </select>
         </div>
-
-        <!-- Show Key Signature -->
         <div class="mb-3">
             <label for="showKeySignature" class="form-label">Show Key Signature</label>
             <select id="showKeySignature" class="form-select" v-model="setting.showKeySignature">
@@ -206,8 +84,6 @@ export default defineComponent({
                 <option :value="false">No</option>
             </select>
         </div>
-
-        <!-- Show Sync Offset -->
         <div class="mb-3">
             <label for="showSyncOffset" class="form-label">Show Sync Offset in Tab View</label>
             <select id="showSyncOffset" class="form-select" v-model="setting.showSyncOffset">
@@ -215,8 +91,6 @@ export default defineComponent({
                 <option :value="false">No</option>
             </select>
         </div>
-
-        <!-- Compact controls -->
         <div class="mb-3">
             <label for="toolbarAutoHide" class="form-label">Compact toolbar</label>
             <select id="toolbarAutoHide" class="form-select" v-model="setting.toolbarAutoHide">
@@ -226,20 +100,16 @@ export default defineComponent({
         </div>
 
         <h2 class="mt-5 mb-4">Assists</h2>
-
-        <!-- Note Color refer to SettingSchema   noteColor: z.enum(["rocksmith", "none"]).default("none"), -->
         <div class="mb-3">
             <label for="noteColor" class="form-label">Tab Number Color</label>
             <select id="noteColor" class="form-select" v-model="setting.noteColor">
                 <option value="none">No Color</option>
                 <option value="rocksmith">Rocksmith 2014 Color Scheme</option>
-                <option value="louis-bass-v">Louis' 5-string Bass Color Scheme</option>
+                <option value="five-string">5-string Bass Color Scheme</option>
             </select>
         </div>
 
         <h2 class="mt-5 mb-4">Tab List</h2>
-
-        <!-- Group by artist -->
         <div class="mb-3">
             <label for="groupByArtist" class="form-label">Group tabs by folder</label>
             <select id="groupByArtist" class="form-select" v-model="setting.groupByArtist">
@@ -248,17 +118,12 @@ export default defineComponent({
             </select>
         </div>
 
-        <StorageSettings v-if="!serverMode" />
+        <StorageSettings />
 
         <h2 class="mt-5 mb-4">Others</h2>
-
         <div class="mb-3">
-            <label class="form-label" v-if="serverMode">Load/Save Settings to Server</label>
-
             <div class="d-flex gap-2">
-                <button v-if="serverMode" class="btn btn-secondary" :disabled="isProcessing" @click.prevent="loadFromServer">Load from Server</button>
-                <button v-if="serverMode" class="btn btn-secondary" :disabled="isProcessing" @click.prevent="saveToServer">Save to Server</button>
-                <button class="btn btn-danger" :disabled="isProcessing" @click.prevent="resetToDefault">Reset Local</button>
+                <button class="btn btn-danger" @click="resetToDefault">Reset Local</button>
             </div>
         </div>
     </div>
@@ -270,6 +135,7 @@ export default defineComponent({
         margin-bottom: 12px !important;
         color: var(--accent);
     }
+
     h2 ~ div {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -278,14 +144,17 @@ export default defineComponent({
         padding: 12px 0;
         border-bottom: 1px solid var(--edge);
         margin-bottom: 0 !important;
+
         label {
             margin: 0;
             color: var(--ink);
         }
+
         .d-flex {
             grid-column: 1 / -1;
         }
     }
+
     @media (max-width: 580px) {
         h2 ~ div {
             grid-template-columns: 1fr;

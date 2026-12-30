@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, TAB_ID, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, TAB_ID, seedLibrary } from "./helpers.ts";
 
 test.describe("advanced sync", () => {
-    test("advanced sync points stay applied after switching to an audio source", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("advanced sync points stay applied after switching to an audio source", async ({ page }) => {
+        await seedLibrary(page);
 
         // The demo fixture configures e2e-silence.ogg with advanced sync:
         // \sync 0 0 0

@@ -1,15 +1,15 @@
 // Practice cases of specs/05 with score A ("Patio de sal"). Bars are one-based in the names.
 import { expect, type Page, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, extendLoopTo, findTabId, logClicks, openTab, playerState, tickPosition, waitForAudioReady, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, extendLoopTo, findTabId, logClicks, openTab, playerState, readStoredSong, seedLibrary, TAB_ID, tickPosition, waitForAudioReady } from "./helpers.ts";
 
 /** Measures time, so `deno task verify` runs it with less load. */
 const TIMING = { tag: "@timing" };
 
 /** Log the count-in clicks and what the player does, on one clock. */
-async function openA(page: Page, request) {
+async function openA(page: Page) {
     await logClicks(page);
-    await waitForDemoTab(request);
-    const id = await findTabId(request, "Patio de sal");
+    await seedLibrary(page);
+    const id = findTabId("Patio de sal");
     await openTab(page, "synth", id);
     await page.evaluate(() => {
         window.events = [];
@@ -43,9 +43,9 @@ async function setLeadIn(page: Page, bars: number, lapMode?: string) {
     if (lapMode) await page.getByRole("button", { name: lapMode, exact: true }).click();
 }
 
-test("CA-R11 click, double click, pause, resume, return and end", TIMING, async ({ page, request }) => {
+test("CA-R11 click, double click, pause, resume, return and end", TIMING, async ({ page }) => {
     test.setTimeout(60_000);
-    await openA(page, request);
+    await openA(page);
 
     await goToBar(page, 2);
     await page.waitForTimeout(600);
@@ -83,10 +83,10 @@ test("CA-R11 click, double click, pause, resume, return and end", TIMING, async 
     await expect.poll(() => currentBarIndex(page)).toBe(0);
 });
 
-test("CA-R12 scrolling away keeps the music and the page until asked to follow", async ({ page, request }) => {
+test("CA-R12 scrolling away keeps the music and the page until asked to follow", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 420 });
     await page.addInitScript(() => localStorage.setItem("userSetting", JSON.stringify({ barsPerRow: 1 })));
-    await openA(page, request);
+    await openA(page);
     await page.keyboard.press("Space");
     await expect.poll(() => playerState(page)).toBe(1);
 
@@ -116,8 +116,8 @@ test("CA-R12 scrolling away keeps the music and the page until asked to follow",
     expect(await page.evaluate(() => window.events.slice(window.events.findIndex((e) => e.state === 1)).map((e) => e.state))).toEqual([1]);
 });
 
-test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", async ({ page, request }) => {
-    await openA(page, request);
+test("CA-R13 loop of one bar, edges by keyboard and pointer, and leaving it", async ({ page }) => {
+    await openA(page);
     await goToBar(page, 2);
     await page.keyboard.press("l");
     await expect.poll(() => range(page)).toEqual([2, 2]);
@@ -178,8 +178,8 @@ async function dragTo(page: Page, from: { x: number; y: number }, to: { x: numbe
     await page.mouse.up();
 }
 
-test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, request }) => {
-    await openA(page, request);
+test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page }) => {
+    await openA(page);
     const [from] = await noteTicks(page, 0, 2);
     const [, to] = await noteTicks(page, 1, 1);
     expect(from % 3840).toBeGreaterThan(0);
@@ -239,8 +239,8 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page, re
     await expect.poll(() => loopTicks(page)).toEqual(kept);
 });
 
-test("R14 returning to the start while playing counts and plays again", async ({ page, request }) => {
-    await openA(page, request);
+test("R14 returning to the start while playing counts and plays again", async ({ page }) => {
+    await openA(page);
     await goToBar(page, 2);
     await page.keyboard.press("l");
     await page.getByRole("button", { name: "Count in", exact: true }).click();
@@ -276,9 +276,9 @@ for (
         { name: "none", lapMode: "Don't count", expected: 0 },
     ]
 ) {
-    test(`CA-R14 two bars of lead-in, laps: ${name}`, TIMING, async ({ page, request }) => {
+    test(`CA-R14 two bars of lead-in, laps: ${name}`, TIMING, async ({ page }) => {
         test.setTimeout(60_000);
-        await openA(page, request);
+        await openA(page);
         await selectLoop(page, 5, 6);
         await setLeadIn(page, 2, lapMode);
         await expect(page.locator(".count-in-preview")).toContainText("6 clicks · 4 s · accent on 1, 4");
@@ -303,8 +303,8 @@ for (
     });
 }
 
-test("CA-R14 zero turns both off, cancel leaves nothing and resume does not count", async ({ page, request }) => {
-    await openA(page, request);
+test("CA-R14 zero turns both off, cancel leaves nothing and resume does not count", async ({ page }) => {
+    await openA(page);
     await selectLoop(page, 5, 6);
     await setLeadIn(page, 2);
     await page.keyboard.press("Escape");
@@ -336,12 +336,12 @@ test("CA-R14 zero turns both off, cancel leaves nothing and resume does not coun
     await page.keyboard.press("Space");
     await expect.poll(() => tickPosition(page)).toBeGreaterThan(paused + 200);
     expect(await clicks(page)).toEqual([]);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith("-countIn"))))).toContain('"bars":2');
+    await expect.poll(() => readStoredSong(page, findTabId("Patio de sal")).then((song) => song.practice.countIn?.bars)).toBe(2);
 });
 
-test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, async ({ page, request }) => {
+test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, async ({ page }) => {
     test.setTimeout(60_000);
-    const id = await openA(page, request);
+    const id = await openA(page);
     const tempo = page.locator(".tempo-value");
     await page.keyboard.press("v");
     await page.locator("#speed").fill("75");
@@ -379,9 +379,9 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, 
     expect(await page.evaluate(() => [0, 4].map((i) => window.api.score.masterBars[i].tempoAutomations[0].value))).toEqual([120, 90]);
 });
 
-test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per lap", TIMING, async ({ page, request }) => {
+test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per lap", TIMING, async ({ page }) => {
     test.setTimeout(60_000);
-    await openA(page, request);
+    await openA(page);
     await selectLoop(page, 5, 6);
     await setLeadIn(page, 1);
     await page.keyboard.press("Escape");
@@ -397,8 +397,8 @@ test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per
     expect(Math.abs(at[6] - at[0] - 16000)).toBeLessThan(500);
 });
 
-test("R15 R17 say why they are not available with a recording", async ({ page, request }) => {
-    await waitForDemoTab(request);
+test("R15 R17 say why they are not available with a recording", async ({ page }) => {
+    await seedLibrary(page);
     await openTab(page, `audio-${AUDIO_FILENAME}`);
     const metronome = page.getByRole("button", { name: "Metronome", exact: true });
     await expect(metronome).toHaveAttribute("aria-disabled", "true");
@@ -408,8 +408,8 @@ test("R15 R17 say why they are not available with a recording", async ({ page, r
     await expect(page.getByLabel("One semitone up")).toBeDisabled();
 });
 
-test("R17 transposes the sound only, and is kept", async ({ page, request }) => {
-    const id = await openA(page, request);
+test("R17 transposes the sound only, and is kept", async ({ page }) => {
+    const id = await openA(page);
     await page.evaluate(() => {
         window.pitches = [];
         const original = window.api.changeTrackTranspositionPitch.bind(window.api);
@@ -424,10 +424,10 @@ test("R17 transposes the sound only, and is kept", async ({ page, request }) => 
     await expect(page.locator("#transpose")).toHaveValue("+2");
 });
 
-test("R22 bars per line and audio delay are remembered, the delay outside the shared settings", async ({ page, request }) => {
+test("R22 bars per line and audio delay are remembered, the delay outside the shared settings", async ({ page }) => {
     await page.goto("/settings");
     await page.locator("#barsPerRow").selectOption("3");
-    await openA(page, request);
+    await openA(page);
     expect(await page.evaluate(() => window.api.boundsLookup.staffSystems.map((s) => s.bars.length))).toEqual([3, 3]);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.locator("#audioLatency").fill("40");
@@ -438,8 +438,8 @@ test("R22 bars per line and audio delay are remembered, the delay outside the sh
     await expect.poll(() => playerState(page)).toBe(1);
 });
 
-test("B4 N04 fields keep their keys, controls work with the keyboard and a click does not steal Space", async ({ page, request }) => {
-    await openA(page, request);
+test("B4 N04 fields keep their keys, controls work with the keyboard and a click does not steal Space", async ({ page }) => {
+    await openA(page);
     await page.keyboard.press("v");
     await page.locator("#speed").focus();
     await page.keyboard.press("Space");
@@ -464,8 +464,8 @@ test("B4 N04 fields keep their keys, controls work with the keyboard and a click
     await expect(page.getByRole("button", { name: "Metronome", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("B3 the track list shows the applied volume when opened again", async ({ page, request }) => {
-    await openA(page, request);
+test("B3 the track list shows the applied volume when opened again", async ({ page }) => {
+    await openA(page);
     // While playing, the page is drawn again and must not wipe out what is typed
     await page.keyboard.press("Space");
     await expect.poll(() => playerState(page)).toBe(1);
@@ -480,8 +480,8 @@ test("B3 the track list shows the applied volume when opened again", async ({ pa
     await expect(page.getByLabel("Volume of Bajo")).toHaveValue("25");
 });
 
-test("R14 a lap counts with a recording too", async ({ page, request }) => {
-    await openA(page, request);
+test("R14 a lap counts with a recording too", async ({ page }) => {
+    await openA(page);
     await openTab(page, `audio-${AUDIO_FILENAME}`);
     await page.evaluate(() => {
         const bars = window.api.score.masterBars;
@@ -489,7 +489,7 @@ test("R14 a lap counts with a recording too", async ({ page, request }) => {
     });
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     await page.evaluate(() => (window.clicks.length = 0));
-    if (!(await page.evaluate(() => localStorage.getItem("tab-1-isLooping") === "true"))) {
+    if (!(await readStoredSong(page, TAB_ID)).practice.isLooping) {
         await page.getByRole("button", { name: "Loop", exact: true }).click();
     }
     await page.keyboard.press("Space");
@@ -502,8 +502,8 @@ test("R14 a lap counts with a recording too", async ({ page, request }) => {
 });
 
 for (const audio of ["synth", `audio-${AUDIO_FILENAME}`]) {
-    test(`R11 a song opens where it was left, in sight: ${audio.split("-")[0]}`, async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test(`R11 a song opens where it was left, in sight: ${audio.split("-")[0]}`, async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, audio);
         if (audio !== "synth") await waitForAudioReady(page);
         // The keys answer a moment after the score is there
@@ -530,8 +530,8 @@ for (const audio of ["synth", `audio-${AUDIO_FILENAME}`]) {
     });
 }
 
-test("R58 the metronome divides the beat and can leave the new bar unaccented, and it is kept", async ({ page, request }) => {
-    await openA(page, request);
+test("R58 the metronome divides the beat and can leave the new bar unaccented, and it is kept", async ({ page }) => {
+    await openA(page);
     await page.evaluate(() => {
         window.ticks = [];
         // alphaTab's type of metronome events
@@ -557,7 +557,7 @@ test("R58 the metronome divides the beat and can leave the new bar unaccented, a
     const steps = new Set(ticks.slice(1, 9).map((tick, i) => tick - ticks[i]));
     expect([...steps]).toEqual([Math.round(beat / 3)]);
 
-    await openTab(page, "synth", await findTabId(request, "Patio de sal"));
+    await openTab(page, "synth", findTabId("Patio de sal"));
     await page.keyboard.press("Shift+N");
     await expect(page.getByRole("button", { name: "Triplets", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: /^Accent each new bar/ })).toHaveAttribute("aria-pressed", "false");

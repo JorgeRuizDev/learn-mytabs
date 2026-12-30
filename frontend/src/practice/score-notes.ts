@@ -1,6 +1,6 @@
 /** What a score says that can be looked for in a recording: every note for the sync, and one track in detail for its bends. */
 import type { model } from "@coderline/alphatab";
-import type { Event } from "../../../pitch-analyzer/pitch.ts";
+import type { Event } from "./pitch.ts";
 import type { BarMap, PlayedBar } from "./bar-map.ts";
 import { beatTicks, writtenClock } from "./media-map.ts";
 

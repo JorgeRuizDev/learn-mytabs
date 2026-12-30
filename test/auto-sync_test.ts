@@ -1,7 +1,7 @@
 // What is listened to in order to sync a recording, and the marks that come out of it.
 import { assert, assertAlmostEquals, assertEquals, assertRejects } from "jsr:@std/assert@^1.0.17";
-import { formatRoute, resolveMarks } from "../backend/sync-map.ts";
-import type { FoundBeat, Piece } from "../pitch-analyzer/pitch.ts";
+import { formatRoute, resolveMarks } from "../frontend/src/practice/sync-map.ts";
+import type { FoundBeat, Piece } from "../frontend/src/practice/pitch.ts";
 import { autoSync, marksOf } from "../frontend/src/practice/auto-sync.ts";
 import { BarMap, routeOf } from "../frontend/src/practice/bar-map.ts";
 import { MediaMap } from "../frontend/src/practice/media-map.ts";

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent, markRaw, type PropType } from "vue";
 import type { model } from "@coderline/alphatab";
-import { resolveMarks, type SyncMark } from "../../../backend/sync-map.ts";
+import { resolveMarks, type SyncMark } from "../practice/sync-map.ts";
 import { autoSync, type Heard, type Listener } from "../practice/auto-sync.ts";
 import { type BarMap, routeOf, type TickRange } from "../practice/bar-map.ts";
 import { halve } from "../practice/decimate.ts";

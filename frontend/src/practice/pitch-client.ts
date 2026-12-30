@@ -1,5 +1,5 @@
 /** Runs the pitch analyzer out of the page, so that the video and the score go on. */
-import type { Event, FoundBeat, Note, Piece, Report } from "../../../pitch-analyzer/pitch.ts";
+import type { Event, FoundBeat, Note, Piece, Report } from "./pitch.ts";
 import type { PitchRequest } from "./pitch-worker.ts";
 
 type Request = PitchRequest extends infer R ? R extends PitchRequest ? Omit<R, "id"> : never : never;

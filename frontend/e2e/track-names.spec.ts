@@ -1,16 +1,16 @@
 import { expect, test } from "./fixtures.ts";
-import { findBackingTrackTabId, openTab, waitForDemoTab } from "./helpers.ts";
+import { findTabId, openTab, seedLibrary } from "./helpers.ts";
 
 test.describe("track names", () => {
-    test("uses GP long names, falls back for short/no name", async ({ page, request }) => {
-        await waitForDemoTab(request);
-        const tabId = await findBackingTrackTabId(request);
+    test("uses GP long names, falls back for short/no name", async ({ page }) => {
+        await seedLibrary(page);
+        const tabId = findTabId("Backing Track Test");
         await openTab(page, "synth", tabId);
 
         await page.click(".track-selector .button");
         const names = (
             await page.locator(".track-list .track .name").allTextContents()
-        ).map((n) => n.trim()).slice(1); // After the volume of all of them
+        ).map((n) => n.trim()).slice(1, -1); // Between the volume of all of them and the guide of cues
 
         expect(names).toHaveLength(3);
         // Track 0: long name from the GP file wins

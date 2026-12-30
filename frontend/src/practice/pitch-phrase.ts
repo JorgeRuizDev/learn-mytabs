@@ -1,4 +1,4 @@
-import { hop, type Note, type Report } from "../../../pitch-analyzer/pitch.ts";
+import { hop, type Note, type Report } from "./pitch.ts";
 import { Measurer } from "./pitch-measure.ts";
 import { realign } from "./realign.ts";
 import { bestReport } from "./expression.ts";

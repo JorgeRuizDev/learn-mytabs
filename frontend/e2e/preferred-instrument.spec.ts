@@ -1,8 +1,12 @@
 import { expect, test } from "./fixtures.ts";
-import { openTab, waitForDemoTab } from "./helpers.ts";
+import { editStoredSong, openTab, readStoredSong, seedLibrary, TAB_ID } from "./helpers.ts";
 
+/** The track the song keeps, as text, or null */
 async function savedTrackID(page): Promise<string | null> {
-    return page.evaluate(() => localStorage.getItem("tab-1-trackID"));
+    // The page saves it a moment after it shows the track
+    await page.waitForTimeout(200);
+    const id = (await readStoredSong(page, TAB_ID)).practice.trackID;
+    return id === undefined ? null : String(id);
 }
 
 async function preferredTrackIndex(page, min: number, max: number): Promise<number> {
@@ -16,10 +20,6 @@ async function preferredTrackIndex(page, min: number, max: number): Promise<numb
 }
 
 test.describe("preferred instrument", () => {
-    test.beforeEach(async ({ request }) => {
-        await waitForDemoTab(request);
-    });
-
     test("bass preference selects the first bass track when nothing is saved", async ({ page }) => {
         await page.addInitScript(() => {
             localStorage.setItem("userSetting", JSON.stringify({ preferredInstrument: "bass" }));
@@ -47,8 +47,9 @@ test.describe("preferred instrument", () => {
     test("a saved track is respected even with a bass preference", async ({ page }) => {
         await page.addInitScript(() => {
             localStorage.setItem("userSetting", JSON.stringify({ preferredInstrument: "bass" }));
-            localStorage.setItem("tab-1-trackID", "0");
         });
+        await seedLibrary(page);
+        await editStoredSong(page, TAB_ID, (data) => (data.practice.trackID = 0));
         await openTab(page, "synth");
 
         expect(await savedTrackID(page)).toBe("0");

@@ -1,17 +1,15 @@
 <script>
-import { ActionBuffer, baseURL, checkFetch, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../app.js";
+import { ActionBuffer, convertAlphaTexSyncPoint, findPreferredTrack, generalError, getSetting, isFirefox, releaseWakeLock, requestWakeLock } from "../app.js";
 import { defineComponent, markRaw } from "vue";
 import { notify } from "@kyvg/vue3-notification";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { editSong, recordAccess, serverMode } from "../library/store.ts";
+import { editSong, recordAccess } from "../library/store.ts";
 import { inspectScore } from "../import-tab.ts";
 import { checkClip, editableFields, openLocal, saveFile, saveGpc, saveLocalSync } from "../library/files.ts";
-import { isLoggedIn } from "../auth-client.js";
-import { connectSocketIO } from "../socket.ts";
 import { getKeySignature } from "../util.ts";
 import { clickClock, countIn, planCountIn, readCountIn, resolveCountInBars, setCountInLevel, setGuideLevel } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
-import { firstChangedBar, formatMarks, formatRoute, MIN_MARKS, parseMarks, resolveMarks } from "../../../backend/sync-map.ts";
+import { firstChangedBar, formatMarks, formatRoute, MIN_MARKS, parseMarks, resolveMarks } from "../practice/sync-map.ts";
 import { readLastPractice, saveLastPractice } from "../library/last-practice.ts";
 import { readPreview } from "../practice/preview.ts";
 import { BarMap, loopLabel, readBarMap, routeOf } from "../practice/bar-map.ts";
@@ -101,7 +99,6 @@ export default defineComponent({
     /**
      * @type {SocketIOClient.Socket}
      */
-    socket: null,
 
     /**
      * @type {alphaTab.AlphaTabApi}
@@ -170,8 +167,6 @@ export default defineComponent({
     },
     data() {
         return {
-            isLoggedIn: false,
-            serverMode,
             pendingRange: null,
             // Where the cursor was the last time, until the musician moves it or plays
             openPlace: null,
@@ -336,7 +331,7 @@ export default defineComponent({
                     return;
                 }
                 // E goes to writing the score, as it comes back from it (02 bis)
-                if (!this.writing && !serverMode && e.code === "KeyE" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !isTextField(e.target) && !e.repeat) {
+                if (!this.writing && e.code === "KeyE" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !isTextField(e.target) && !e.repeat) {
                     e.preventDefault();
                     this.$router.push(`/tab/${this.tabID}/write`);
                     return;
@@ -420,7 +415,6 @@ export default defineComponent({
 
         /** Bends as played, by track. Null where they cannot be kept. */
         expression() {
-            if (serverMode) return null;
             return this.editor?.draft.expression ?? this.tab.practice?.expression ?? [];
         },
 
@@ -467,7 +461,7 @@ export default defineComponent({
                 compact: !!this.setting.toolbarAutoHide,
                 video: this.isVideo,
                 countInLaps: this.countInLaps,
-                hasCues: !serverMode && this.ready,
+                hasCues: this.ready,
                 cues: !!this.tab.cues?.length && !this.mixer.isGuideMuted,
                 cueCount: this.tab.cues?.length ?? 0,
                 strumming: this.isStrumVisible,
@@ -483,7 +477,7 @@ export default defineComponent({
         },
 
         hasSyncOffset() {
-            return this.syncMethod === "simple" && this.isLoggedIn && this.setting.showSyncOffset;
+            return this.syncMethod === "simple" && this.setting.showSyncOffset;
         },
 
         /** Selected bars, zero-based and both included, with the notes where they start and end */
@@ -674,12 +668,7 @@ export default defineComponent({
                 return;
             }
             const { enabled, ...options } = settings;
-            if (!serverMode) {
-                this.savePractice({ enableCountIn: enabled, countIn: options });
-            } else {
-                this.setConfig("enableCountIn", enabled);
-                this.setConfig("countIn", options);
-            }
+            this.savePractice({ enableCountIn: enabled, countIn: options });
             this.applyLooping();
             if (this.isCountingIn) {
                 this.countInNotice = "The change applies from the next lead-in";
@@ -707,8 +696,7 @@ export default defineComponent({
                 return;
             }
             this.applyLooping();
-            if (!serverMode) this.savePractice({ isLooping: this.isLooping, range: this.pendingRange ?? this.currentLoopBars() });
-            else this.setConfig("isLooping", this.isLooping);
+            this.savePractice({ isLooping: this.isLooping, range: this.pendingRange ?? this.currentLoopBars() });
         },
 
         speed(newVal) {
@@ -789,38 +777,33 @@ export default defineComponent({
     async mounted() {
         window.addEventListener("scroll", this.songScroll, { passive: true });
         this.observeSongHeader();
-        this.isLoggedIn = await isLoggedIn();
         this.setting = getSetting();
         this.tabID = this.$route.params.id;
         const origin = history.state?.back;
-        if (!serverMode) {
-            const order = readOrder();
-            const isFromLibrary = origin && this.$router.resolve(origin).meta.library;
-            // Going from a song to the next one does not lose the view they come from
-            this.libraryPath = isFromLibrary ? origin : origin?.startsWith("/tab/") ? order.path : "/";
-            this.neighbors = neighbors(order, this.tabID);
-        }
+        const order = readOrder();
+        const isFromLibrary = origin && this.$router.resolve(origin).meta.library;
+        // Going from a song to the next one does not lose the view they come from
+        this.libraryPath = isFromLibrary ? origin : origin?.startsWith("/tab/") ? order.path : "/";
+        this.neighbors = neighbors(order, this.tabID);
         const urlParams = new URLSearchParams(window.location.search);
 
         try {
-            if (!serverMode) {
-                const local = await openLocal(this.tabID);
-                if (this._isLeaving) return local.dispose();
-                this.tab = local.tab;
-                this.audioList = local.audioList;
-                this.youtubeList = local.youtubeList;
-                this.dispose = local.dispose;
-                this.clips = local.clips;
-                if (this.editing) {
-                    this.editor = new EditorSession(this.tabID, editableFields(this.tab));
-                    this.section = editorSection(this.tabID, this.$route.query.section);
-                    this.youtubeList = this.editor.draft.youtube;
-                    window.addEventListener("beforeunload", this.checkUnsaved);
-                }
-                this.scoreURL = URL.createObjectURL(local.score);
-                this.pendingRange = this.editing ? null : this.tab.practice.range;
-                await recordAccess(this.tabID);
+            const local = await openLocal(this.tabID);
+            if (this._isLeaving) return local.dispose();
+            this.tab = local.tab;
+            this.audioList = local.audioList;
+            this.youtubeList = local.youtubeList;
+            this.dispose = local.dispose;
+            this.clips = local.clips;
+            if (this.editing) {
+                this.editor = new EditorSession(this.tabID, editableFields(this.tab));
+                this.section = editorSection(this.tabID, this.$route.query.section);
+                this.youtubeList = this.editor.draft.youtube;
+                window.addEventListener("beforeunload", this.checkUnsaved);
             }
+            this.scoreURL = URL.createObjectURL(local.score);
+            this.pendingRange = this.editing ? null : this.tab.practice.range;
+            await recordAccess(this.tabID);
             this.openPlace = this.editing || this.writing ? null : readLastPractice(this.tabID)?.place ?? null;
             // Override trackID if provided in URL
             let requested;
@@ -859,11 +842,6 @@ export default defineComponent({
             });
         }
 
-        // The page may have been left while loading
-        if (!this._isLeaving && serverMode) {
-            await this.initSocketIO();
-        }
-
         console.log("Mounted");
     },
     async beforeRouteLeave() {
@@ -888,8 +866,6 @@ export default defineComponent({
         window.removeEventListener("pointerdown", this.wakeClock);
         this.closeKeepAwakeContext();
         clickClock.keepAwake("music", false);
-
-        this.socket?.disconnect();
     },
     methods: {
         /** The tuner starts on the tuning of the track that is shown */
@@ -930,39 +906,8 @@ export default defineComponent({
             await Promise.all(["400", "700"].map((weight) => document.fonts.load(`${weight} 15px "Archivo Variable"`))).catch(console.warn);
             if (this._isLeaving) return;
 
-            if (!serverMode) {
-                const track = await this.initContainer(null, trackID);
-                this.setConfig("trackID", track);
-                return;
-            }
-            const res = await fetch(baseURL + `/api/tab/${this.tabID}`, {
-                credentials: "include",
-            });
-
-            try {
-                await checkFetch(res);
-            } catch (e) {
-                if (e.message === "Not logged in") {
-                    this.$router.push("/login");
-                    return;
-                } else {
-                    throw e;
-                }
-            }
-
-            const data = await res.json();
-            if (data.tab) {
-                this.tab = data.tab;
-                this.youtubeList = data.youtubeList;
-                this.audioList = data.audioList;
-            }
-
-            const tempToken = await this.getTempToken();
-
-            // Requested trackID may be invalid, so we need to get the actual trackID used
-            trackID = await this.initContainer(tempToken, trackID);
-
-            this.setConfig("trackID", trackID);
+            const track = await this.initContainer(trackID);
+            this.setConfig("trackID", track);
         },
 
         toggleCountIn() {
@@ -2000,7 +1945,7 @@ export default defineComponent({
 
         applySync(media) {
             if (media.syncMethod === "advanced") {
-                if (!serverMode && this.isVideo && !media.route) {
+                if (this.isVideo && !media.route) {
                     const { marks, problems } = resolveMarks(parseMarks(media.advancedSync).marks, routeOf(this.getBarMap()));
                     if (!marks.length) return this.simpleSync(media.simpleSync);
                     return this.advancedSync(formatMarks(problems.length ? marks.slice(0, 1) : marks));
@@ -2030,7 +1975,7 @@ export default defineComponent({
             } else {
                 marks = parseMarks(media.advancedSync).marks;
                 if (media.route === undefined) {
-                    this.syncReason = !serverMode && this.isVideo
+                    this.syncReason = this.isVideo
                         ? "The metronome needs two or more marks in playback order."
                         : "Check the sync marks and confirm them to use the metronome, in Audio, Sync marks.";
                 } else {
@@ -2524,31 +2469,11 @@ export default defineComponent({
             this.restart();
         },
 
-        getFileURL(tempToken) {
-            if (!serverMode) return this.scoreURL;
-            return baseURL + `/api/tab/${this.tabID}/file?tempToken=${tempToken}`;
-        },
-
-        async getTempToken() {
-            const fileURL = baseURL + `/api/tab/${this.tabID}/temp-token`;
-
-            // fetch the file as array buffer
-            const response = await fetch(fileURL, {
-                credentials: "include",
-            });
-
-            if (!response.ok) {
-                throw new Error("Failed to get get temp token");
-            }
-            return (await response.json()).token;
-        },
-
         /**
-         * @param tempToken
-         * @param trackID
-         * @returns {Promise<number>} The actual trackID used
+         * @param trackID Wanted track; it may not exist
+         * @returns {Promise<number>} The track that is shown
          */
-        initContainer(tempToken, trackID) {
+        initContainer(trackID) {
             return new Promise((resolve, reject) => {
                 if (this.api) {
                     this.destroyContainer();
@@ -2574,7 +2499,7 @@ export default defineComponent({
                         },
                     },
                     core: {
-                        file: this.getFileURL(tempToken),
+                        file: this.scoreURL,
                         //tracks: [trackID],
                         fontDirectory: "/font/",
                         engine: "html5",
@@ -2636,7 +2561,7 @@ export default defineComponent({
                 }
 
                 this.transport = this.createTransport();
-                if (!serverMode) {
+                {
                     this.guide = this.createGuide();
                     this.guide.setCues(this.tab.cues);
                     this.cueMarks = setupCueMarks(this.$refs.bassTabContainer, this.api);
@@ -2675,7 +2600,7 @@ export default defineComponent({
                     this._lastLoop = this.currentLoopBars() ?? this._lastLoop;
                     this.mediaClick?.setRange(this.api.playbackRange);
                     this.refreshGuide();
-                    if (!serverMode && this.ready && !this.savedPlaybackRange && !this.pendingRange) {
+                    if (this.ready && !this.savedPlaybackRange && !this.pendingRange) {
                         this.setConfig("range", this.currentLoopBars());
                     }
                 });
@@ -3038,8 +2963,8 @@ export default defineComponent({
             // traverse hierarchy and apply colors as desired
             for (const track of score.tracks) {
                 for (const staff of track.staves) {
-                    // Coloring 5string bass line for louis-bass-v
-                    if (this.setting.noteColor === "louis-bass-v" && staff.stringTuning.tunings.length === 5) {
+                    // The five-string scheme colours the lines of a bass with five strings
+                    if (this.setting.noteColor === "five-string" && staff.stringTuning.tunings.length === 5) {
                         stringColors = {
                             1: alphaTab.model.Color.fromJson("#b1da68"),
                             2: alphaTab.model.Color.fromJson("#bf3732"),
@@ -3095,48 +3020,6 @@ export default defineComponent({
             }
         },
 
-        async initSocketIO() {
-            if (this.socket) {
-                this.socket.disconnect();
-                this.socket = null;
-            }
-            this.socket = connectSocketIO();
-
-            this.socket.on("connect", () => {
-                console.log("Connected to server");
-            });
-
-            this.socket.on("disconnect", () => {
-                console.log("Disconnected from server");
-            });
-
-            // Play
-            this.socket.on("play", () => {
-                this.play();
-            });
-
-            // Pause
-            this.socket.on("pause", () => {
-                this.pause();
-            });
-
-            // Seek
-            this.socket.on("seek", (time) => {
-                if (!this.api) {
-                    return;
-                }
-                const diff = Math.abs(this.api.timePosition - time);
-                console.log(this.api.timePosition, time, diff);
-                if (diff < 100) {
-                    return;
-                }
-                this.api.timePosition = time;
-            });
-
-            this.socket.on("no-audio", () => {
-                this.currentAudio = "none";
-            });
-        },
 
         async audioYoutube(videoID) {
             this.selectedNote = null;
@@ -3175,7 +3058,7 @@ export default defineComponent({
             const audioPlayer = this.$refs.audioPlayer;
             this.audioSource ??= new AudioSource(audioPlayer, this.mediaEvents());
             await this.attachMedia(this.audioSource, audio, () => {
-                this.audioSource.open(audio.url ?? baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(filename)}`, this.api.playbackSpeed);
+                this.audioSource.open(audio.url, this.api.playbackSpeed);
 
                 // Switching in an external audio element resets it to position 0,
                 // which drags the cursor to the first bar. If a playback range is
@@ -3513,7 +3396,7 @@ export default defineComponent({
         },
 
         setPanel(panel) {
-            if (!serverMode && ["cues", "strum", "sync"].includes(panel) && (panel !== "sync" || this.isVideo)) {
+            if (["cues", "strum", "sync"].includes(panel) && (panel !== "sync" || this.isVideo)) {
                 return this.edit({ cues: "cues", strum: "strumming", sync: "youtube" }[panel]);
             }
             if (this.panel === "sync" && panel !== "sync") this.stopPreview();
@@ -3533,7 +3416,7 @@ export default defineComponent({
             const path = `/tab/${this.tabID}/edit`;
             const query = section ? { section } : {};
             if (section === "youtube" && this.isVideo) query.video = this.currentAudio.slice(8);
-            this.$router.push(serverMode ? path + "/info" : { path, query });
+            this.$router.push({ path, query });
         },
 
         hasBackingTrack() {
@@ -3541,8 +3424,7 @@ export default defineComponent({
         },
 
         setConfig(key, value) {
-            if (!serverMode) return this.savePractice({ [key]: value });
-            localStorage.setItem(`tab-${this.tabID}-${key}`, JSON.stringify(value));
+            return this.savePractice({ [key]: value });
         },
 
         savePractice(changes) {
@@ -3553,36 +3435,12 @@ export default defineComponent({
             editSong(this.tabID, (data) => Object.assign(data.practice, patch)).catch(generalError);
         },
         getConfig(key, defaultValue) {
-            if (!serverMode) return this.tab.practice[key] ?? defaultValue;
-            const value = localStorage.getItem(`tab-${this.tabID}-${key}`);
-            if (value === null) {
-                return defaultValue;
-            }
-            return JSON.parse(value);
+            return this.tab.practice[key] ?? defaultValue;
         },
 
         async saveYoutube() {
-            let res;
             try {
-                if (!serverMode) {
-                    await saveLocalSync(this.tabID, this.youtube);
-                    return true;
-                }
-                res = await fetch(baseURL + `/api/tab/${this.tabID}/youtube/${this.youtube.videoID}`, {
-                    method: "POST",
-                    credentials: "include",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        syncMethod: this.youtube.syncMethod,
-                        simpleSync: this.youtube.simpleSync,
-                        advancedSync: this.youtube.advancedSync,
-                        route: this.youtube.syncMethod === "advanced" ? this.youtube.route : undefined,
-                    }),
-                });
-
-                await checkFetch(res);
+                await saveLocalSync(this.tabID, this.youtube);
                 return true;
             } catch (e) {
                 generalError(e);
@@ -3591,27 +3449,8 @@ export default defineComponent({
         },
 
         async saveAudio() {
-            let res;
             try {
-                if (!serverMode) {
-                    await saveLocalSync(this.tabID, this.audio);
-                    return true;
-                }
-                res = await fetch(baseURL + `/api/tab/${this.tabID}/audio/${encodeURIComponent(this.audio.filename)}`, {
-                    method: "POST",
-                    credentials: "include",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        syncMethod: this.audio.syncMethod,
-                        simpleSync: this.audio.simpleSync,
-                        advancedSync: this.audio.advancedSync,
-                        route: this.audio.syncMethod === "advanced" ? this.audio.route : undefined,
-                    }),
-                });
-
-                await checkFetch(res);
+                await saveLocalSync(this.tabID, this.audio);
                 return true;
             } catch (e) {
                 generalError(e);
@@ -3688,7 +3527,7 @@ export default defineComponent({
                 <div class="names">
                     <h1>{{ tab.title }}</h1>
                     <h2 v-if="tab.artist || tab.arrangement">
-                        <router-link v-if="!serverMode && tab.artist" :to="{ name: 'artist', params: { artist: tab.artist } }">{{ tab.artist }}</router-link>
+                        <router-link v-if="tab.artist" :to="{ name: 'artist', params: { artist: tab.artist } }">{{ tab.artist }}</router-link>
                         <template v-else>{{ tab.artist }}</template>
                         <span v-if="tab.arrangement">{{ tab.artist ? " · " : "" }}{{ tab.arrangement }}</span>
                     </h2>
@@ -3696,24 +3535,20 @@ export default defineComponent({
                 </div>
                 <!-- Compressed, it keeps what is used while playing; the rest comes back when scrolling up -->
                 <div class="song-actions" v-if="ready">
-                    <template v-if="!serverMode">
-                        <button type="button" :aria-pressed="!!tab.fav" aria-label="Favorite"
-                            @click="toggleFavorite()"><font-awesome-icon :icon='[tab.fav ? "fas" : "far", "star"]' /> <span>Favorite</span></button>
-                        <button type="button" class="secondary" aria-label="Lists" @click="isChoosingLists = true"><font-awesome-icon icon="list" /> <span>Lists</span></button>
-                    </template>
-                    <button type="button" class="secondary" v-if="isLoggedIn" aria-label="Sync and video" title="Edit the video, the sync with the score and the cues"
+                    <button type="button" :aria-pressed="!!tab.fav" aria-label="Favorite"
+                        @click="toggleFavorite()"><font-awesome-icon :icon='[tab.fav ? "fas" : "far", "star"]' /> <span>Favorite</span></button>
+                    <button type="button" class="secondary" aria-label="Lists" @click="isChoosingLists = true"><font-awesome-icon icon="list" /> <span>Lists</span></button>
+                    <button type="button" class="secondary" aria-label="Sync and video" title="Edit the video, the sync with the score and the cues"
                         @click="edit()"><font-awesome-icon icon="stopwatch" /> <span>Sync & video</span></button>
-                    <router-link v-if="!serverMode && !writing" class="secondary" :to="`/tab/${tabID}/write`" aria-label="Score"
+                    <router-link v-if="!writing" class="secondary" :to="`/tab/${tabID}/write`" aria-label="Score"
                         title="Write notes and rhythm in the score file"><font-awesome-icon icon="guitar" /> <span>Score</span></router-link>
                     <router-link v-if="writing" class="secondary" :to="`/tab/${tabID}`" aria-label="Back to rehearsal"
                         title="Back to rehearsal, keeping the draft (E)"><font-awesome-icon icon="play" /> <span>Rehearse</span></router-link>
-                    <template v-if="!serverMode">
-                        <router-link class="secondary" :to="`/tab/${tabID}/edit/info`" title="Title, artist, arrangement and the other details">Details</router-link>
-                        <button type="button" class="secondary" aria-label="Export" @click="openExport()"><font-awesome-icon icon="arrow-up-from-bracket" /> <span>Export</span></button>
-                        <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`"
-                            aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
-                        <router-link v-if="neighbors.next" :to="`/tab/${neighbors.next}`" aria-label="Next song"><span>Next</span> <font-awesome-icon icon="chevron-right" /></router-link>
-                    </template>
+                    <router-link class="secondary" :to="`/tab/${tabID}/edit/info`" title="Title, artist, arrangement and the other details">Details</router-link>
+                    <button type="button" class="secondary" aria-label="Export" @click="openExport()"><font-awesome-icon icon="arrow-up-from-bracket" /> <span>Export</span></button>
+                    <router-link v-if="neighbors.previous" :to="`/tab/${neighbors.previous}`"
+                        aria-label="Previous song"><font-awesome-icon icon="chevron-left" /> <span>Previous</span></router-link>
+                    <router-link v-if="neighbors.next" :to="`/tab/${neighbors.next}`" aria-label="Next song"><span>Next</span> <font-awesome-icon icon="chevron-right" /></router-link>
                     <button type="button" class="compact-only" :aria-expanded='panel === "settings"' aria-label="Settings"
                         @click='setPanel(panel === "settings" ? null : "settings")'><font-awesome-icon icon="gear" /></button>
                 </div>
@@ -3724,7 +3559,7 @@ export default defineComponent({
                 :has-strings="hasStrings"
                 :keyboard-staves="keyboardStaves"
                 :latency="audioLatency"
-                :has-cues="!serverMode"
+                :has-cues="true"
                 :sound="`${tracks[selectedTrack].name}: ${tracks[selectedTrack].instrument} · Sonivox ${soundingPreset}`"
                 :drum-hits="drumHits"
                 :written-route="writtenRoute"
@@ -3768,7 +3603,7 @@ export default defineComponent({
 
         <ExportDialog v-if="isExporting" :id="tabID" @close="isExporting = false" />
 
-        <CueBanner v-if="!editing && !serverMode && ready" :cues="shownCues" :tracks="tracks" :visible="isGuideVisible" />
+        <CueBanner v-if="!editing && ready" :cues="shownCues" :tracks="tracks" :visible="isGuideVisible" />
 
         <ListsDialog v-if="isChoosingLists" :id="tabID" :name="tab.title" @close="isChoosingLists = false" />
 
@@ -3832,7 +3667,7 @@ export default defineComponent({
                         :get-range="currentRange"
                         :latency="audioLatency"
                         :notes-of="notesOf"
-                        :can-measure="!serverMode && !!editableMedia"
+                        :can-measure="!!editableMedia"
                         @measure='setPanel("sync")'
                         @close="isPitchVisible = false"
                     />
@@ -3977,7 +3812,7 @@ export default defineComponent({
                 :mixer="mixer"
                 :master="masterVolume"
                 :master-muted="isMasterMuted"
-                :has-guide="!serverMode"
+                :has-guide="true"
                 v-model:transpose="transpose"
                 :blocked="synthOnlyReason"
                 @speed="setSpeed"
@@ -4056,7 +3891,7 @@ export default defineComponent({
                 @change="changeMix"
                 @update:master="setMaster"
                 @toggle-master-mute="toggleMasterMute"
-                :has-guide="!serverMode"
+                :has-guide="true"
                 v-model:guide-visible="isGuideVisible"
                 @edit-cues='setPanel("cues")'
                 @export-mix="exportMix()"
@@ -4105,14 +3940,11 @@ export default defineComponent({
                     <div class="name">No Audio (Mute)</div>
                 </button>
 
-                <button type="button" class="btn btn-secondary ms-4 mt-3" v-if="isLoggedIn && editableMedia && !mediaProblem?.isFatal" @click="openSyncEditor()">Sync marks…</button>
+                <button type="button" class="btn btn-secondary ms-4 mt-3" v-if="editableMedia && !mediaProblem?.isFatal" @click="openSyncEditor()">Sync marks…</button>
 
-                <div class="ms-4 me-4 mt-3 mb-3" v-if="isLoggedIn">
-                    <router-link v-if="serverMode" :to="`/tab/${tab.id}/edit/audio`">Add Youtube or Audio File...</router-link>
-                    <template v-else>
-                        <router-link :to="`/tab/${tab.id}/edit?section=youtube`">Add YouTube video</router-link>
-                        <router-link class="ms-3" :to="`/tab/${tab.id}/edit/audio`">Audio files</router-link>
-                    </template>
+                <div class="ms-4 me-4 mt-3 mb-3">
+                    <router-link :to="`/tab/${tab.id}/edit?section=youtube`">Add YouTube video</router-link>
+                    <router-link class="ms-3" :to="`/tab/${tab.id}/edit/audio`">Audio files</router-link>
                 </div>
             </div>
         </RehearsalBar>

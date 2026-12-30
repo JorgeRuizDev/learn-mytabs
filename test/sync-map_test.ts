@@ -1,6 +1,6 @@
 // Marks between a score and a recording (R39, R54), without audio or a browser.
 import { assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
-import { checkConfirmedSync, firstChangedBar, formatMarks, formatRoute, parseMarks, parseRoute, resolveMarks, type RouteBar } from "../backend/sync-map.ts";
+import { checkConfirmedSync, firstChangedBar, formatMarks, formatRoute, parseMarks, parseRoute, resolveMarks, type RouteBar } from "../frontend/src/practice/sync-map.ts";
 import { BarMap, routeOf } from "../frontend/src/practice/bar-map.ts";
 import { markWindow, MediaMap, videoCueTimeline } from "../frontend/src/practice/media-map.ts";
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
-import { MIN_MARKS, parseMarks, resolveMarks, type StoredSync, type SyncMark } from "../../../backend/sync-map.ts";
+import { MIN_MARKS, parseMarks, resolveMarks, type StoredSync, type SyncMark } from "../practice/sync-map.ts";
 import { type BarMap, routeOf } from "../practice/bar-map.ts";
 import type { model } from "@coderline/alphatab";
 import { barOfMark, beatTicks } from "../practice/media-map.ts";

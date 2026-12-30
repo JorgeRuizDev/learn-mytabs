@@ -1,5 +1,5 @@
 import { assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
-import { analyze, type Note } from "./pitch.ts";
+import { analyze, type Note } from "../frontend/src/practice/pitch.ts";
 
 const file = new URL(Deno.env.get("PITCH_WASM") ?? "./target/wasm32-unknown-unknown/release/pitch_analyzer.wasm", import.meta.url);
 const built = await Deno.stat(file).then(() => true, () => false);

@@ -1,109 +1,53 @@
-<script>
-import { defineComponent } from "vue";
-import { parseMarks } from "../../../backend/sync-map.ts";
+<script setup lang="ts">
+import { computed } from "vue";
+import { parseMarks } from "../practice/sync-map.ts";
 
-export default defineComponent({
-    props: {
-        syncMethod: {
-            type: String,
-            default: null,
-        },
-        simpleSync: {
-            type: Number,
-            default: 0,
-        },
-        advancedSync: {
-            type: String,
-            default: "",
-        },
-    },
-    emits: ["update:syncMethod", "update:simpleSync", "update:advancedSync"],
-    data() {
-        return {
-            syncMethodInternal: null,
-            simpleSyncInternal: 0,
-            simpleSyncSecond: 0,
-            advancedSyncInternal: "",
-        };
-    },
-    computed: {
-        problems() {
-            return parseMarks(this.advancedSyncInternal).problems;
-        },
-    },
-    watch: {
-        syncMethodInternal(newMethod) {
-            this.$emit("update:syncMethod", newMethod);
-        },
-        simpleSyncInternal(newSimpleSync) {
-            this.$emit("update:simpleSync", newSimpleSync);
-        },
-        advancedSyncInternal(newAdvancedSync) {
-            this.$emit("update:advancedSync", newAdvancedSync);
-        },
-        simpleSyncSecond(newSecond) {
-            this.simpleSyncInternal = newSecond * 1000;
-        },
-    },
-    mounted() {
-        this.syncMethodInternal = this.syncMethod;
-        this.simpleSyncInternal = this.simpleSync;
-        this.advancedSyncInternal = this.advancedSync;
+/** How a recording lines up with the score: one offset for the first bar, or marks bar by bar. */
+const method = defineModel<"simple" | "advanced">("syncMethod", { default: "simple" });
+const offsetMs = defineModel<number>("simpleSync", { default: 0 });
+const marks = defineModel<string>("advancedSync", { default: "" });
 
-        this.simpleSyncSecond = this.simpleSyncInternal / 1000;
-    },
+const offsetSeconds = computed({
+    get: () => offsetMs.value / 1000,
+    set: (seconds: number) => (offsetMs.value = Math.round(seconds * 1000)),
 });
+const problems = computed(() => parseMarks(marks.value).problems);
+const example = "Example:\n\\sync 0 0 36\n\\sync 16 0 35425";
 </script>
 
 <template>
-    <div>
-        <select class="form-control mb-3" v-model="syncMethodInternal">
-            <option value="simple">Simple Sync</option>
-            <option value="advanced">Advanced Sync</option>
+    <div class="sync-options">
+        <select class="form-select mb-3" v-model="method" aria-label="Sync method">
+            <option value="simple">One offset</option>
+            <option value="advanced">Marks, bar by bar</option>
         </select>
 
-        <div v-if='syncMethodInternal === "simple"' class="mb-3">
-            1st Bar Start Point (start at {{ simpleSyncSecond }} second)
+        <label v-if='method === "simple"' class="d-block mb-3">
+            The first bar starts at {{ offsetSeconds }} s
+            <span class="d-block my-2 hint">For recordings at a steady tempo, the one written in the score.</span>
+            <input type="number" class="form-control" step="0.1" v-model.number="offsetSeconds">
+        </label>
 
-            <div class="my-2 text-info">
-                Perfect for songs with a consistent tempo and the tab have a correct bpm.
-            </div>
-
-            <input type="number" class="form-control" step="0.1" v-model="simpleSyncSecond">
-        </div>
-
-        <div v-if='syncMethodInternal === "advanced"' class="mb-3">
-            Advanced Sync Points
-
-            <div class="my-2 text-info">
-                <p>
-                    You can use this to sync the song bar by bar.
-                </p>
-                <p>
-                    \sync {Bar} {Occurence} {Offset} {Position}
-                </p>
+        <div v-else class="mb-3">
+            <label for="sync-marks">Marks</label>
+            <div class="my-2 hint">
+                <p>One mark a line: <code>\sync bar pass ms position</code></p>
                 <ul>
-                    <li>Bar: 0 is the first bar</li>
-                    <li>Occurence: 0 is the first time the bar is played</li>
-                    <li>Offset: In milliseconds (ms) (1000ms = 1s)</li>
-                    <li>Position: Optional, part of the bar already played, from 0 to 1</li>
+                    <li>bar: from 0, the first bar</li>
+                    <li>pass: from 0, the first time the bar sounds</li>
+                    <li>ms: time in the recording, in milliseconds</li>
+                    <li>position: optional, how far into the bar, from 0 to 1</li>
                 </ul>
-                <p>Visual Tool: <a href="https://alphatab.net/docs/playground" target="_blank">https://alphatab.net/docs/playground</a>, and generate alphaTex Sync Points.</p>
             </div>
-
-            <textarea
-                class="form-control"
-                rows="10"
-                v-model="advancedSyncInternal"
-                :placeholder='"Example:\n" +
-                "\\sync 0 0 36\n" +
-                "\\sync 16 0 35425"'
-            >
-                            </textarea>
+            <textarea id="sync-marks" class="form-control" rows="10" v-model="marks" :placeholder="example"></textarea>
             <div class="text-warning mt-2" role="status" v-for="problem in problems" :key="problem">{{ problem }}</div>
-            <div class="text-info mt-2">To use the metronome with this recording, confirm the marks in the player: Audio, Sync marks.</div>
+            <div class="hint mt-2">To use the metronome with this recording, confirm the marks in the player: Audio, Sync marks.</div>
         </div>
     </div>
 </template>
 
-<style scoped lang="scss"></style>
+<style scoped lang="scss">
+.hint {
+    color: var(--muted);
+}
+</style>

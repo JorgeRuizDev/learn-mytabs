@@ -2,7 +2,8 @@ import { matchTracks } from "../practice/mixer.ts";
 import type { CatalogTrack } from "./catalog.ts";
 import { type Files, type Manifest, manifest, type ManifestInput } from "./gpc.ts";
 
-export const serverMode = window.isDemo || window.serverLibrary || import.meta.env.VITE_SERVER_LIBRARY === "true";
+/** Name of the IndexedDB database of the library */
+export const LIBRARY_DB = "mytabs-library";
 export const changed = new EventTarget();
 export interface Song {
     owner: string;
@@ -36,7 +37,7 @@ const trash = (account = owner) => "trash:" + account;
 let database: Promise<IDBDatabase>;
 function open() {
     return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("mytabs-library", 2);
+        const request = indexedDB.open(LIBRARY_DB, 2);
         request.onupgradeneeded = ({ oldVersion }) => {
             const db = request.result;
             if (oldVersion < 1) {

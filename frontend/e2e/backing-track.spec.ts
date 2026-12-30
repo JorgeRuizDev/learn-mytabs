@@ -1,10 +1,10 @@
 import { expect, test } from "./fixtures.ts";
-import { findBackingTrackTabId, openTab, waitForDemoTab } from "./helpers.ts";
+import { findTabId, openTab, seedLibrary } from "./helpers.ts";
 
 test.describe("embedded backing track", () => {
-    test("is offered, can be selected and plays", async ({ page, request }) => {
-        await waitForDemoTab(request);
-        const tabId = await findBackingTrackTabId(request);
+    test("is offered, can be selected and plays", async ({ page }) => {
+        await seedLibrary(page);
+        const tabId = findTabId("Backing Track Test");
         await openTab(page, "synth", tabId);
 
         // The fixture score carries a backing track with its audio loaded

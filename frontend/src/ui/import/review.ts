@@ -8,7 +8,6 @@ export interface ReviewRequest {
     title: string;
     artist: string;
     replacing: boolean;
-    serverMode: boolean;
 }
 
 export type ReviewedScore = Inspection & { file: File };

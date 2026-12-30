@@ -1,28 +1,29 @@
 import { expect, test } from "./fixtures.ts";
-import { findTabId, openTab, playbackRange, selectBars, waitForDemoTab } from "./helpers.ts";
+import { findTabId, openTab, playbackRange, selectBars, seedLibrary } from "./helpers.ts";
 
 test.describe("track controls", () => {
-    test("track list opens, lists the tracks and closes", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("track list opens, lists the tracks and closes", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
         await expect(page.locator(".track-list")).toBeVisible();
-        // The first row is the volume of all of them
-        await expect(page.locator(".track-list .track")).toHaveCount(5);
+        // The first row is the volume of all of them, and the last one the guide of cues
+        await expect(page.locator(".track-list .track")).toHaveCount(6);
 
         const names = await page.locator(".track-list .track .name").allTextContents();
-        expect(names.length).toBe(5);
+        expect(names.length).toBe(6);
+        expect(names.at(-1)).toBe("Guide of cues");
         expect(names[0]).toBe("All instruments");
         expect(names.every((n) => n.trim().length > 0)).toBe(true);
 
         // Close by clicking outside
-        await page.click("h1");
+        await page.mouse.click(5, 400);
         await expect(page.locator(".track-list")).toBeHidden();
     });
 
-    test("switching track updates the selected track", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("switching track updates the selected track", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
@@ -32,8 +33,8 @@ test.describe("track controls", () => {
         await expect(page.locator(".track-list .track").nth(2)).toHaveClass(/active/);
     });
 
-    test("solo silences the other tracks and can be undone", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("solo silences the other tracks and can be undone", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
@@ -51,8 +52,8 @@ test.describe("track controls", () => {
         await expect(page.getByText("Another track is solo")).toHaveCount(0);
     });
 
-    test("mute toggles the track and can be undone", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("mute toggles the track and can be undone", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
@@ -65,8 +66,8 @@ test.describe("track controls", () => {
         await expect(muteButtons.nth(0)).not.toHaveClass(/active/);
     });
 
-    test("track volume input is accepted", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("track volume input is accepted", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.click(".track-selector .button");
@@ -77,8 +78,8 @@ test.describe("track controls", () => {
         await expect(volumeInput).toHaveValue("60");
     });
 
-    test("switching track keeps the highlighted range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("switching track keeps the highlighted range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const range = await selectBars(page, 1, 3);
@@ -94,8 +95,8 @@ test.describe("track controls", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("switching to the drums track while playing keeps the position", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("switching to the drums track while playing keeps the position", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         // Drums have MIDI program 0 and force a full reload on switch
@@ -128,9 +129,9 @@ test.describe("track controls", () => {
     });
 });
 
-test("CA-R19 several tracks share the position, and showing them does not change what is heard", async ({ page, request }) => {
-    await waitForDemoTab(request);
-    await openTab(page, "synth", await findTabId(request, "Estudio multipista"));
+test("CA-R19 several tracks share the position, and showing them does not change what is heard", async ({ page }) => {
+    await seedLibrary(page);
+    await openTab(page, "synth", findTabId("Estudio multipista"));
     await page.locator(".track-selector .button").click();
     const row = (name: string) => page.locator(".track-list").getByRole("group", { name, exact: true });
     const shown = () => page.evaluate(() => window.api.tracks.map((track) => track.name.trim()));

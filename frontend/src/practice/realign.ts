@@ -6,7 +6,7 @@
  * missing bends and jumps that were never played. So each bar is tried a bit earlier and later, and it keeps
  * the place where its notes sound as they are written, as long as the bars around it agree.
  */
-import type { Note, Report } from "../../../pitch-analyzer/pitch.ts";
+import type { Note, Report } from "./pitch.ts";
 
 /** Seconds a bar is moved by in each try */
 export const STEP_S = 0.12;

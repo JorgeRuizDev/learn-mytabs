@@ -2,24 +2,11 @@
 
 import type { AlphaTabApi } from "@coderline/alphatab";
 
-/**
- * Global window properties injected by the backend
- */
 declare global {
     interface Window {
-        /**
-         * Indicates if the application is running in demo mode.
-         * Set by the backend based on the MYTABS_DEMO_MODE environment variable.
-         * When true, navigation is restricted to demo tab, settings, and register pages.
-         */
-        isDemo: boolean;
-        serverLibrary: boolean;
+        /** Where the optional sync lives. Read from a <script id="app-config"> in index.html, if a host adds one. */
         supabase?: { url: string; publishableKey: string };
-
-        /**
-         * The alphaTab API instance exposed for debugging on the tab page.
-         * Set in Tab.vue (initContainer).
-         */
+        /** The player of the song page, for the console and the e2e tests */
         api: AlphaTabApi;
     }
 }

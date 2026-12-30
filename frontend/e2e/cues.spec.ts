@@ -95,7 +95,7 @@ async function openCues(page: Page) {
 async function addCue(page: Page, bar: number, label: string) {
     await openCues(page);
     await chooseBar(page, bar);
-    await panel(page).getByLabel("New cue").fill(label);
+    await panel(page).getByRole("textbox", { name: "New cue" }).fill(label);
     await panel(page).getByRole("button", { name: `Add at bar ${bar}` }).click();
     await expect(panel(page).getByRole("group", { name: `Edit ${label}` })).toBeVisible();
 }

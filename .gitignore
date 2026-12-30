@@ -8,3 +8,6 @@ node_modules
 .env
 test-results/
 playwright-report/
+
+# Songs written by frontend/e2e/fixtures/make.ts
+frontend/e2e/.fixtures/

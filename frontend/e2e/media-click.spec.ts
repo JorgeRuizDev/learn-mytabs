@@ -1,6 +1,6 @@
 // Metronome over a recording: R15 and R39 of specs/05 with score A and an audio file of 20 s.
 import { expect, type Page, test } from "./fixtures.ts";
-import { clicks, findTabId, gaps, logClicks, login, openTab, playerState, selectBars, waitForAudioReady, waitForDemoTab } from "./helpers.ts";
+import { clicks, editStoredSong, findTabId, gaps, logClicks, openTab, playerState, readStoredScore, seedLibrary, selectBars, setStoredMedia, setStoredSync, waitForAudioReady } from "./helpers.ts";
 
 const TIMING = { tag: "@timing" };
 const AUDIO = "patio.ogg";
@@ -10,20 +10,18 @@ const MARKS = { syncMethod: "advanced", simpleSync: 0, advancedSync: "\\sync 0 0
 const metronome = (page: Page) => page.getByRole("button", { name: "Metronome", exact: true });
 
 /** Tests share the tab, so each one sets the marks it needs. */
-async function openRecorded(page: Page, request, sync: object = MARKS) {
+async function openRecorded(page: Page, sync: object = MARKS) {
     await logClicks(page);
-    await waitForDemoTab(request);
-    const id = await findTabId(request, "Patio grabado");
-    await login(page);
-    const res = await page.request.post(`/api/tab/${id}/audio/${AUDIO}`, { data: sync });
-    expect(res.ok()).toBe(true);
+    await seedLibrary(page);
+    const id = findTabId("Patio grabado");
+    await setStoredSync(page, id, { filename: AUDIO }, sync);
     await openTab(page, `audio-${AUDIO}`, id);
     await waitForAudioReady(page);
     return id;
 }
 
-test("CA-R15 R39 four clicks at 500 ms in bar 4 and three at 667 in bar 5, with the recording", TIMING, async ({ page, request }) => {
-    await openRecorded(page, request);
+test("CA-R15 R39 four clicks at 500 ms in bar 4 and three at 667 in bar 5, with the recording", TIMING, async ({ page }) => {
+    await openRecorded(page);
     await metronome(page).click();
     await expect(metronome(page)).toHaveAttribute("aria-pressed", "true");
     await selectBars(page, 3, 4);
@@ -40,8 +38,8 @@ test("CA-R15 R39 four clicks at 500 ms in bar 4 and three at 667 in bar 5, with 
     others.forEach((gap, i) => expect(Math.abs(gap - (i < 3 ? 500 : 666.7))).toBeLessThan(35));
 });
 
-test("CA-R15 with the lead-in only, the clicks stop when the recording starts", TIMING, async ({ page, request }) => {
-    await openRecorded(page, request);
+test("CA-R15 with the lead-in only, the clicks stop when the recording starts", TIMING, async ({ page }) => {
+    await openRecorded(page);
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect.poll(() => playerState(page)).toBe(1);
@@ -50,20 +48,20 @@ test("CA-R15 with the lead-in only, the clicks stop when the recording starts", 
     expect(await page.evaluate(() => document.querySelector("audio").currentTime)).toBeGreaterThan(1);
 });
 
-test("CA-R39 bar 5 is at 8 s", async ({ page, request }) => {
-    await openRecorded(page, request);
+test("CA-R39 bar 5 is at 8 s", async ({ page }) => {
+    await openRecorded(page);
     await page.getByRole("button", { name: "Salida", exact: true }).click();
     await expect.poll(() => page.evaluate(() => document.querySelector("audio").currentTime)).toBeCloseTo(8, 1);
 });
 
-test("R39 the metronome says what is missing without enough marks or without confirming them", async ({ page, request }) => {
+test("R39 the metronome says what is missing without enough marks or without confirming them", async ({ page }) => {
     for (
         const [sync, text] of [
             [{ syncMethod: "simple", simpleSync: 0, advancedSync: "" }, "at least two sync marks"],
             [{ ...MARKS, route: undefined }, "confirm them to use the metronome"],
         ] as const
     ) {
-        await openRecorded(page, request, sync);
+        await openRecorded(page, sync);
         await expect(metronome(page)).toHaveAttribute("aria-disabled", "true");
         await metronome(page).click({ force: true });
         await expect(page.locator(".vue-notification").last()).toContainText(text);
@@ -71,37 +69,26 @@ test("R39 the metronome says what is missing without enough marks or without con
     }
 });
 
-test("CA-R39 a bar inserted before bar 5 is pointed out and stops the metronome", async ({ page, request }) => {
-    const id = await openRecorded(page, request);
-    const original = await scoreFile(page, id);
-    const longer = await scoreFile(page, await findTabId(request, "Patio con un compás más"));
-    const replace = async (buffer: Buffer) => {
-        const res = await page.request.post(`/api/tab/${id}/replace`, { multipart: { file: { name: "patio.gp", mimeType: "application/octet-stream", buffer } } });
-        expect(res.ok()).toBe(true);
-    };
-    await replace(longer);
-    try {
+test("CA-R39 a bar inserted before bar 5 is pointed out and stops the metronome", async ({ page }) => {
+    const id = await openRecorded(page);
+    const longer = await readStoredScore(page, findTabId("Patio con un compás más"));
+    // The score is replaced by one with a bar more, as when its file is replaced
+    await editStoredSong(page, id, () => {}, undefined, longer);
+    {
         await openTab(page, `audio-${AUDIO}`, id);
         await expect(metronome(page)).toHaveAttribute("aria-description", /changed around bar 5/);
         await page.locator(".audio-selector .button").click();
         await page.getByRole("button", { name: "Sync marks…" }).click();
         await expect(page.getByRole("dialog", { name: "Sync marks" })).toContainText("changed around bar 5");
         await expect(page.locator(".sync-editor .affected")).toHaveCount(2);
-    } finally {
-        await replace(original);
     }
 });
 
-async function scoreFile(page: Page, id: string): Promise<Buffer> {
-    const { token } = await (await page.request.get(`/api/tab/${id}/temp-token`)).json();
-    return await (await page.request.get(`/api/tab/${id}/file?tempToken=${token}`)).body();
-}
-
-test("CA-R39 without the audio file the score stays and the synthesizer is offered", async ({ page, request }, testInfo) => {
+test("CA-R39 without the audio file the score stays and the synthesizer is offered", async ({ page }, testInfo) => {
     testInfo.annotations.push({ type: "expect-errors" });
-    await page.route(`**/audio/${AUDIO}`, (route) => route.request().method() === "GET" ? route.fulfill({ status: 404, body: "" }) : route.continue());
-    await waitForDemoTab(request);
-    await openTab(page, `audio-${AUDIO}`, await findTabId(request, "Patio grabado"));
+    await seedLibrary(page);
+    await setStoredMedia(page, findTabId("Patio grabado"), AUDIO, new TextEncoder().encode("not a recording"));
+    await openTab(page, `audio-${AUDIO}`, findTabId("Patio grabado"));
     const alert = page.getByRole("alert").filter({ hasText: "cannot be opened" });
     await expect(alert).toBeVisible();
     await page.getByRole("button", { name: "Play", exact: true }).click();

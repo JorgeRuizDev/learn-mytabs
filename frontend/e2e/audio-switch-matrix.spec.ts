@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, AUDIO_FILENAME2, findBackingTrackTabId, openTab, playbackRange, selectBars, waitForAudioReady, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, AUDIO_FILENAME2, findTabId, openTab, playbackRange, selectBars, waitForAudioReady, seedLibrary } from "./helpers.ts";
 
 // Every audio source available on the demo tab, with the URL param used to
 // start on it and the label shown in the audio list.
@@ -12,12 +12,12 @@ const demoSources: { key: string; param: string; label: string }[] = [
 
 async function switchSource(page, label: string) {
     await page.click(".audio-selector .button");
-    await page.locator(".audio-list .audio.item", { hasText: label }).click();
+    await page.locator(".audio-list .audio.item", { hasText: label, hasNotText: "Synth · Rust" }).click();
 }
 
 async function assertSourceActive(page, label: string) {
     await page.click(".audio-selector .button");
-    await expect(page.locator(".audio-list .audio.item", { hasText: label })).toHaveClass(/active/);
+    await expect(page.locator(".audio-list .audio.item", { hasText: label, hasNotText: "Synth · Rust" })).toHaveClass(/active/);
     await page.click(".audio-selector .button");
 }
 
@@ -43,8 +43,8 @@ for (const from of demoSources) {
         if (from.key === to.key) {
             continue;
         }
-        test(`switching ${from.key} -> ${to.key} keeps the highlighted range and cursor`, async ({ page, request }) => {
-            await waitForDemoTab(request);
+        test(`switching ${from.key} -> ${to.key} keeps the highlighted range and cursor`, async ({ page }) => {
+            await seedLibrary(page);
             await openFrom(page, from);
 
             const range = await selectBars(page, 5, 6);
@@ -60,9 +60,9 @@ test.describe("backing-track tab transitions", () => {
     // The fixture backing track is only ~8.5s long, so select an early range
     // whose start is inside the backing audio (a later bar would clamp the
     // seek to the end of the audio).
-    test("synth -> backing track keeps the highlighted range and cursor", async ({ page, request }) => {
-        await waitForDemoTab(request);
-        await openTab(page, "synth", await findBackingTrackTabId(request));
+    test("synth -> backing track keeps the highlighted range and cursor", async ({ page }) => {
+        await seedLibrary(page);
+        await openTab(page, "synth", findTabId("Backing Track Test"));
 
         const range = await selectBars(page, 1, 2);
 
@@ -71,9 +71,9 @@ test.describe("backing-track tab transitions", () => {
         await assertRangeAndCursor(page, range);
     });
 
-    test("backing track -> synth keeps the highlighted range and cursor", async ({ page, request }) => {
-        await waitForDemoTab(request);
-        await openTab(page, "backingTrack", await findBackingTrackTabId(request));
+    test("backing track -> synth keeps the highlighted range and cursor", async ({ page }) => {
+        await seedLibrary(page);
+        await openTab(page, "backingTrack", findTabId("Backing Track Test"));
 
         const range = await selectBars(page, 1, 2);
 

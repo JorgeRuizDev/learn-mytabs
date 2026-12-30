@@ -4,11 +4,11 @@ import { useRoute, useRouter } from "vue-router";
 import { generalError } from "../../app.ts";
 import { searchLibrary } from "../../library/order.ts";
 import { shownLists } from "../../library/shown-lists.ts";
-import { listLists, serverMode } from "../../library/store.ts";
+import { listLists } from "../../library/store.ts";
 import { openTuner, tuner } from "../../tuner/state.ts";
 
 /** The way to the rest of the application. Over a score it takes one line, and its settings open there. */
-withDefaults(defineProps<{ libraryPath?: string; settings?: boolean; isSong?: boolean; canAdd?: boolean }>(), { libraryPath: "/", canAdd: true });
+withDefaults(defineProps<{ libraryPath?: string; settings?: boolean; isSong?: boolean }>(), { libraryPath: "/" });
 defineEmits<{ settings: [] }>();
 
 const route = useRoute();
@@ -22,7 +22,7 @@ function search() {
 }
 
 onMounted(async () => {
-    if (!serverMode) shownLists.value = await listLists().catch((error) => (generalError(error), []));
+    shownLists.value = await listLists().catch((error) => (generalError(error), []));
 });
 </script>
 
@@ -31,22 +31,20 @@ onMounted(async () => {
         <router-link class="brand" to="/">Learn MyTabs</router-link>
         <nav aria-label="Main">
             <router-link class="library-link" :to="libraryPath">Library</router-link>
-            <template v-if="!serverMode">
-                <router-link to="/recent">Recent</router-link>
-                <router-link to="/favorites">Favorites</router-link>
-                <router-link v-for="list in shownLists" :key="list.id" :to="`/list/${list.id}`">{{ list.name }}</router-link>
-            </template>
+            <router-link to="/recent">Recent</router-link>
+            <router-link to="/favorites">Favorites</router-link>
+            <router-link v-for="list in shownLists" :key="list.id" :to="`/list/${list.id}`">{{ list.name }}</router-link>
         </nav>
         <!-- The library searches as it is written -->
         <div v-if="route.meta.library" id="library-search" class="search"></div>
-        <form v-else-if="!serverMode" class="search" role="search" @submit.prevent="search" @keydown.enter.stop>
+        <form v-else class="search" role="search" @submit.prevent="search" @keydown.enter.stop>
             <input v-model="query" type="search" class="form-control" placeholder="Title, artist, arrangement or folder" aria-label="Search the library" />
         </form>
         <button type="button" class="settings-button tuner-button" :aria-expanded="tuner.isOpen" aria-label="Tuner" @click="openTuner"><font-awesome-icon icon="gauge-simple" /> <span>Tuner</span></button>
         <button v-if="isSong" type="button" class="settings-button" :aria-expanded="settings" aria-label="Settings" @click="$emit('settings')"><font-awesome-icon icon="gear" /> <span>Settings</span></button>
         <router-link v-else class="settings-button" to="/settings"><font-awesome-icon icon="gear" /> <span>Settings</span></router-link>
         <slot />
-        <router-link v-if="canAdd" class="add" to="/new-tab" aria-label="Add a tab"><font-awesome-icon icon="plus" /> <span>Add a tab</span></router-link>
+        <router-link class="add" to="/new-tab" aria-label="Add a tab"><font-awesome-icon icon="plus" /> <span>Add a tab</span></router-link>
     </header>
 </template>
 

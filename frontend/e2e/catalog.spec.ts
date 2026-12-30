@@ -85,7 +85,7 @@ test("CA-R01 CA-R02 CA-R03 search, filters, artist and custom tuning", async ({ 
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // B gets a second guitar
-    await choose(page, "Estudio", "Edit details");
+    await choose(page, "Estudio", "Details");
     await page.getByRole("link", { name: "Tab file" }).click();
     await page.locator('input[type="file"]').setInputFiles(file("B2"));
     await page.getByRole("button", { name: "Upload" }).click();
@@ -274,7 +274,7 @@ test("CA-R06 create, duplicate, delete and restore", async ({ page }) => {
     });
     expect(bar).toEqual([1, 3, 4, 90, true, 3 * 960]);
     const original = page.url();
-    await page.goto(original + "/edit/info");
+    await page.goto(original.replace(/(\/tab\/[^/]+).*$/, "$1/edit/info"));
     await page.getByLabel("Name", { exact: true }).fill("Taller nuevo");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Tab info updated successfully")).toBeVisible();
@@ -282,7 +282,7 @@ test("CA-R06 create, duplicate, delete and restore", async ({ page }) => {
     await page.goto("/created");
     await choose(page, "Taller nuevo", "Duplicate");
     await expect(names(page)).toHaveCount(2);
-    await choose(page, "Copy", "Edit details");
+    await choose(page, "Copy", "Details");
     await page.getByLabel("Name", { exact: true }).fill("Taller copia");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Tab info updated successfully")).toBeVisible();
@@ -307,7 +307,8 @@ test("CA-R06 create, duplicate, delete and restore", async ({ page }) => {
     // It returns to its list and opens
     await nav(page, /Repaso 1/);
     await names(page).click();
-    await expect(page).toHaveURL(original);
+    // The address takes the new name
+    await expect(page).toHaveURL(original.replace(/\/[^/]+$/, "/taller-nuevo"));
     await page.waitForFunction(() => window.api?.score?.masterBars.length === 1);
 
     // Deleting for good leaves no reference behind

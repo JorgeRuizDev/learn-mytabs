@@ -11,7 +11,7 @@ const isImporting = ref(false);
 
 // The edit pages have their own drop areas, to replace the tab or add audio
 function accepts(e: DragEvent): boolean {
-    return !window.isDemo && !route.path.includes("/edit/") && !!e.dataTransfer?.types.includes("Files");
+    return !route.path.includes("/edit/") && !!e.dataTransfer?.types.includes("Files");
 }
 
 function onDragOver(e: DragEvent) {

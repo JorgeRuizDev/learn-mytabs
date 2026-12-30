@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "./fixtures.ts";
-import { browserLibrary, chooseAction, extendLoopTo } from "./helpers.ts";
+import { browserLibrary, chooseAction, extendLoopTo, readStoredSong } from "./helpers.ts";
 
-const score = readFileSync(new URL("../../extra/e2e-test.gp", import.meta.url));
+const score = readFileSync(new URL("./fixtures/backing.gp", import.meta.url));
 
 async function importFile(page: Page, name: string, buffer: Buffer) {
     await page.goto("/new-tab");
@@ -26,25 +26,28 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     await expect(loop).toContainText("1.1–3.4");
     await page.getByRole("button", { name: "Count in", exact: true }).click();
     await page.getByRole("button", { name: "Cues", exact: true }).click();
-    await page.getByLabel("New cue").fill("Verse");
+    await page.getByRole("textbox", { name: "New cue" }).fill("Verse");
     await page.getByRole("button", { name: /Add at bar/ }).click();
     await expect(page.getByRole("group", { name: "Edit Verse" })).toBeVisible();
-    await page.reload();
+    // Cues are written in the editor, and saved there
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await page.goto(song);
     await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
     await expect(loop).toContainText("1.1–3.4");
     await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("link", { name: "Details", exact: true }).click();
     await page.getByLabel("Folder", { exact: true }).fill("Practice");
     await page.getByLabel("Subfolder").fill("Warmups");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Tab info updated successfully")).toBeVisible();
-    await page.getByRole("link", { name: "Media" }).click();
+    // Videos are added in the editor
     await page.route("https://www.youtube.com/**", route => route.fulfill({ body: "" }));
-    await page.locator("#basic-url").fill("https://youtu.be/M7lc1UVf-VE");
+    await page.goto(`${song.match(/.*\/tab\/[\w-]+/)![0]}/edit?section=youtube`);
+    await page.getByLabel("YouTube URL").fill("https://youtu.be/M7lc1UVf-VE");
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await page.locator(".youtube-item input").fill("1.2");
-    await page.locator(".youtube-item").getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Sync saved")).toBeVisible();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     await page.goto("/");
     await expect(page.getByText("Practice / Warmups")).toBeVisible();
     const download = async (name: string) => {
@@ -57,6 +60,8 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     expect(gpc.subarray(0, 2).toString()).toBe("PK");
     await importFile(page, "song.gpc", gpc);
     expect(page.url()).not.toBe(song);
+    const copy = await readStoredSong(page, page.url().match(/\/tab\/([\w-]+)/)![1]);
+    expect(copy.youtube.map((video: { videoID: string }) => video.videoID)).toEqual(["M7lc1UVf-VE"]);
     await expect(loop).toContainText("1.1–3.4");
     await expect(page.getByRole("button", { name: "Verse", exact: true })).toHaveCount(1);
     await page.getByRole("button", { name: "Count in", exact: true }).click();
@@ -64,9 +69,6 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     await page.waitForFunction(() => window.api.tickPosition > 0);
     await page.goto(song);
     await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByRole("link", { name: "Media" }).click();
-    await expect(page.locator(".youtube-item input")).toHaveValue("1.2");
     expect(apiRequests).toEqual([]);
 });
 
@@ -158,7 +160,7 @@ test("selective account sync and playback while Supabase is unavailable", async 
 test("R13 a loop between notes and the count of each lap are kept, and travel with the song", async ({ page }) => {
     await browserLibrary(page);
     await page.goto("/new-tab");
-    await page.locator('input[type="file"]').setInputFiles({ name: "demo.gp", mimeType: "application/octet-stream", buffer: readFileSync("../extra/demo-tab.gp") });
+    await page.locator('input[type="file"]').setInputFiles({ name: "demo.gp", mimeType: "application/octet-stream", buffer: readFileSync("e2e/fixtures/demo.gp") });
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);

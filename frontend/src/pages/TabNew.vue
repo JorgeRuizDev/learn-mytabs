@@ -1,115 +1,65 @@
-<script>
-import { defineComponent } from "vue";
+<script setup lang="ts">
+// Adds songs to the library: from files, or a blank score to write in.
+import { reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { notify } from "@kyvg/vue3-notification";
 import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
 import "@jaxtheprime/vue3-dropzone/dist/style.css";
-import { notify } from "@kyvg/vue3-notification";
-import { baseURL, generalError } from "../app.js";
+import { generalError } from "../app.ts";
 import { blankTracks } from "../library/catalog.ts";
 import { createTab, importFormats, importTabs } from "../import-tab.ts";
-import { serverMode } from "../library/store.ts";
 
-export default defineComponent({
-    components: { Vue3Dropzone },
-    data() {
-        return {
-            files: [],
-            supportedFormatCommaString: importFormats,
-            isUploading: false,
-            serverMode,
-            blankTracks,
-            blank: { title: "", artist: "", numerator: 4, denominator: 4, tempo: 120, track: "guitar" },
-            arrangement: "",
-        };
-    },
-    methods: {
-        async upload() {
-            if (this.files.length === 0) {
-                notify({ text: "Please select at least one file to upload", type: "error" });
-                return;
-            }
+const router = useRouter();
+const files = ref<{ file: File }[]>([]);
+const isBusy = ref(false);
+const blank = reactive({ title: "", artist: "", numerator: 4, denominator: 4, tempo: 120, track: "guitar" as keyof typeof blankTracks });
+const arrangement = ref("");
 
-            this.isUploading = true;
+async function importFiles() {
+    if (files.value.length === 0) return notify({ text: "Please select at least one file to upload", type: "error" });
+    isBusy.value = true;
+    try {
+        const first = await importTabs(files.value.map(({ file }) => file));
+        if (first) await router.push(`/tab/${first}`);
+    } finally {
+        isBusy.value = false;
+    }
+}
 
-            const firstId = await importTabs(this.files.map((f) => f.file));
-            if (firstId) {
-                this.$router.push(`/tab/${firstId}`);
-            }
+async function createBlank() {
+    isBusy.value = true;
+    try {
+        await router.push(`/tab/${await createTab({ ...blank, title: blank.title.trim() }, arrangement.value)}`);
+    } catch (error) {
+        generalError(error);
+    } finally {
+        isBusy.value = false;
+    }
+}
 
-            // Reset Dropzone
-            this.isUploading = false;
-        },
-        dropzoneError(err) {
-            console.log(err);
-            notify({ text: err.type || "Dropzone error", type: "error" });
-        },
+const dropzoneError = (error: { type?: string }) => notify({ text: error.type ?? "The file was not accepted", type: "error" });
 
-        async createBlank() {
-            this.isUploading = true;
-            try {
-                const blank = { ...this.blank, title: this.blank.title.trim() };
-                this.$router.push(`/tab/${await createTab(blank, this.arrangement)}`);
-            } catch (e) {
-                generalError(e);
-            } finally {
-                this.isUploading = false;
-            }
-        },
-
-        async createEmpty(type) {
-            this.isUploading = true;
-            try {
-                const res = await fetch(baseURL + `/api/new-tab/template/${type}`, {
-                    method: "POST",
-                    credentials: "include",
-                });
-
-                if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    throw new Error(err.msg || "Failed to create tab from template");
-                }
-
-                const data = await res.json();
-                notify({ text: `Created ${type} tab`, type: "success" });
-                if (data.id) {
-                    this.$router.push(`/tab/${data.id}`);
-                }
-            } catch (e) {
-                notify({ text: e.message || "Unknown error", type: "error" });
-            } finally {
-                this.isUploading = false;
-            }
-        },
-    },
-});
+/** Places with scores that may be downloaded */
+const resources = [
+    { name: "Ultimate Guitar", url: "https://www.ultimate-guitar.com/", note: "Some free tabs in *.gp format" },
+    { name: "911Tabs", url: "https://www.911tabs.com/", note: "Search engine for tabs" },
+    { name: "MuseScore", url: "https://musescore.com/sheetmusic?instrument=72%2C73&recording_type=free-download", note: "Free downloads in MusicXML format" },
+    { name: "GProTab", url: "https://gprotab.net/", note: "Free Guitar Pro tabs in *.gp format" },
+];
 </script>
 
 <template>
-    <div class="container my-container">
+    <div class="container my-container new-song">
         <h1 class="mb-4">Import tabs</h1>
 
-        <Vue3Dropzone
-            v-model="files"
-            :maxFileSize="500"
-            :multiple="true"
-            :maxFiles="10"
-            @error="dropzoneError"
-        >
-            <template #placeholder-img>
-                <font-awesome-icon class="upload-mark" icon="file-arrow-up" />
-            </template>
+        <Vue3Dropzone v-model="files" :maxFileSize="500" :multiple="true" :maxFiles="10" @error="dropzoneError">
+            <template #placeholder-img><font-awesome-icon class="upload-mark" icon="file-arrow-up" /></template>
             <template #title>Drop your tabs here</template>
-            <template #description>Supports {{ supportedFormatCommaString }}</template>
+            <template #description>Supports {{ importFormats }}</template>
         </Vue3Dropzone>
+        <button class="btn btn-primary w-100 mt-4" :disabled="isBusy" @click="importFiles">{{ isBusy ? "Importing..." : "Import" }}</button>
 
-        <button
-            @click="upload"
-            class="btn btn-primary w-100 mt-4"
-            :disabled="isUploading"
-        >
-            {{ isUploading ? "Importing..." : "Import" }}
-        </button>
-
-        <form v-if="!serverMode" class="mt-5 pt-4 border-top" @submit.prevent="createBlank">
+        <form class="mt-5 pt-4 border-top" @submit.prevent="createBlank">
             <h2 class="h4 mb-3">Create a blank tab</h2>
             <div class="row g-3">
                 <label class="col-md-6">Title<input v-model="blank.title" class="form-control" required pattern=".*\S.*" maxlength="512"></label>
@@ -131,30 +81,16 @@ export default defineComponent({
                 <label class="col-sm-4">Tempo (BPM)<input v-model.number="blank.tempo" type="number" class="form-control" required min="20" max="400"></label>
             </div>
             <div class="mt-3 d-flex gap-2">
-                <button class="btn btn-primary" :disabled="isUploading">{{ isUploading ? "Creating..." : "Create" }}</button>
+                <button class="btn btn-primary" :disabled="isBusy">{{ isBusy ? "Creating..." : "Create" }}</button>
                 <router-link to="/" class="btn btn-secondary">Cancel</router-link>
             </div>
         </form>
 
-        <ul v-else class="blank-tabs mt-4">
-            <li>
-                <a href="#" @click.prevent='createEmpty("bass")' class="me-3">Create Empty Bass Tab</a>
+        <h2 class="h4 mt-5">Where to find tabs</h2>
+        <ul class="resources">
+            <li v-for="place in resources" :key="place.url">
+                <a :href="place.url" target="_blank" rel="noopener">{{ place.name }}</a><br>{{ place.note }}
             </li>
-            <li>
-                <a href="#" @click.prevent='createEmpty("guitar")'>Create Empty Guitar Tab</a>
-            </li>
-        </ul>
-
-        <h4 class="mt-5">Free Resources</h4>
-
-        <ul class="free-resources">
-            <li><a href="https://www.ultimate-guitar.com/" target="_blank" rel="noopener">Ultimate Guitar</a><br />Some free tabs in *.gp format</li>
-            <li><a href="https://www.911tabs.com/" target="_blank" rel="noopener">911Tabs</a><br />Search engine for tabs</li>
-            <li>
-                <a href="https://musescore.com/sheetmusic?instrument=72%2C73&recording_type=free-download" target="_blank" rel="noopener">MuseScore (Free Download filtered)</a><br />Some free tabs in
-                MusicXML format
-            </li>
-            <li><a href="https://gprotab.net/" target="_blank" rel="noopener">GProTab</a><br />Free Guitar Pro tabs in *.gp format</li>
         </ul>
     </div>
 </template>
@@ -165,22 +101,11 @@ export default defineComponent({
     visibility: visible !important;
 }
 
-.my-container label :is(input, select) {
+.new-song label :is(input, select) {
     margin-top: 6px;
 }
 
-.blank-tabs {
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    a {
-        color: var(--accent);
-    }
-}
-
-.free-resources li {
+.resources li {
     margin-bottom: 15px;
 }
 </style>

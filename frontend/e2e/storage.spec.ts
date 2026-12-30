@@ -8,7 +8,7 @@ const row = (page: Page, name: string) => section(page).getByRole("listitem").fi
 
 async function add(page: Page) {
     await page.goto("/new-tab");
-    await page.locator('input[type="file"]').setInputFiles({ name: "demo.gp", mimeType: "application/octet-stream", buffer: readFileSync("../extra/e2e-test.gp") });
+    await page.locator('input[type="file"]').setInputFiles({ name: "demo.gp", mimeType: "application/octet-stream", buffer: readFileSync("e2e/fixtures/backing.gp") });
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: "Add to library", exact: true }).click();
     await page.waitForURL(/\/tab\/[\w-]+$/);

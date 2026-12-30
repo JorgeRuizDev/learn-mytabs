@@ -1,5 +1,5 @@
 import type { AlphaTabApi, model } from "npm:@coderline/alphatab@1.8.4";
-import { midiProgramCodeList } from "../../../backend/common.ts";
+import { midiProgramCodeList } from "../library/formats.ts";
 import type { CatalogTrack, Entry } from "../library/catalog.ts";
 
 export const techniques = [

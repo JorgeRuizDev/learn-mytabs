@@ -1,6 +1,6 @@
 // How a written note was played, heard in a mix where other instruments sound too.
 import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@^1.0.17";
-import type { Note } from "../pitch-analyzer/pitch.ts";
+import type { Note } from "../frontend/src/practice/pitch.ts";
 import { Measurer } from "../frontend/src/practice/pitch-measure.ts";
 
 const RATE = 44100;

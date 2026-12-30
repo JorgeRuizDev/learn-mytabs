@@ -1,10 +1,9 @@
 import { expect, test } from "./fixtures.ts";
-import { extendLoopTo, findTabId, login, openTab } from "./helpers.ts";
+import { extendLoopTo, findTabId, openTab } from "./helpers.ts";
 import { readFile } from "node:fs/promises";
 
 test("R41 · inspect a dropped score before adding it to the library", async ({ page }) => {
-    await login(page);
-    const bytes = [...await readFile("../extra/e2e-test.gp")];
+    const bytes = [...await readFile("e2e/fixtures/backing.gp")];
     const drop = () =>
         page.evaluate((data) => {
             const files = new DataTransfer();
@@ -12,6 +11,7 @@ test("R41 · inspect a dropped score before adding it to the library", async ({ 
             window.dispatchEvent(new DragEvent("drop", { dataTransfer: files, cancelable: true }));
         }, bytes);
     const preview = page.getByRole("dialog", { name: "Review import" });
+    await page.goto("/");
     await drop();
     await expect(preview).toContainText("22 bars · 22 played · 3 tracks");
     await preview.getByRole("button", { name: "Cancel" }).click();
@@ -19,9 +19,10 @@ test("R41 · inspect a dropped score before adding it to the library", async ({ 
     await expect(page).toHaveURL("/");
     await drop();
     await preview.getByRole("button", { name: "Add to library" }).click();
-    await page.waitForURL(/\/tab\/\d+/);
+    await page.waitForURL(/\/tab\/[\w-]+$/);
     await expect.poll(() => page.evaluate(() => window.api?.score?.tracks.length)).toBe(3);
-    const url = page.url();
+    // The address takes the name of the song once it opens
+    const url = page.url().replace(/(\/tab\/[^/]+).*$/, "$1");
     await page.goto(url + "/edit/tab-file");
     const file = page.locator('input[type="file"]').last();
     const upload = page.getByRole("button", { name: "Upload", exact: true });
@@ -37,9 +38,8 @@ test("R41 · inspect a dropped score before adding it to the library", async ({ 
 });
 
 test("review, reset and import an edited score", async ({ page }) => {
-    await login(page);
     await page.goto("/new-tab");
-    await page.locator('input[type="file"]').setInputFiles("../extra/e2e-test.gp");
+    await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/backing.gp");
     await page.getByRole("button", { name: "Import", exact: true }).click();
     const review = page.getByRole("dialog", { name: "Review import" });
     await expect(review.locator(".at-surface")).toBeVisible();
@@ -50,7 +50,7 @@ test("review, reset and import an edited score", async ({ page }) => {
     await review.getByRole("button", { name: "Previous bar" }).click();
     await review.getByLabel("Title").fill("Draft");
     await review.getByRole("button", { name: "Reset edits" }).click();
-    await expect(review.getByLabel("Title")).toHaveValue("e2e-test.gp");
+    await expect(review.getByLabel("Title")).toHaveValue("backing.gp");
     await page.setViewportSize({ width: 1280, height: 720 });
     await review.getByLabel("Title").fill("Revised score");
     await review.getByLabel("Artist").fill("New artist");
@@ -67,8 +67,8 @@ test("review, reset and import an edited score", async ({ page }) => {
     expect(edited).toEqual(["Revised score", "New artist", 95, "Guitar", 9]);
 });
 
-test("M · notation, instruments, written repeats and rehearsal loop", async ({ page, request }) => {
-    const id = await findTabId(request, "Estudio multipista");
+test("M · notation, instruments, written repeats and rehearsal loop", async ({ page }) => {
+    const id = findTabId("Estudio multipista");
     await page.setViewportSize({ width: 1440, height: 900 });
     await openTab(page, "synth", id);
     const view = page.getByRole("button", { name: "Settings", exact: true });
@@ -108,8 +108,8 @@ test("M · notation, instruments, written repeats and rehearsal loop", async ({ 
     await expect(dialog.getByLabel("Zoom")).toHaveValue("2");
 });
 
-test("M · rehearse the bridge at 75% and switch tracks while playing", async ({ page, request }) => {
-    const id = await findTabId(request, "Estudio multipista");
+test("M · rehearse the bridge at 75% and switch tracks while playing", async ({ page }) => {
+    const id = findTabId("Estudio multipista");
     await openTab(page, "synth", id);
     await page.getByRole("button", { name: "Puente", exact: true }).click();
     await page.locator(".track-selector .button").click();

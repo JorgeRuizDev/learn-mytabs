@@ -5,7 +5,7 @@
  * pitch-track.ts. A note is trusted when most of it has a clear pitch, and no longer when its line is not smooth:
  * a gap where the guitar is covered for a moment does not throw the whole note away.
  */
-import type { Flag, Note, Report } from "../../../pitch-analyzer/pitch.ts";
+import type { Flag, Note, Report } from "./pitch.ts";
 import { calibrate, EARLY_S, follow, type Followed, HOP_S, Spectrogram, type Wanted } from "./pitch-track.ts";
 
 const LONGEST = 30;

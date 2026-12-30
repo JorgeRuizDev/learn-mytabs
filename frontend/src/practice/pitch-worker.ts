@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { type Event, type Note, type Piece, sync } from "../../../pitch-analyzer/pitch.ts";
+import { type Event, type Note, type Piece, sync } from "./pitch.ts";
 import { Measurer } from "./pitch-measure.ts";
 import { measurePhrase } from "./pitch-phrase.ts";
 import wasmUrl from "./pitch_analyzer.wasm?url";

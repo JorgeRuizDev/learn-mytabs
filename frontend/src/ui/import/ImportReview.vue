@@ -10,7 +10,7 @@ import type { ReviewedScore, ReviewRequest } from "./review.ts";
 
 const props = defineProps<{ request: ReviewRequest }>();
 const emit = defineEmits<{ finish: [result: ReviewedScore | null] }>();
-const { inspection, file, replacing, serverMode } = props.request;
+const { inspection, file, replacing } = props.request;
 const dialog = ref<HTMLDialogElement>();
 const preview = ref<HTMLElement>();
 const draft = shallowRef<ScoreDraft>();
@@ -252,7 +252,7 @@ async function submit() {
                 <div class="notice" role="status">
                     <span v-if="error" class="text-danger">{{ error }}</span>
                     <span v-else-if="edited">Edits create a new .gp file. Unsupported effects or embedded audio may be lost.</span>
-                    <span v-else-if="replacing">{{ serverMode ? "The current score will be backed up." : "This replaces the current score and clears its loop." }}</span>
+                    <span v-else-if="replacing">This replaces the current score and clears its loop.</span>
                     <span v-else>Original file · {{ (file.size / 1024).toFixed(1) }} KB</span>
                 </div>
                 <div class="actions">

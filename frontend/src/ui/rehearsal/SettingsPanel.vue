@@ -76,7 +76,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", closeOutside, 
                 <select class="form-select" :value="setting.noteColor" @change="$emit('change', 'noteColor', valueOf($event))">
                     <option value="none">None</option>
                     <option value="rocksmith">Rocksmith</option>
-                    <option value="louis-bass-v">Louis, 5-string bass</option>
+                    <option value="five-string">5-string bass</option>
                 </select>
             </label>
 

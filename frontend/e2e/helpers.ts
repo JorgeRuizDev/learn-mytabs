@@ -1,57 +1,21 @@
-import type { APIRequestContext, Dialog, Locator, Page } from "@playwright/test";
+import type { Dialog, Locator, Page } from "@playwright/test";
+import { FIXTURE_TITLES, FIXTURES } from "./fixtures/ids.ts";
+import { seedLibrary } from "./fixtures/seed.ts";
 
-export const TAB_ID = "1";
-export const AUDIO_FILENAME = "e2e-silence.ogg";
-/** Second non-stem audio file, used to assert buttons are disabled during a job. */
-export const AUDIO_FILENAME2 = "e2e-silence-2.ogg";
-/** Filename that looks like a separated stem; its Separate button must be hidden. */
-export const STEM_EXAMPLE_FILENAME = "e2e-stem-example_guitar.ogg";
+export { AUDIO_FILENAME, AUDIO_FILENAME2, FIXTURES, SIMULATED_VIDEO, STEM_EXAMPLE_FILENAME } from "./fixtures/ids.ts";
+export { editStoredSong, readStoredScore, readStoredSong, seedLibrary, setStoredMedia, setStoredSync, storeSong } from "./fixtures/seed.ts";
 
-/** Admin account created by the e2e server bootstrap via the /register endpoint. */
-export const ADMIN_EMAIL = "e2e@its-mytabs.test";
-export const ADMIN_PASSWORD = "e2e-admin-password";
+/** The demo song: a bass tab with two recordings and two videos */
+export const TAB_ID = FIXTURES.demo;
 
 /**
- * Log in as the e2e admin account through the real login UI.
- */
-export async function login(page: Page): Promise<void> {
-    await page.goto("/login");
-    await page.fill("#floatingInput", ADMIN_EMAIL);
-    await page.fill("#floatingPassword", ADMIN_PASSWORD);
-    await page.click('button[type="submit"]');
-    await page.waitForURL("/");
-    // Wait for the home page fetches to finish so a later goto() does not
-    // abort them (aborted fetches surface as console errors on webkit/firefox).
-    await page.waitForSelector(".home-col-tablist");
-}
-
-/**
- * Wait until the demo tab is ready and the e2e audio file is registered.
- * The server helper adds the audio file after the backend starts, so it may
- * not be there on the very first request.
- */
-export async function waitForDemoTab(request: APIRequestContext): Promise<void> {
-    const deadline = Date.now() + 60_000;
-    while (Date.now() < deadline) {
-        const res = await request.get(`/api/tab/${TAB_ID}`);
-        if (res.ok()) {
-            const data = await res.json();
-            if (data.audioList?.some((a: { filename: string }) => a.filename === AUDIO_FILENAME)) {
-                return;
-            }
-        }
-        await new Promise((r) => setTimeout(r, 500));
-    }
-    throw new Error(`Demo tab with ${AUDIO_FILENAME} not ready`);
-}
-
-/**
- * Open a tab and wait until the score is rendered and the player can play
+ * Open a song and wait until the score is rendered and the player can play
  * back. Pass an `audio` param to force a specific audio source (e.g. `synth`
- * or `audio-e2e-silence.ogg`).
+ * or `audio-e2e-silence.ogg`). The fixture songs are added to the library first if they are missing.
  */
 export async function openTab(page: Page, audio?: string, tabId: string = TAB_ID): Promise<void> {
     const query = audio ? `?audio=${audio}` : "";
+    if (Object.values(FIXTURES).includes(tabId as typeof FIXTURES.demo)) await seedLibrary(page);
     await page.goto(`/tab/${tabId}${query}`);
     await page.waitForFunction(() => {
         const api = window.api;
@@ -67,26 +31,11 @@ export async function openTab(page: Page, audio?: string, tabId: string = TAB_ID
     });
 }
 
-/**
- * Find the id of the backing-track fixture tab created by the e2e server
- * helper (title "Backing Track Test").
- */
-export function findBackingTrackTabId(request: APIRequestContext): Promise<string> {
-    return findTabId(request, "Backing Track Test");
-}
-
-/** Find a fixture tab by its title. */
-export async function findTabId(request: APIRequestContext, title: string): Promise<string> {
-    for (let id = 2; id <= 20; id++) {
-        const res = await request.get(`/api/tab/${id}`);
-        if (res.ok()) {
-            const data = await res.json();
-            if (data.tab?.title === title) {
-                return String(id);
-            }
-        }
-    }
-    throw new Error(`Fixture tab not found: ${title}`);
+/** The id of a fixture song, by its title */
+export function findTabId(title: string): string {
+    const id = FIXTURE_TITLES[title];
+    if (!id) throw new Error(`No fixture song is called ${title}`);
+    return id;
 }
 
 export async function tickPosition(page: Page): Promise<number> {

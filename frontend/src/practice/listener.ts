@@ -4,7 +4,7 @@
  * YouTube gives no sound to the page, so it is captured from the tab as it plays, at normal speed: only the
  * pieces that are needed, in memory, and nothing of it is kept or sent.
  */
-import type { Piece } from "../../../pitch-analyzer/pitch.ts";
+import type { Piece } from "./pitch.ts";
 import type { Listener } from "./auto-sync.ts";
 import type { MediaReading } from "./media-click.ts";
 

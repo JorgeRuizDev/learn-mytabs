@@ -1,16 +1,16 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, beatPosition, findBackingTrackTabId, openTab, selectBars, waitForAudioReady, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, beatPosition, findTabId, openTab, selectBars, waitForAudioReady, seedLibrary } from "./helpers.ts";
 
 type Source = "synth" | "audio" | "backing" | "none";
 
-async function openSource(page, request, source: Source) {
+async function openSource(page, source: Source) {
     if (source === "synth") {
         await openTab(page, "synth");
     } else if (source === "audio") {
         await openTab(page, `audio-${AUDIO_FILENAME}`);
         await waitForAudioReady(page);
     } else if (source === "backing") {
-        await openTab(page, "backingTrack", await findBackingTrackTabId(request));
+        await openTab(page, "backingTrack", findTabId("Backing Track Test"));
     } else {
         await openTab(page, "none");
     }
@@ -34,9 +34,9 @@ for (const { source, label } of cases) {
             test.describe.configure({ retries: 3 });
         }
 
-        test("play/pause toggles playback", async ({ page, request }) => {
-            await waitForDemoTab(request);
-            await openSource(page, request, source);
+        test("play/pause toggles playback", async ({ page }) => {
+            await seedLibrary(page);
+            await openSource(page, source);
 
             await page.getByRole("button", { name: "Play" }).click();
             await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(1);
@@ -45,9 +45,9 @@ for (const { source, label } of cases) {
             await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(0);
         });
 
-        test("loop toggles", async ({ page, request }) => {
-            await waitForDemoTab(request);
-            await openSource(page, request, source);
+        test("loop toggles", async ({ page }) => {
+            await seedLibrary(page);
+            await openSource(page, source);
 
             await page.getByRole("button", { name: "Loop", exact: true }).click();
             await expect(page.getByRole("button", { name: "Loop", exact: true })).toHaveClass(/active/);
@@ -57,18 +57,18 @@ for (const { source, label } of cases) {
             await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(false);
         });
 
-        test("speed input changes the playback speed", async ({ page, request }) => {
-            await waitForDemoTab(request);
-            await openSource(page, request, source);
+        test("speed input changes the playback speed", async ({ page }) => {
+            await seedLibrary(page);
+            await openSource(page, source);
 
             await page.locator("#speed").fill("50");
             await page.locator("#speed").press("Enter");
             await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.5);
         });
 
-        test("returning to the start and playing goes from the highlighted range", async ({ page, request }) => {
-            await waitForDemoTab(request);
-            await openSource(page, request, source);
+        test("returning to the start and playing goes from the highlighted range", async ({ page }) => {
+            await seedLibrary(page);
+            await openSource(page, source);
 
             const range = await selectBars(page, 1, 3);
             await page.getByRole("button", { name: "Return to the start", exact: true }).click();
@@ -79,9 +79,9 @@ for (const { source, label } of cases) {
                 .toBeGreaterThanOrEqual(range.startTick);
         });
 
-        test("clicking a note inside the range seeks", async ({ page, request }) => {
-            await waitForDemoTab(request);
-            await openSource(page, request, source);
+        test("clicking a note inside the range seeks", async ({ page }) => {
+            await seedLibrary(page);
+            await openSource(page, source);
 
             await selectBars(page, 1, 3);
 

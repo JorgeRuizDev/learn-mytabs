@@ -4,7 +4,7 @@
  * Ticks are alphaTab playback ticks (960 per quarter note), so a written repeat
  * takes one entry per pass. Everything here is plain data: no DOM, no player.
  */
-import type { RouteBar } from "../../../backend/sync-map.ts";
+import type { RouteBar } from "./sync-map.ts";
 
 export const TICKS_PER_QUARTER = 960;
 

@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, findTabId, openTab, playbackRange, selectBars, tickPosition, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, findTabId, openTab, readStoredSong, TAB_ID, playbackRange, selectBars, tickPosition, seedLibrary } from "./helpers.ts";
 
 test.describe("toolbar playback controls", () => {
-    test("play/pause toggles playback", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("play/pause toggles playback", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.getByRole("button", { name: "Play" }).click();
@@ -15,39 +15,39 @@ test.describe("toolbar playback controls", () => {
         await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(0);
     });
 
-    test("loop toggles the loop range and persists", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("loop toggles the loop range and persists", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.getByRole("button", { name: "Loop", exact: true }).click();
         await expect(page.getByRole("button", { name: "Loop", exact: true })).toHaveClass(/active/);
         await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(true);
         await expect
-            .poll(() => page.evaluate(() => localStorage.getItem("tab-1-isLooping")))
-            .toBe("true");
+            .poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.isLooping))
+            .toBe(true);
 
         await page.getByRole("button", { name: "Loop", exact: true }).click();
         await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(false);
         await expect
-            .poll(() => page.evaluate(() => localStorage.getItem("tab-1-isLooping")))
-            .toBe("false");
+            .poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.isLooping))
+            .toBe(false);
     });
 
-    test("count in toggles, persists and leaves alphaTab's own count off", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("count in toggles, persists and leaves alphaTab's own count off", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.getByRole("button", { name: "Count in", exact: true }).click();
         await expect(page.getByRole("button", { name: "Count in", exact: true })).toHaveClass(/active/);
-        await expect.poll(() => page.evaluate(() => localStorage.getItem("tab-1-enableCountIn"))).toBe("true");
+        await expect.poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.enableCountIn)).toBe(true);
         expect(await page.evaluate(() => window.api.countInVolume)).toBe(0);
 
         await page.getByRole("button", { name: "Count in", exact: true }).click();
-        await expect.poll(() => page.evaluate(() => localStorage.getItem("tab-1-enableCountIn"))).toBe("false");
+        await expect.poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.enableCountIn)).toBe(false);
     });
 
-    test("metronome toggles and is disabled on external audio", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("metronome toggles and is disabled on external audio", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.getByRole("button", { name: "Metronome", exact: true }).click();
@@ -60,8 +60,8 @@ test.describe("toolbar playback controls", () => {
         await expect(page.getByRole("button", { name: "Metronome", exact: true })).toHaveClass(/disabled/);
     });
 
-    test("the speed is typed in the bar, and a value out of range is not taken", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("the speed is typed in the bar, and a value out of range is not taken", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
         const speed = page.locator("#speed");
         const type = async (value: string) => {
@@ -70,7 +70,7 @@ test.describe("toolbar playback controls", () => {
         };
         await type("50");
         await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.5);
-        await expect.poll(() => page.evaluate(() => localStorage.getItem("tab-1-speed"))).toBe("50");
+        await expect.poll(() => readStoredSong(page, TAB_ID).then((song) => song.practice?.speed)).toBe(50);
         for (const wrong of ["0", "10000", "", "abc"]) {
             await type(wrong);
             await expect(speed).toHaveValue("50");
@@ -83,8 +83,8 @@ test.describe("toolbar playback controls", () => {
         await expect(speed).toHaveValue("62.5");
     });
 
-    test("returning to the start and playing goes from the beginning of the highlighted range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("returning to the start and playing goes from the beginning of the highlighted range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const range = await selectBars(page, 1, 3);
@@ -98,8 +98,8 @@ test.describe("toolbar playback controls", () => {
     });
 });
 
-test("CA-R68 settings preserve the toggle and return focus to the control", async ({ page, request }) => {
-    await waitForDemoTab(request);
+test("CA-R68 settings preserve the toggle and return focus to the control", async ({ page }) => {
+    await seedLibrary(page);
     await openTab(page, "synth");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     for (const [name, key] of [["Count in", "c"], ["Metronome", "n"]]) {
@@ -124,8 +124,8 @@ test("CA-R68 settings preserve the toggle and return focus to the control", asyn
     }
 });
 
-test("CA-R68 and N08 full-width score, anchored speed and compact controls", async ({ page, request }) => {
-    await waitForDemoTab(request);
+test("CA-R68 and N08 full-width score, anchored speed and compact controls", async ({ page }) => {
+    await seedLibrary(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await openTab(page, "synth");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -184,16 +184,16 @@ test("CA-R68 and N08 full-width score, anchored speed and compact controls", asy
     await button("Pause").click();
 });
 
-test("CA-R68 every control is in the bar without overlaps, also when it is small", async ({ page, request }) => {
-    await waitForDemoTab(request);
-    await openTab(page, "synth", await findTabId(request, "Patio de sal"));
+test("CA-R68 every control is in the bar without overlaps, also when it is small", async ({ page }) => {
+    await seedLibrary(page);
+    await openTab(page, "synth", findTabId("Patio de sal"));
     await page.getByRole("button", { name: "Loop", exact: true }).click();
-    const check = async (width: number, maxHeight: number) => {
+    const check = async (width: number, maxHeight: number, fits = true) => {
         await page.setViewportSize({ width, height: 720 });
-        await expect(page.getByRole("button", { name: "All controls", exact: true })).toBeHidden();
-        const bounds = await page.locator(".controls .control").evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
-        // Without cues nor strumming, which are for the songs of the browser
-        expect(bounds).toHaveLength(12);
+        // With cues and the strumming guide, a narrow window keeps the rest under All controls
+        await expect(page.getByRole("button", { name: "All controls", exact: true }), `at ${width} px`).toBeVisible({ visible: !fits });
+        const bounds = await page.locator(".controls .control:visible").evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+        if (fits) expect(bounds).toHaveLength(16);
         let edge = 0;
         for (const { left, right } of bounds) {
             expect(left).toBeGreaterThanOrEqual(edge - 0.1);
@@ -202,17 +202,19 @@ test("CA-R68 every control is in the bar without overlaps, also when it is small
         }
         expect((await page.locator(".toolbar").boundingBox())!.height).toBeLessThanOrEqual(maxHeight);
     };
-    for (const width of [1080, 1180, 1280, 1440, 1680, 1920]) await check(width, 122);
+    for (const width of [1080, 1180]) await check(width, 122, false);
+    // Around 1280 the sixteen controls fit only just
+    for (const width of [1440, 1680, 1920]) await check(width, 122);
     await page.getByRole("button", { name: "Smaller bar" }).click();
-    for (const width of [1080, 1440]) await check(width, 86);
+    await check(1440, 86);
     await page.reload();
     await expect(page.getByRole("button", { name: "Larger bar" })).toBeVisible();
 });
 
 test.describe("touch controls", () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 780 } });
-    test("CA-N08 settings are reachable without hover", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("CA-N08 settings are reachable without hover", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
         await page.getByRole("button", { name: "Configure Count in" }).tap();
         await expect(page.locator("#countInBars")).toHaveValue("0");

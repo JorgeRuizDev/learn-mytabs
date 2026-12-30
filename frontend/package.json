@@ -15,9 +15,7 @@
         "@piper-plus/g2p": "0.5.0",
         "@supabase/supabase-js": "^2.121.0",
         "@zip.js/zip.js": "^2.28.2",
-        "better-auth": "~1.4.17",
         "onnxruntime-web": "1.31.1",
-        "private-ip": "~3.0.2",
         "rollup-plugin-visualizer": "^6.0.3",
         "wasm-media-encoders": "~0.7.0",
         "zod": "~4.1.11"
@@ -41,7 +39,6 @@
         "vue-router": "~4.5.1",
         "vue-i18n": "~11.1.12",
         "vite-plugin-compression": "~0.5.1",
-        "socket.io-client": "~4.8.1",
         "bootstrap": "5.3.8",
         "bootstrap-vue-next": "~0.40.4",
         "@playwright/test": "1.62.1"

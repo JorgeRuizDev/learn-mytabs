@@ -1,114 +1,43 @@
-import { midiProgramCodeList } from "../../backend/common.ts";
-import { parseMarks } from "../../backend/sync-map.ts";
+// Small helpers shared by the pages: notices, preferences, the screen lock and the order of quick changes.
 import { notify } from "@kyvg/vue3-notification";
-import { SettingSchema } from "./zod.ts";
-
-/**
- * Get the base URL
- * Mainly used for dev, because the backend and the frontend are in different ports.
- * @returns Base URL
- */
-export function getBaseURL(): string {
-    const env = process.env.NODE_ENV;
-    if (env === "development") {
-        return location.protocol + "//" + location.hostname + ":47777";
-    } else {
-        return "";
-    }
-}
-
-export const baseURL = getBaseURL();
-
-export function getInstrumentName(midiProgram: number) {
-    return midiProgramCodeList[midiProgram] || "Unknown";
-}
+import { parseMarks } from "./practice/sync-map.ts";
+import { type Setting, SettingSchema } from "./zod.ts";
 
 /** Firefox drops the audio output device while media is paused. */
 export function isFirefox(): boolean {
     return typeof navigator !== "undefined" && navigator.userAgent.includes("Firefox");
 }
 
-/** MIDI program ranges for the preferred instrument auto-selection. */
-export const PREFERRED_INSTRUMENT_PROGRAM_RANGES: Record<"bass" | "guitar", [number, number]> = {
-    bass: [32, 39],
-    guitar: [24, 31],
-};
-
-export type PreferredInstrument = "none" | "bass" | "guitar";
+/** General MIDI programs of each instrument that can be preferred */
+const preferredPrograms = { bass: [32, 39], guitar: [24, 31] } as const;
 
 /**
- * Find the first track matching the preferred instrument (bass/guitar),
- * matched by track name or MIDI program range. Returns null when none matches.
+ * The first track of the preferred instrument, found by its name or by its MIDI program.
+ * @returns null without a preference or without such a track
  */
-export function findPreferredTrack(
-    tracks: { name?: string; playbackInfo: { program: number } }[],
-    preferred: PreferredInstrument,
-) {
-    if (preferred === "none") {
-        return null;
-    }
-    const [min, max] = PREFERRED_INSTRUMENT_PROGRAM_RANGES[preferred];
-    return (
-        tracks.find(
-            (t) =>
-                (t.name ?? "").toLowerCase().includes(preferred) ||
-                (t.playbackInfo?.program >= min && t.playbackInfo?.program <= max),
-        ) ?? null
-    );
+export function findPreferredTrack<T extends { name?: string; playbackInfo: { program: number } }>(tracks: T[], preferred: Setting["preferredInstrument"]): T | null {
+    if (preferred === "none") return null;
+    const [low, high] = preferredPrograms[preferred];
+    return tracks.find(({ name, playbackInfo }) => (name ?? "").toLowerCase().includes(preferred) || (playbackInfo?.program >= low && playbackInfo?.program <= high)) ?? null;
 }
 
-export async function checkFetch(res: Response): Promise<void> {
-    let data;
-
-    try {
-        if (!res.ok) {
-            data = await res.json();
-        }
-    } catch (e) {
-        throw new Error("Failed to fetch without message: " + res.status);
-    }
-
-    if (data) {
-        if (data.msg) {
-            throw new Error(data.msg);
-        } else {
-            throw new Error(JSON.stringify(data));
-        }
-    }
-
-    // if response is not in json type
-    if (res.headers.get("content-type") !== "application/json") {
-        throw new Error("Response is not in JSON format");
-    }
+export function successMessage(text: string): void {
+    notify({ text, type: "success" });
 }
 
-export function successMessage(msg: string): void {
-    notify({
-        text: msg,
-        type: "success",
-    });
-}
-
-export function generalError(e: unknown): void {
-    if (!(e instanceof Error)) {
-        notify({
-            text: "Unknown error",
-            type: "error",
-        });
-        console.error("Unknown error", e);
+/** Shows what went wrong. Anything that is not an Error is logged as it is. */
+export function generalError(error: unknown): void {
+    if (error instanceof Error) {
+        notify({ text: error.message, type: "error" });
     } else {
-        notify({
-            text: e.message,
-            type: "error",
-        });
+        console.error("Unknown error", error);
+        notify({ text: "Unknown error", type: "error" });
     }
 }
 
-/**
- * @param alphaTexString
- */
-export function convertAlphaTexSyncPoint(alphaTexString: string) {
-    return parseMarks(alphaTexString).marks.map(({ bar, pass, ms, position }) => ({
+/** Sync marks written as alphaTex, in the shape alphaTab expects */
+export function convertAlphaTexSyncPoint(text: string) {
+    return parseMarks(text).marks.map(({ bar, pass, ms, position }) => ({
         barIndex: bar,
         barOccurence: pass,
         millisecondOffset: ms,
@@ -116,12 +45,11 @@ export function convertAlphaTexSyncPoint(alphaTexString: string) {
     }));
 }
 
-export function getSetting() {
-    const savedSetting = localStorage.getItem("userSetting");
+/** Preferences of this browser, with the defaults for what is missing or not valid */
+export function getSetting(): Setting {
     try {
-        const setting = JSON.parse(savedSetting);
-        return SettingSchema.parse(setting);
-    } catch (e) {
+        return SettingSchema.parse(JSON.parse(localStorage.getItem("userSetting") ?? "{}"));
+    } catch {
         return SettingSchema.parse({});
     }
 }
@@ -131,71 +59,50 @@ export function applyTheme(isSong: boolean): void {
     document.documentElement.dataset.bsTheme = isSong ? "dark" : getSetting().scoreColor;
 }
 
+/**
+ * Runs the first action at once and then at most one in each period: the last one asked for while waiting.
+ * For changes that arrive faster than they can be applied, like a held arrow key.
+ */
 export class ActionBuffer {
-    delay: number = 2000;
-    timer: ReturnType<typeof setTimeout> | null = null;
-    action: (() => void) | null = null;
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    private pending: (() => void) | null = null;
 
-    constructor(delay: number) {
-        this.delay = delay;
-        this.timer = null;
-    }
+    constructor(private readonly delay: number) {}
 
     run(action: () => void) {
         if (this.timer) {
-            //If cold down not finished, place it in buffer
-            this.action = action;
-            console.log("Action buffered, still in cold down");
-        } else {
-            // If no timer, run immediately
-            action();
-            console.log("Action run, start cold down");
-            this.timer = setTimeout(() => {
-                // Cold down finished, run the buffered action if exists
-                if (this.action !== null) {
-                    this.action();
-                    console.log("Buffered action run after cold down");
-                }
-                this.timer = null;
-                this.action = null;
-            }, this.delay);
+            this.pending = action;
+            return;
         }
+        action();
+        this.timer = setTimeout(() => {
+            const next = this.pending;
+            this.timer = null;
+            this.pending = null;
+            next?.();
+        }, this.delay);
     }
 }
 
-let wakeLock: WakeLockSentinel = null;
+let screenLock: WakeLockSentinel | null = null;
 
-// Suggested by https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API
-document.addEventListener("visibilitychange", async () => {
-    if (wakeLock !== null && document.visibilityState === "visible") {
-        // Request a wake lock again when the page becomes visible
-        await requestWakeLock();
-    }
+// The browser lets the lock go when the page is hidden: it is asked for again when the page comes back
+document.addEventListener("visibilitychange", () => {
+    if (screenLock && document.visibilityState === "visible") requestWakeLock();
 });
 
+/** Keeps the screen on while practising, where the browser allows it */
 export async function requestWakeLock() {
+    if (!("wakeLock" in navigator)) return;
     try {
-        if ("wakeLock" in navigator) {
-            wakeLock = await navigator.wakeLock.request("screen");
-            console.log("Wake lock is active");
-            wakeLock.addEventListener("release", () => {
-                console.log("Wake lock released");
-            });
-        } else {
-            console.log("Wake Lock API not supported.");
-        }
-    } catch (err) {
-        console.error(`${err.name}, ${err.message}`);
+        screenLock = await navigator.wakeLock.request("screen");
+    } catch (error) {
+        console.warn("The screen may turn off", error);
     }
 }
 
 export async function releaseWakeLock() {
-    try {
-        if (wakeLock != null) {
-            await wakeLock.release();
-            wakeLock = null;
-        }
-    } catch (err) {
-        console.error(`${err.name}, ${err.message}`);
-    }
+    const lock = screenLock;
+    screenLock = null;
+    await lock?.release().catch(() => {});
 }

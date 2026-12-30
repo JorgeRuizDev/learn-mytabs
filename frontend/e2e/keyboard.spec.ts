@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures.ts";
-import { currentBarIndex, openTab, selectBars, tickPosition, waitForDemoTab } from "./helpers.ts";
+import { currentBarIndex, openTab, selectBars, tickPosition, seedLibrary } from "./helpers.ts";
 
 test.describe("keyboard shortcuts", () => {
-    test("space toggles play/pause", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("space toggles play/pause", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.keyboard.press("Space");
@@ -13,8 +13,8 @@ test.describe("keyboard shortcuts", () => {
         await expect.poll(() => page.evaluate(() => window.api.playerState)).toBe(0);
     });
 
-    test("arrow keys move the cursor bar by bar", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("arrow keys move the cursor bar by bar", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const barCount = await page.evaluate(() => window.api.score.masterBars.length);
@@ -27,8 +27,8 @@ test.describe("keyboard shortcuts", () => {
         await expect.poll(() => currentBarIndex(page)).toBe(start);
     });
 
-    test("arrow left stays on the first bar", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("arrow left stays on the first bar", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.evaluate(() => {
@@ -38,8 +38,8 @@ test.describe("keyboard shortcuts", () => {
         await expect.poll(() => currentBarIndex(page)).toBe(0);
     });
 
-    test("arrow up plays from the highlighted range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("arrow up plays from the highlighted range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const range = await selectBars(page, 1, 3);
@@ -49,8 +49,8 @@ test.describe("keyboard shortcuts", () => {
         await expect.poll(() => tickPosition(page)).toBeGreaterThanOrEqual(range.startTick);
     });
 
-    test("key s plays from the first bar containing notes", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("key s plays from the first bar containing notes", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await page.keyboard.press("KeyS");

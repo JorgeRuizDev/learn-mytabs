@@ -1,6 +1,6 @@
 // Marks from tapped beats (R54), without a browser.
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
-import { resolveMarks } from "../backend/sync-map.ts";
+import { resolveMarks } from "../frontend/src/practice/sync-map.ts";
 import { BarMap, routeOf } from "../frontend/src/practice/bar-map.ts";
 import { MediaMap, writtenClock } from "../frontend/src/practice/media-map.ts";
 import { listeningWindow, nextSection, pulsesOf, sectionStates, takeOf, tapSections, timeline, withEnds, withTake } from "../frontend/src/practice/tap-sync.ts";

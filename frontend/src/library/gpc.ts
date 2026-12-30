@@ -1,7 +1,7 @@
 import type { FileEntry } from "@zip.js/zip.js";
 import * as z from "zod";
-import { checkConfirmedSync, type StoredSync } from "../../../backend/sync-map.ts";
-import { maxTabBytes, supportedAudioFormatList, supportedFormatList } from "../../../backend/common.ts";
+import { checkConfirmedSync, type StoredSync } from "../practice/sync-map.ts";
+import { maxTabBytes, supportedAudioFormatList, supportedFormatList } from "./formats.ts";
 import { leadUnits, MAX_CLICKS, MAX_CUES, usualClicks, withClicks } from "../practice/cues.ts";
 import { countPoints, MAX_CURVE, MAX_MEASURED, MAX_POINTS } from "../practice/expression.ts";
 import { FULL_VOLUME, MAX_INSTRUMENT } from "../practice/mixer.ts";

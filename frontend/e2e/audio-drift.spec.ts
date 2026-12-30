@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, openTab, playbackRange, selectBars, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, openTab, playbackRange, selectBars, seedLibrary } from "./helpers.ts";
 
-test("synth -> audio: cursor stays inside the range (watched for 10s)", async ({ page, request }) => {
-    await waitForDemoTab(request);
+test("synth -> audio: cursor stays inside the range (watched for 10s)", async ({ page }) => {
+    await seedLibrary(page);
     await openTab(page, "synth");
 
     const range = await selectBars(page, 5, 6);

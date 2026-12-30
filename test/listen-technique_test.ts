@@ -1,6 +1,6 @@
 // CA-R48: how long each note lasted, and the bends and vibratos of the musician, told once it has rung.
 import { assert, assertEquals } from "jsr:@std/assert@^1.0.17";
-import type { Report } from "../pitch-analyzer/pitch.ts";
+import type { Report } from "../frontend/src/practice/pitch.ts";
 import { describe } from "../frontend/src/practice/listen-marks.ts";
 import { type Comparison, DEFAULT_MARGINS, marginFor } from "../frontend/src/practice/listen-match.ts";
 import { summarize } from "../frontend/src/practice/listen-summary.ts";

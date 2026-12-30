@@ -1,6 +1,6 @@
 // Bends, vibrato and tremolo of a recording: what is listened to, what is kept and how it is said.
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
-import type { Report } from "../pitch-analyzer/pitch.ts";
+import type { Report } from "../frontend/src/practice/pitch.ts";
 import { manifest } from "../frontend/src/library/gpc.ts";
 import { type BarMap, readBarMap } from "../frontend/src/practice/bar-map.ts";
 import {

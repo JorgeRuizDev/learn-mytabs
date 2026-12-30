@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
 import type { model } from "@coderline/alphatab";
-import { resolveMarks, type SyncMark } from "../../../backend/sync-map.ts";
+import { resolveMarks, type SyncMark } from "../practice/sync-map.ts";
 import { type BarMap, routeOf } from "../practice/bar-map.ts";
 import { beatTicks, writtenClock } from "../practice/media-map.ts";
 import { tapSources, ticksOf } from "../practice/tap-source.ts";

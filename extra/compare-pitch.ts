@@ -7,10 +7,10 @@ import { readBarMap, routeOf } from "../frontend/src/practice/bar-map.ts";
 import { hasTechnique, readBeats, readEvents, readNotes } from "../frontend/src/practice/score-notes.ts";
 import { bestReport, differences, keep, noteOf, reconcileStrings, targetsOf } from "../frontend/src/practice/expression.ts";
 import { MediaMap } from "../frontend/src/practice/media-map.ts";
-import { resolveMarks } from "../backend/sync-map.ts";
+import { resolveMarks } from "../frontend/src/practice/sync-map.ts";
 import { autoSync } from "../frontend/src/practice/auto-sync.ts";
 import { halve } from "../frontend/src/practice/decimate.ts";
-import { sync } from "../pitch-analyzer/pitch.ts";
+import { sync } from "../frontend/src/practice/pitch.ts";
 import { Measurer } from "../frontend/src/practice/pitch-measure.ts";
 import { measurePhrase } from "../frontend/src/practice/pitch-phrase.ts";
 
@@ -75,7 +75,7 @@ for (const [name, track] of songs) {
         return found.beats;
     };
     const listen = (time: number, seconds: number) => Promise.resolve({ time, pcm: halve(channels[0].subarray(Math.round(time * rate), Math.round((time + seconds) * rate))) });
-    const timeline = (marks: import("../backend/sync-map.ts").SyncMark[]) => {
+    const timeline = (marks: import("../frontend/src/practice/sync-map.ts").SyncMark[]) => {
         const { points, problems } = resolveMarks(marks, routeOf(map));
         if (problems.length || points.length < 2) throw Error(name + " invalid sync map " + problems.join(", "));
         return new MediaMap(points, map);

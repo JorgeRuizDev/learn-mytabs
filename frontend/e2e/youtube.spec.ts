@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { TAB_ID, waitForDemoTab } from "./helpers.ts";
+import { TAB_ID, seedLibrary } from "./helpers.ts";
 
 // "Me at the zoo" - the official, reliably embeddable YouTube test video added
 // to the demo tab by the e2e server helper. The demo tab's original video
@@ -15,9 +15,9 @@ const skipYoutube = ["1", "true"].includes(process.env.MYTABS_SKIP_YOUTUBE ?? ""
 test.describe("youtube source", () => {
     test.skip(skipYoutube, "YouTube tests skipped via MYTABS_SKIP_YOUTUBE=1");
 
-    test("loads the embed, is selectable and plays", async ({ page, request }) => {
+    test("loads the embed, is selectable and plays", async ({ page }) => {
         test.setTimeout(90_000);
-        await waitForDemoTab(request);
+        await seedLibrary(page);
         await page.goto(`/tab/${TAB_ID}?audio=youtube-${YOUTUBE_VIDEO_ID}`);
 
         // Wait until the embed is created and the video is actually cued (the
@@ -54,9 +54,9 @@ test.describe("youtube source", () => {
             .toBeGreaterThan(200);
     });
 
-    test("R55 N13 the real player: position, speed, pause, seek, and it stops when leaving", async ({ page, request }) => {
+    test("R55 N13 the real player: position, speed, pause, seek, and it stops when leaving", async ({ page }) => {
         test.setTimeout(90_000);
-        await waitForDemoTab(request);
+        await seedLibrary(page);
         await page.goto(`/tab/${TAB_ID}?audio=youtube-${YOUTUBE_VIDEO_ID}`);
         await page.waitForFunction(() => window.mediaClick && window.api?.settings?.player?.playerMode === 4, undefined, { timeout: 60_000 });
         const state = () => page.evaluate(() => window.mediaClick.state);
@@ -99,7 +99,7 @@ test.describe("youtube source", () => {
         await expect.poll(position, { timeout: 20_000 }).toBeGreaterThan(0);
 
         await page.click(".audio-selector .button");
-        await page.locator(".audio-list .audio.item", { hasText: "Synth" }).click();
+        await page.locator(".audio-list .audio.item", { hasText: "Synth", hasNotText: "Synth · Rust" }).click();
         await expect(page.locator(".player iframe")).toBeHidden();
         expect(await state()).toBe("none");
     });

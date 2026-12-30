@@ -1,49 +1,20 @@
-<script>
-import { defineComponent } from "vue";
-import { getAuthClient, getLoginStatus } from "../auth-client.ts";
-import { notify } from "@kyvg/vue3-notification";
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { cloud, signIn, signOut, sync } from "../library/cloud.ts";
 import TopBar from "../ui/rehearsal/TopBar.vue";
 
-export default defineComponent({
-    components: {
-        TopBar,
-    },
-    data() {
-        return {
-            isLoggedIn: false,
-            loginEnabled: false,
-            ready: false,
-            cloud,
-            showProviders: false,
-        };
-    },
-    async mounted() {
-        const status = await getLoginStatus();
-        this.isLoggedIn = status.loggedIn;
-        this.loginEnabled = status.loginEnabled;
-        this.ready = true;
-    },
-    watch: {
-        $route() {
-            this.showProviders = false;
-        },
-    },
-    methods: {
-        signIn,
-        sync,
-        async signOut() {
-            if (cloud.connected) return signOut();
-            await (await getAuthClient()).signOut();
-            this.$router.push("/login");
-        },
-    },
-});
+const route = useRoute();
+const showProviders = ref(false);
+// The player has its own bar
+const isSongPage = () => route.name === "tab" || route.name === "editor";
+
+watch(() => route.fullPath, () => (showProviders.value = false));
 </script>
 
 <template>
     <div>
-        <TopBar v-if="$route.name !== 'tab' && $route.name !== 'editor'" :can-add="!ready || isLoggedIn">
+        <TopBar v-if="!isSongPage()">
             <div v-if="cloud.enabled" class="account">
                 <div v-if="!cloud.connected" class="dropdown">
                     <button class="link dropdown-toggle" @click="showProviders = !showProviders" :aria-expanded="showProviders">Sign in</button>
@@ -57,16 +28,10 @@ export default defineComponent({
                     <a class="link" href="#" @click.prevent="signOut">Sign out</a>
                 </template>
             </div>
-            <div v-show="ready" v-if="loginEnabled" class="account">
-                <a class="link" href="#" @click.prevent="signOut()" v-if="isLoggedIn">Log out</a>
-                <router-link class="link" to="/login" v-else>Log in</router-link>
-            </div>
         </TopBar>
 
-        <div v-if="cloud.error && $route.name !== 'tab' && $route.name !== 'editor'" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
-        <router-view v-slot="{ Component }">
-            <component :is="Component" />
-        </router-view>
+        <div v-if="cloud.error && !isSongPage()" class="alert alert-warning" role="alert">{{ cloud.error }}</div>
+        <router-view />
     </div>
 </template>
 

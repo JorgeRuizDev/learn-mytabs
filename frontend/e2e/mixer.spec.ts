@@ -1,6 +1,6 @@
 // Mixer cases of specs/05 (R18, R57, R58, R64, R65), measured on what the page sends to the audio output.
 import { expect, type Page, test } from "./fixtures.ts";
-import { AUDIO_FILENAME2, findTabId, openTab, playerState, tickPosition, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME2, editStoredSong, openTab, playerState, readStoredSong, seedLibrary, storeSong, tickPosition } from "./helpers.ts";
 
 const TRACKS = {
     "Guitar 1": { instrument: 25, tuning: "e4 b3 g3 d3 a2 e2" },
@@ -27,14 +27,14 @@ async function makeFile(names: (keyof typeof TRACKS)[]): Promise<Uint8Array> {
     return new exporter.Gp7Exporter().export(importer.ScoreLoader.loadAlphaTex(`\\tempo 60\n${tracks.join("\n")}`, settings), settings);
 }
 
-/** Open a tab whose file has these tracks, as if it had been replaced. */
-async function openBand(page: Page, request, names: (keyof typeof TRACKS)[] = ["Guitar 1", "Guitar 2", "Bass"]) {
-    await waitForDemoTab(request);
-    const id = await findTabId(request, "Patio de sal");
-    const body = Buffer.from(await makeFile(names));
-    await page.unroute("**/api/tab/*/file?*");
-    await page.route("**/api/tab/*/file?*", (route) => route.fulfill({ body, contentType: "application/octet-stream" }));
-    await openTab(page, "synth", id);
+/** A song of the library with these tracks */
+const BAND = "00000000-0000-4000-8000-000000000010";
+
+/** Open a song whose file has these tracks. Opening it again with other tracks replaces its file. */
+async function openBand(page: Page, names: (keyof typeof TRACKS)[] = ["Guitar 1", "Guitar 2", "Bass"]) {
+    await seedLibrary(page);
+    await storeSong(page, { id: BAND, title: "Band", score: await makeFile(names) });
+    await openTab(page, "synth", BAND);
     await openMixer(page);
 }
 
@@ -85,13 +85,13 @@ async function setVolume(page: Page, track: string, value: number) {
 
 const row = (page: Page, track: string) => page.getByRole("group", { name: track, exact: true });
 
-test("CA-MA01 / MA02 / MA06 Synth · Rust in the Audio list is the only engine choice", async ({ page, request }) => {
+test("CA-MA01 / MA02 / MA06 Synth · Rust in the Audio list is the only engine choice", async ({ page }) => {
     let downloads = 0;
     await page.route("**/mytabs_guitar*.wasm", (route) => {
         downloads++;
         return route.continue();
     });
-    await openBand(page, request, ["Guitar 1", "Bass"]);
+    await openBand(page, ["Guitar 1", "Bass"]);
     await expect(page.getByRole("switch", { name: /Hybrid audio|Rust ensemble/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Force SoundFont/ })).toHaveCount(0);
     expect(downloads).toBe(0);
@@ -113,15 +113,11 @@ test("CA-MA01 / MA02 / MA06 Synth · Rust in the Audio list is the only engine c
     expect(downloads).toBe(1);
 });
 
-test("Rust uses the imported GM program until the track is customized and Reset tone restores it", async ({ page, request }) => {
-    await waitForDemoTab(request);
-    const id = await findTabId(request, "Patio de sal");
-    const key = `tab-${id}-guitarTones`;
-    await page.addInitScript((key) => {
-        if (localStorage.getItem(key)) return;
-        const neutral = { amp: 0, drive: 50, tone: 50, chorus: 0, delay: 0 };
-        localStorage.setItem(key, JSON.stringify({ 0: neutral, 1: { ...neutral, drive: 77, order: [0, 1, 3, 2, 4, 5] } }));
-    }, key);
+test("Rust uses the imported GM program until the track is customized and Reset tone restores it", async ({ page }) => {
+    await seedLibrary(page);
+    await storeSong(page, { id: BAND, title: "Band", score: await makeFile(["Lead", "Guitar 1"]) });
+    const neutral = { amp: 0, drive: 50, tone: 50, chorus: 0, delay: 0 };
+    await editStoredSong(page, BAND, (data, tones) => (data.practice.guitarTones = tones), { 0: neutral, 1: { ...neutral, drive: 77, order: [0, 1, 3, 2, 4, 5] } });
     const lead = row(page, "Lead");
     const other = row(page, "Guitar 1");
     const preset = lead.getByLabel("Preset, Lead", { exact: true });
@@ -133,7 +129,7 @@ test("Rust uses the imported GM program until the track is customized and Reset 
             await expect(lead.getByLabel(`${label}, Lead`, { exact: true })).toHaveValue(String(expected));
         }
     };
-    const open = () => openBand(page, request, ["Lead", "Guitar 1"]);
+    const open = () => openBand(page, ["Lead", "Guitar 1"]);
     await open();
     await useRust(page);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
@@ -151,20 +147,20 @@ test("Rust uses the imported GM program until the track is customized and Reset 
     await lead.getByRole("button", { name: "Reset tone" }).click();
     await expect(preset).toHaveValue("auto");
     await expect(lead.getByLabel("Pickup, Lead", { exact: true })).toHaveValue("2");
-    await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!)[0], key)).toBeUndefined();
+    await expect.poll(() => readStoredSong(page, BAND).then((song) => song.practice.guitarTones?.[0])).toBeUndefined();
     await open();
     await checkAuto();
     await other.locator("summary").click();
     await expect(other.getByLabel("drive, Guitar 1", { exact: true })).toHaveValue("77");
 });
 
-test("Synth · Rust also plays piano and drums without a guitar track", async ({ page, request }) => {
+test("Synth · Rust also plays piano and drums without a guitar track", async ({ page }) => {
     const kits: number[] = [], pianos: number[] = [], strings: number[] = [];
     page.on("response", (response) => {
         const [, name] = /(drum-kit|piano|strings)[^/]*\.mp3/.exec(response.url()) ?? [];
         if (name) ({ "drum-kit": kits, piano: pianos, strings })[name]!.push(response.status());
     });
-    await openBand(page, request, ["Piano", "Drums"]);
+    await openBand(page, ["Piano", "Drums"]);
     await useRust(page);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
     await expect(page.locator(".rig")).toHaveCount(0);
@@ -175,19 +171,19 @@ test("Synth · Rust also plays piano and drums without a guitar track", async ({
     expect((await listen(page))[0]).toBeGreaterThan(0.0001);
     expect(kits).toEqual([200]);
     expect(pianos).toEqual([200]);
-    await openBand(page, request, ["Piano"]);
+    await openBand(page, ["Piano"]);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
     // Only the scores with drums need them
     expect(kits).toHaveLength(1);
     expect(strings).toHaveLength(0);
-    await openBand(page, request, ["Drums"]);
+    await openBand(page, ["Drums"]);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
     await page.evaluate(() => window.api.play());
     await expect(row(page, "Drums")).toContainText("Rust · ensemble");
 });
 
-test("Hybrid pedals, cabinet and resonance follow the track across reloads", async ({ page, request }) => {
-    await openBand(page, request, ["Guitar 1", "Bass"]);
+test("Hybrid pedals, cabinet and resonance follow the track across reloads", async ({ page }) => {
+    await openBand(page, ["Guitar 1", "Bass"]);
     await useRust(page);
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
     const guitar = row(page, "Guitar 1");
@@ -217,7 +213,7 @@ test("Hybrid pedals, cabinet and resonance follow the track across reloads", asy
         await expect(bass.getByLabel("Cabinet, Bass", { exact: true })).toHaveValue("0");
     };
     await check();
-    await openBand(page, request, ["Guitar 1", "Bass"]);
+    await openBand(page, ["Guitar 1", "Bass"]);
     await reveal();
     await check();
     const file = guitar.getByLabel("Load cabinet IR, Guitar 1");
@@ -248,16 +244,16 @@ test("Hybrid pedals, cabinet and resonance follow the track across reloads", asy
     await expect(cabinet).toHaveValue("4");
     await guitar.getByLabel("Resonance, Guitar 1").fill("65");
     await expect(page.getByText("Hybrid · ready")).toBeVisible();
-    await openBand(page, request, ["Guitar 1", "Bass"]);
+    await openBand(page, ["Guitar 1", "Bass"]);
     await reveal();
     await expect(cabinet).toHaveValue("0");
     await expect(guitar.getByLabel("Resonance, Guitar 1")).toHaveValue("65");
 });
 
-test("CA-MA06 hybrid mode survives a broken module and retries in the same tab", async ({ page, request }) => {
+test("CA-MA06 hybrid mode survives a broken module and retries in the same tab", async ({ page }) => {
     const url = "**/mytabs_guitar*.wasm";
     await page.route(url, (route) => route.fulfill({ contentType: "application/wasm", body: "invalid" }));
-    await openBand(page, request, ["Guitar 1", "Bass"]);
+    await openBand(page, ["Guitar 1", "Bass"]);
     await useRust(page);
     await expect(page.getByText("SoundFont · Rust unavailable")).toBeVisible();
     await record(page);
@@ -271,8 +267,8 @@ test("CA-MA06 hybrid mode survives a broken module and retries in the same tab",
     await expect(row(page, "Guitar 1")).toContainText("Rust", { timeout: 10000 });
 });
 
-test("CA-R18 focus, solo, mute and mute all while playing", async ({ page, request }) => {
-    await openBand(page, request, ["Guitar 1", "Bass"]);
+test("CA-R18 focus, solo, mute and mute all while playing", async ({ page }) => {
+    await openBand(page, ["Guitar 1", "Bass"]);
     await page.getByLabel("Pan of Guitar 1").press("Home");
     await page.getByLabel("Pan of Bass").press("End");
     await record(page);
@@ -320,8 +316,8 @@ test("CA-R18 focus, solo, mute and mute all while playing", async ({ page, reque
     expect(await page.evaluate(() => window.states)).toEqual([1]);
 });
 
-test("CA-R57 CA-R65 the mix survives a reload and the tracks changing order", async ({ page, request }) => {
-    await openBand(page, request);
+test("CA-R57 CA-R65 the mix survives a reload and the tracks changing order", async ({ page }) => {
+    await openBand(page);
     const values = (track: string) => Promise.all([page.getByLabel(`Volume of ${track}`).inputValue(), page.getByLabel(`Pan of ${track}`).getAttribute("aria-valuetext")]);
     await setVolume(page, "Guitar 1", 25);
     await setVolume(page, "Guitar 2", 70);
@@ -335,8 +331,8 @@ test("CA-R57 CA-R65 the mix survives a reload and the tracks changing order", as
     await expect(row(page, "Bass")).toContainText("Volume is 0");
 
     for (const order of [["Guitar 1", "Guitar 2", "Bass"], ["Bass", "Guitar 2", "Guitar 1"]] as (keyof typeof TRACKS)[][]) {
-        await openBand(page, request, order);
-        await expect(page.locator(".track-list .name")).toHaveText(["All instruments", ...order]);
+        await openBand(page, order);
+        await expect(page.locator(".track-list .name")).toHaveText(["All instruments", ...order, "Guide of cues"]);
         expect(await values("Guitar 1")).toEqual(["25", "Left 60"]);
         expect(await values("Guitar 2")).toEqual(["70", "Right 60"]);
         expect(await values("Bass")).toEqual(["0", "Center"]);
@@ -363,9 +359,9 @@ test("CA-R57 CA-R65 the mix survives a reload and the tracks changing order", as
     expect(await page.evaluate(() => window.api.masterVolume)).toBe(0.8);
 });
 
-test("CA-R18 a long track name is read whole, also on a phone", async ({ page, request }) => {
+test("CA-R18 a long track name is read whole, also on a phone", async ({ page }) => {
     const name = "John Frusciante | Gretsch White Falcon | Clean solo and outro";
-    await openBand(page, request, ["Guitar 1", name]);
+    await openBand(page, ["Guitar 1", name]);
     for (const width of [1280, 375]) {
         await page.setViewportSize({ width, height: 812 });
         const label = row(page, name).locator(".name");
@@ -380,8 +376,8 @@ test("CA-R18 a long track name is read whole, also on a phone", async ({ page, r
     }
 });
 
-test("CA-R64 panning by keyboard in a loop is heard and does not cut the music", async ({ page, request }) => {
-    await openBand(page, request, ["Guitar 1"]);
+test("CA-R64 panning by keyboard in a loop is heard and does not cut the music", async ({ page }) => {
+    await openBand(page, ["Guitar 1"]);
     await record(page);
     await page.evaluate(() => {
         window.states = [];
@@ -420,8 +416,8 @@ test("CA-R64 panning by keyboard in a loop is heard and does not cut the music",
     expect(await tickPosition(page)).toBeLessThan(3840);
 });
 
-test("CA-R58 the volume of all instruments scales the band and leaves the clicks alone", async ({ page, request }) => {
-    await openBand(page, request, ["Guitar 1"]);
+test("CA-R58 the volume of all instruments scales the band and leaves the clicks alone", async ({ page }) => {
+    await openBand(page, ["Guitar 1"]);
     await record(page);
     await page.evaluate(() => {
         window.api.playbackRange = { startTick: 0, endTick: 3839 };
@@ -464,12 +460,12 @@ test("CA-R58 the volume of all instruments scales the band and leaves the clicks
     expect((await listen(page))[0]).toBeGreaterThan(0.001);
 });
 
-test("CA-R58 a recording has a master volume but no track levels", async ({ page, request }) => {
-    await waitForDemoTab(request);
+test("CA-R58 a recording has a master volume but no track levels", async ({ page }) => {
+    await seedLibrary(page);
     await openTab(page, `audio-${AUDIO_FILENAME2}`);
     await openMixer(page);
     await expect(page.locator(".track-list .blocked")).toContainText("a recording");
-    await expect(page.locator(".track-list .track input:enabled, .track-list .toggle:enabled:not(.mute-all)")).toHaveCount(0);
+    await expect(page.locator(".track-list .track:not(.guide) input:enabled, .track-list .track:not(.guide) .toggle:enabled:not(.mute-all)")).toHaveCount(0);
 
     const volume = () => page.evaluate(() => document.querySelector("audio").volume);
     await page.getByLabel("Master volume").fill("50");
@@ -484,8 +480,8 @@ test("CA-R58 a recording has a master volume but no track levels", async ({ page
     await expect.poll(volume).toBe(0.5);
 });
 
-test("CA-R18 the selected track stands out and the rows say which tracks sound", async ({ page, request }) => {
-    await openBand(page, request, ["Guitar 1", "Bass"]);
+test("CA-R18 the selected track stands out and the rows say which tracks sound", async ({ page }) => {
+    await openBand(page, ["Guitar 1", "Bass"]);
     await page.getByLabel("Pan of Guitar 1").press("Home");
     await page.getByLabel("Pan of Bass").press("End");
     await record(page);

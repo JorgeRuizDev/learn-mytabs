@@ -1,6 +1,6 @@
 // A free solo played behind the beat: each bar is measured where it sounds, and not where it is written.
 import { assert } from "jsr:@std/assert@^1.0.17";
-import type { Note, Report } from "../pitch-analyzer/pitch.ts";
+import type { Note, Report } from "../frontend/src/practice/pitch.ts";
 import { Measurer } from "../frontend/src/practice/pitch-measure.ts";
 import { realign } from "../frontend/src/practice/realign.ts";
 

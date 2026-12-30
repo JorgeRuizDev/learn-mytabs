@@ -2,7 +2,7 @@
  * Bends and vibratos while listening (R48): once the note has rung, what was heard of it goes through the analyzer
  * of the recordings, which says whether the bend reached its height and the vibrato was there.
  */
-import { hop, type Note, type Report } from "../../../pitch-analyzer/pitch.ts";
+import { hop, type Note, type Report } from "./pitch.ts";
 import type { WrittenNote } from "./score-notes.ts";
 
 export interface Technique {

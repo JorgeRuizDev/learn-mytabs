@@ -1,11 +1,11 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, beatPosition, openTab, playbackRange, selectBars, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, beatPosition, openTab, playbackRange, selectBars, seedLibrary } from "./helpers.ts";
 
 test.describe("playback range highlight", () => {
-    test("is preserved when switching the audio source", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("is preserved when switching the audio source", async ({ page }) => {
+        await seedLibrary(page);
 
-        // Demo mode redirects every page to /tab/1. Force synth so no YouTube is loaded.
+        // Synth, so no video is loaded
         await openTab(page, "synth");
 
         // Select a bar range (highlights the bars), like the user would
@@ -53,8 +53,8 @@ test.describe("playback range highlight", () => {
 });
 
 test.describe("selection handles", () => {
-    test("handles and close button appear when a range is selected", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("handles and close button appear when a range is selected", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await selectBars(page, 1, 3);
@@ -69,8 +69,8 @@ test.describe("selection handles", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("single-clicking a note does not clear the selected range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("single-clicking a note does not clear the selected range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const selected = await selectBars(page, 1, 3);
@@ -108,8 +108,8 @@ test.describe("selection handles", () => {
             .toBeGreaterThanOrEqual(clickedTick);
     });
 
-    test("dragging the end handle expands the selected range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("dragging the end handle expands the selected range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const before = await selectBars(page, 1, 2);
@@ -138,8 +138,8 @@ test.describe("selection handles", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("dragging the start handle expands the selected range backwards", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("dragging the start handle expands the selected range backwards", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const before = await selectBars(page, 2, 3);
@@ -168,8 +168,8 @@ test.describe("selection handles", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("dragging the end handle past the start cannot collapse the range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("dragging the end handle past the start cannot collapse the range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const before = await selectBars(page, 1, 3);
@@ -198,8 +198,8 @@ test.describe("selection handles", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("dragging the start handle past the end cannot collapse the range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("dragging the start handle past the end cannot collapse the range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const before = await selectBars(page, 1, 3);
@@ -226,8 +226,8 @@ test.describe("selection handles", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("dragging on the score selects a range", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("dragging on the score selects a range", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         // Drag from the first beat of bar 0 to the last beat of bar 2
@@ -251,8 +251,8 @@ test.describe("selection handles", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("dragging the score does not replace an existing selection", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("dragging the score does not replace an existing selection", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         const locked = await selectBars(page, 1, 3);
@@ -285,8 +285,8 @@ test.describe("selection handles", () => {
             .toBeNull();
     });
 
-    test("only clicks inside the selected range seek", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("only clicks inside the selected range seek", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await selectBars(page, 1, 3);
@@ -320,8 +320,8 @@ test.describe("selection handles", () => {
         await expect(page.locator(".at-selection-handle-start")).toBeVisible();
     });
 
-    test("close button clears the selection", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("close button clears the selection", async ({ page }) => {
+        await seedLibrary(page);
         await openTab(page, "synth");
 
         await selectBars(page, 1, 3);

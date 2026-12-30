@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, AUDIO_FILENAME2, openTab, selectBars, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, AUDIO_FILENAME2, openTab, selectBars, seedLibrary } from "./helpers.ts";
 
 const SOURCES: string[] = [
     AUDIO_FILENAME,
@@ -25,15 +25,15 @@ async function readState(page) {
     });
 }
 
-test("normal-paced audio source switching stays paused", async ({ page, request }) => {
-    await waitForDemoTab(request);
+test("normal-paced audio source switching stays paused", async ({ page }) => {
+    await seedLibrary(page);
     await openTab(page, "synth");
     await selectBars(page, 5, 6); // highlighted range, pause state
 
     const events: string[] = [];
     for (let i = 0; i < SOURCES.length; i++) {
         await page.click(".audio-selector .button");
-        await page.locator(".audio-list .audio.item", { hasText: SOURCES[i] }).click();
+        await page.locator(".audio-list .audio.item", { hasText: SOURCES[i], hasNotText: "Synth · Rust" }).click();
         // normal pace: let the switch settle
         await page.waitForTimeout(800);
         const state = await readState(page);

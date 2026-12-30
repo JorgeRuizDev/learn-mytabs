@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, TAB_ID, waitForDemoTab } from "./helpers.ts";
+import { AUDIO_FILENAME, TAB_ID, seedLibrary } from "./helpers.ts";
 
 const audioIsPaused = (page) =>
     page.evaluate(() => {
@@ -53,8 +53,8 @@ async function selectFirstBars(page) {
 test.describe("count in", () => {
     // WebKit media timing drifts under load; retry before declaring failure.
     test.describe.configure({ retries: 5 });
-    test("delays external audio playback until the count-in finishes", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("delays external audio playback until the count-in finishes", async ({ page }) => {
+        await seedLibrary(page);
 
         await openExternalAudio(page);
 
@@ -79,8 +79,8 @@ test.describe("count in", () => {
         expect(elapsed).toBeLessThanOrEqual(countInMs + 2000);
     });
 
-    test("re-runs the count-in when seeking by clicking the score while playing", async ({ page, request }) => {
-        await waitForDemoTab(request);
+    test("re-runs the count-in when seeking by clicking the score while playing", async ({ page }) => {
+        await seedLibrary(page);
 
         await openExternalAudio(page);
 
