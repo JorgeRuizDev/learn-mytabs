@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@^1.0.17";
 import { type Files, manifest, type ManifestInput, pack, unpack } from "../frontend/src/library/gpc.ts";
 import { type Cue, newCue } from "../frontend/src/practice/cues.ts";
+import { scoreTone } from "../frontend/src/practice/hybrid.ts";
 import { type BarSignature, firstUnsureBar, followScore } from "../frontend/src/practice/score-change.ts";
 import { exportMix, importMix, Mixer } from "../frontend/src/practice/mixer.ts";
 import { assign, newPattern, type StrumBook } from "../frontend/src/practice/strum.ts";
@@ -78,6 +79,37 @@ Deno.test("a spoken cue saved before there were clicks gets them, and one withou
 Deno.test("CA-R58 the master volume does not travel, and an older mix opens with the guide at 100", () => {
     const data = manifest.parse(song({ practice: { masterVolume: 20, mix: { metronome: 50, tracks: [] } } as ManifestInput["practice"] }));
     assertEquals(data.practice, { mix: { metronome: 50, instruments: 100, cues: 100, tracks: [] } });
+});
+
+Deno.test("Local practice and GPC preserve manual tones and SoundFont overrides without session audio", async () => {
+    const guitarTones = {
+        0: { ...scoreTone(30), manual: true, bypass: 512, order: [6, 0, 7, 1, 3, 2, 8, 4, 5, 9] },
+        1: { amp: 0, drive: 77, order: [0, 1, 3, 2, 4, 5] },
+    };
+    const practice = { guitarTones, forcedFonts: [1] };
+    const withImpulse = { ...guitarTones[0], impulse: { name: "test.wav", samples: [1, 2] } };
+    const data = manifest.parse(song({ practice: { ...practice, guitarTones: { ...guitarTones, 0: withImpulse } } }));
+    assertEquals(data.practice, practice);
+    assertEquals(manifest.parse(JSON.parse(JSON.stringify(data))).practice, practice);
+    const opened = await unpack(await pack(data, new Map([[score, files.get(score)!]])));
+    assertEquals(opened.data.practice, practice);
+});
+
+Deno.test("GPC refuses invalid pedal values, orders, cabinet references and track indices", () => {
+    const invalid: unknown[] = [
+        { guitarTones: { 0: { cabinet: 4 } } },
+        { guitarTones: { 0: { drive: 101 } } },
+        { guitarTones: { 0: { bypass: 1024 } } },
+        { guitarTones: { 0: { order: [0, 1, 2, 3, 4, 4] } } },
+        { guitarTones: { 0: { order: [0, 1, 2, 3, 4, 6] } } },
+        { guitarTones: { 64: { manual: true } } },
+        { guitarTones: { "01": { manual: true } } },
+        { forcedFonts: [1, 1] },
+        { forcedFonts: [64] },
+    ];
+    for (const practice of invalid) {
+        assertThrows(() => manifest.parse(song({ practice } as Partial<ManifestInput>)));
+    }
 });
 
 Deno.test("CA-R60 CA-R70 references to nothing are refused", () => {

@@ -4,11 +4,15 @@
  * both its synthesizer and its renderer.
  */
 import * as alphaTab from "@coderline/alphatab";
+import type { ArticulationsMessage } from "./articulations.ts";
+import type { EngineMessage, StrokesMessage, ToneMessage } from "./hybrid.ts";
 import type { MetronomeClick } from "./metronome.ts";
 import { ACCENT_SEMITONES, type ClicksMessage, METRONOME_KEY, replaceClicks, type SequenceEvent, type SequenceState, velocityOf } from "./synth-metronome.ts";
+import type { RecordingMessage } from "./recordings.ts";
 import { type MixMessage, type Synthesizer, TrackBuses } from "./track-bus.ts";
 
-const buses = new TrackBuses();
+const buses = new TrackBuses({ route: (status) => self.postMessage(status) });
+let pendingEngine: EngineMessage | null = null;
 /** Null until the page tells them: alphaTab's own clicks */
 let clicks: MetronomeClick[] | null = null;
 let player: alphaTab.synth.AlphaSynthBase | null = null;
@@ -42,11 +46,24 @@ const loadMidiFile = prototype.loadMidiFile;
 prototype.loadMidiFile = function (midi) {
     const { synthesizer } = this as unknown as Internals;
     buses.attach(synthesizer);
+    if (pendingEngine) {
+        buses.setEngine(pendingEngine);
+        pendingEngine = null;
+    }
     weighClicks(synthesizer);
     loadMidiFile.call(this, midi);
     player = this;
     applyClicks();
 };
+
+// The room and the bodies of the instruments do not ring on into the next start
+for (const name of ["pause", "stop"] as const) {
+    const original = prototype[name];
+    prototype[name] = function (this: alphaTab.synth.AlphaSynthBase) {
+        original.call(this);
+        buses.silence();
+    };
+}
 
 function applyClicks(): void {
     const state = (player as unknown as Internals | null)?.sequencer._mainState;
@@ -87,8 +104,20 @@ function weighClicks(synth: Internals["synthesizer"]): void {
     };
 }
 
-self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage>) => {
-    if (e.data.cmd === "mytabs.setMix") {
+self.addEventListener("message", (e: MessageEvent<MixMessage | ClicksMessage | ArticulationsMessage | EngineMessage | StrokesMessage | ToneMessage | RecordingMessage>) => {
+    if (e.data.cmd === "mytabs.tone") {
+        buses.setTone(e.data.track, e.data.tone, e.data.impulse);
+    } else if (e.data.cmd === "mytabs.strokes") {
+        if (pendingEngine?.score) Object.assign(pendingEngine.score, { events: e.data.events, strokes: e.data.strokes });
+        buses.setStrokes(e.data);
+    } else if (e.data.cmd === "mytabs.engine") {
+        if (player) buses.setEngine(e.data);
+        else pendingEngine = e.data;
+    } else if (e.data.cmd === "mytabs.setArticulations") {
+        buses.articulations.set(e.data.notes);
+    } else if (e.data.cmd === "mytabs.recording") {
+        buses.setRecording(e.data.name, e.data.recording);
+    } else if (e.data.cmd === "mytabs.setMix") {
         buses.setMix(e.data.tracks);
     } else if (e.data.cmd === "mytabs.setClicks") {
         clicks = e.data.clicks;

@@ -78,7 +78,7 @@ test.describe("audio source switching", () => {
         await expect(page.locator(".audio-list .audio.item", { hasText: AUDIO_FILENAME })).toHaveClass(/active/);
 
         // Back to synth (PlayerMode.EnabledSynthesizer = 2)
-        await page.locator(".audio-list .audio.item", { hasText: "Synth" }).click();
+        await page.locator(".audio-list .audio.item").filter({ has: page.locator(".name", { hasText: /^Synth$/ }) }).click();
         await expect
             .poll(() => page.evaluate(() => window.api.settings.player.playerMode))
             .toBe(2);
@@ -93,7 +93,7 @@ test.describe("audio source switching", () => {
         await expect.poll(() => page.evaluate(() => window.api.player.masterVolume)).toBe(0);
 
         await page.click(".audio-selector .button");
-        await page.locator(".audio-list .audio.item", { hasText: "Synth" }).click();
+        await page.locator(".audio-list .audio.item").filter({ has: page.locator(".name", { hasText: /^Synth$/ }) }).click();
         await expect.poll(() => page.evaluate(() => window.api.player.masterVolume)).toBe(1);
     });
 

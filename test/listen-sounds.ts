@@ -1,4 +1,5 @@
 /** Sounds to try the detector with: plucked strings, noise and what the app itself plays. */
+import { type Synthesizer, TrackBuses } from "../frontend/src/practice/track-bus.ts";
 
 /** Steady pseudo-random numbers from 0 to 1, so that a failure can be repeated. */
 export function randomFrom(seed: number): () => number {
@@ -59,7 +60,7 @@ export function readTex(tex: string) {
     return alphaTab.importer.ScoreLoader.loadAlphaTex(tex, new alphaTab.Settings());
 }
 
-/** What the real synthesizer plays for a score, in mono. */
+/** What the real synthesizer plays for a score, in mono, with the string models and the room of the worker. */
 export async function synthesize(tex: string, seconds: number, metronome = 0): Promise<Float32Array> {
     const soundFont = await Deno.readFile(new URL("../frontend/public/soundfont/sonivox.sf2", import.meta.url));
     const midi = new alphaTab.midi.MidiFile();
@@ -71,6 +72,7 @@ export async function synthesize(tex: string, seconds: number, metronome = 0): P
     }
     // deno-lint-ignore no-explicit-any
     const player: any = new alphaTab.synth.AlphaSynth(output as any, 500);
+    new TrackBuses().attach(player.synthesizer as Synthesizer);
     player.loadSoundFont(soundFont, false);
     player.loadMidiFile(midi);
     player.metronomeVolume = metronome;

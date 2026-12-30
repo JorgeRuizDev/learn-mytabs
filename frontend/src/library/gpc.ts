@@ -151,6 +151,35 @@ const expression = z.array(z.object({
     ).max(MAX_MEASURED),
 })).max(64).refine((all) => new Set(all.map(({ track }) => track)).size === all.length && countPoints(all) <= MAX_POINTS, "Repeated tracks or too many measurements");
 
+// Track indices are zero-based. The manifest and the audio engine both allow 64 tracks.
+const trackIndex = z.int().min(0).max(63);
+const knob = z.int().min(0).max(100);
+const guitarTone = z.object({
+    manual: z.boolean(),
+    amp: z.int().min(0).max(6),
+    drive: knob,
+    tone: knob,
+    chorus: knob,
+    delay: knob,
+    // Older boards had six pedals. Both layouts must be permutations.
+    order: z.array(z.int().min(0).max(9)).max(10).refine((order) =>
+        (order.length === 6 || order.length === 10) && new Set(order).size === order.length && order.every((id) => id < order.length)
+    ),
+    bypass: z.int().min(0).max(1023),
+    // Custom impulse responses and cabinet 4 are only available during the session.
+    cabinet: z.int().min(0).max(3),
+    resonance: knob,
+    gate: knob,
+    pedal: knob,
+    bass: knob,
+    mid: knob,
+    treble: knob,
+    flanger: knob,
+    reverb: knob,
+    pickup: z.int().min(0).max(2),
+    blend: knob,
+}).partial();
+
 const practice = z.object({
     isLooping: z.boolean().optional(),
     range: z.object({ from: bar, to: bar, start: z.int().positive().optional(), end: z.int().positive().optional() })
@@ -186,6 +215,8 @@ const practice = z.object({
     }).optional(),
     strum: strum.optional(),
     expression: expression.optional(),
+    guitarTones: z.record(z.string().regex(/^(0|[1-9]\d?)$/).refine((key) => Number(key) < 64), guitarTone).optional(),
+    forcedFonts: z.array(trackIndex).max(64).refine((tracks) => new Set(tracks).size === tracks.length).optional(),
 });
 
 const track = z.object({
