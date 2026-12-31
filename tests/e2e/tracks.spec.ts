@@ -82,6 +82,8 @@ test.describe("the list of tracks", () => {
             window.firstApi = window.api;
             window.states = [];
             window.api.playerStateChanged.on(({ state }) => window.states.push(state));
+            // alphaTab tells a new listener the state it is in: only what comes next counts
+            window.states = [];
             window.api.tickPosition = window.api.score!.masterBars[2].start;
         });
         await page.keyboard.press("Space");

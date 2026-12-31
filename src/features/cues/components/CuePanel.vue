@@ -184,6 +184,8 @@ export default defineComponent({
         },
     },
     methods: {
+        // The template uses it too
+        clamp,
         placeOf({ position }: Cue): string {
             const { num, den } = reduce(position);
             return `${num}/${den}`;

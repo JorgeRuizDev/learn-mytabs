@@ -231,10 +231,10 @@ test("CA-R13 loop between two notes, by pointer and keyboard", async ({ page }) 
         const box = (await page.locator(".loop-edge-" + name).boundingBox())!;
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
-    const end = await handle("end");
+    const end = await handle("to");
     await dragTo(page, end, { x: end.x + 3, y: end.y });
     expect(await loopTicks(page)).toEqual(await noteTicks(page, 0, 1));
-    await dragTo(page, await handle("end"), await beatPosition(page, 1, 2));
+    await dragTo(page, await handle("to"), await beatPosition(page, 1, 2));
     await expect.poll(() => loopTicks(page)).toEqual([(await noteTicks(page, 0, 1))[0], (await noteTicks(page, 1, 2))[1]]);
 
     // Shift and a click take the end to that note, without moving the music

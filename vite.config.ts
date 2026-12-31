@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => {
                 manifest,
                 includeManifestIcons: true,
                 workbox: {
+                    // The first install takes the open page at once, so that it works offline without
+                    // a reload. A new version still waits for the musician (registerType "prompt").
+                    clientsClaim: true,
                     // The app and what the player needs to play a song. Not the voice runtime, nor the
                     // samples: they are kept the first time they are used.
                     globPatterns: ["**/*.{html,js,mjs,css,woff2,wasm,svg,png,ico,wav,sf3}"],
