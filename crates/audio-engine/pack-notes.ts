@@ -34,7 +34,9 @@ function tune(sides: Sides, midi: number, from: number): number {
             power += later * later;
         }
         sum /= Math.sqrt(power + 1e-12);
-        if (sum > best) [best, lag] = [sum, at];
+        if (sum > best) {
+            [best, lag] = [sum, at];
+        }
     }
     return midi - 12 * Math.log2(lag / (turns * period));
 }
@@ -43,7 +45,9 @@ function tune(sides: Sides, midi: number, from: number): number {
 function fade(sides: Sides, share: number): void {
     for (const side of sides) {
         const n = Math.round(share * side.length);
-        for (let i = 0; i < n; i++) side[side.length - 1 - i] *= 0.5 - 0.5 * Math.cos(Math.PI * i / n);
+        for (let i = 0; i < n; i++) {
+            side[side.length - 1 - i] *= 0.5 - 0.5 * Math.cos(Math.PI * i / n);
+        }
     }
 }
 
@@ -59,7 +63,11 @@ for (const layer of [5, 11]) {
         const start = Math.max(0, all[0].findIndex((x, i) => Math.abs(x) + Math.abs(all[1][i]) > limit) - 90);
         const length = Math.round(RATE * Math.min(7.5, Math.max(1.2, 7.5 - (midi - 36) * 0.09)));
         const sides = all.map((side) => side.slice(start, start + length)) as Sides;
-        for (const side of sides) for (let i = 0; i < 60; i++) side[i] *= i / 60;
+        for (const side of sides) {
+            for (let i = 0; i < 60; i++) {
+                side[i] *= i / 60;
+            }
+        }
         fade(sides, 0.5);
         const played = midi > 43 && midi < 85 ? tune(sides, midi, 4000) : midi;
         return { midi: played, sides, loud: rmsOf(sides, 0, RATE) };
@@ -69,7 +77,11 @@ for (const layer of [5, 11]) {
     const gain = Math.min(0.1 / middle, 0.89 / Math.max(...notes.map(({ sides }) => peakOf(sides))));
     console.log(`piano ${layer}: ${notes.map(({ midi }) => midi.toFixed(2)).join(" ")} · body ${(20 * Math.log10(gain * middle)).toFixed(1)} dB`);
     tables.piano.push(notes.map(({ midi, sides }) => {
-        for (const side of sides) for (let i = 0; i < side.length; i++) side[i] *= gain;
+        for (const side of sides) {
+            for (let i = 0; i < side.length; i++) {
+                side[i] *= gain;
+            }
+        }
         return [piano.add(sides), sides[0].length, Number(midi.toFixed(3))];
     }));
 }
@@ -86,14 +98,22 @@ for (const layer of [0, 1]) {
         const steady = rmsOf(all, 1.5 * RATE, 3.5 * RATE);
         // The bow is already moving when it is heard
         let start = 0;
-        while (rmsOf(all, start, start + 441) < 0.22 * steady) start += 110;
+        while (rmsOf(all, start, start + 441) < 0.22 * steady) {
+            start += 110;
+        }
         const sides = all.map((side) => side.slice(start, start + Math.round(3.3 * RATE))) as Sides;
         for (const side of sides) {
             const low = Biquad.highPass(RATE, 0.7 * 440 * 2 ** ((midi - 69) / 12));
-            for (let i = 0; i < side.length; i++) side[i] = low.process(side[i]) * Math.min(1, i / 700);
+            for (let i = 0; i < side.length; i++) {
+                side[i] = low.process(side[i]) * Math.min(1, i / 700);
+            }
         }
         const gain = Math.min(0.11 / rmsOf(sides, RATE, 3 * RATE), 0.89 / peakOf(sides));
-        for (const side of sides) for (let i = 0; i < side.length; i++) side[i] *= gain;
+        for (const side of sides) {
+            for (let i = 0; i < side.length; i++) {
+                side[i] *= gain;
+            }
+        }
         return { midi: tune(sides, midi, Math.round(1.2 * RATE)), sides };
     }));
     console.log(`strings ${layer}: ${notes.map(({ midi }) => midi.toFixed(2)).join(" ")}`);

@@ -11,13 +11,21 @@ const hzOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 function tones(name: "piano" | "strings"): Recording {
     const takes = NOTE_TAKES[name].flat();
     const left = new Int16Array(Math.max(...takes.map(([at, length]) => at + length)));
-    for (const [at, length, midi] of takes) for (let i = 0; i < length; i++) left[at + i] = 16000 * Math.sin(2 * Math.PI * hzOf(midi) * i / RATE);
+    for (const [at, length, midi] of takes) {
+        for (let i = 0; i < length; i++) {
+            left[at + i] = 16000 * Math.sin(2 * Math.PI * hzOf(midi) * i / RATE);
+        }
+    }
     return { left, right: left };
 }
 const rms = (x: Float32Array) => Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length);
 function pitchOf(stereo: Float32Array): number {
     let turns = 0;
-    for (let i = 2; i < stereo.length; i += 2) if (stereo[i - 2] < 0 && stereo[i] >= 0) turns++;
+    for (let i = 2; i < stereo.length; i += 2) {
+        if (stereo[i - 2] < 0 && stereo[i] >= 0) {
+            turns++;
+        }
+    }
     return turns * RATE / (stereo.length / 2);
 }
 
@@ -66,7 +74,9 @@ Deno.test("The speaker of the organ turns slowly and speeds up in a held chord",
     const turnsIn = (seconds: number) => {
         const levels: number[] = [];
         for (let b = 0; b < seconds * 100; b++) {
-            for (let i = 0; i < 441; i++) mono[i] = 0.1 * Math.sin(phase += 2 * Math.PI * 3000 / RATE);
+            for (let i = 0; i < 441; i++) {
+                mono[i] = 0.1 * Math.sin(phase += 2 * Math.PI * 3000 / RATE);
+            }
             rotor.process(mono, out, 441, 0);
             assert(out.every(Number.isFinite));
             levels.push(rms(out.filter((_, i) => i % 2 === 0)));

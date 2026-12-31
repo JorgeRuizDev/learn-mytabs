@@ -7,7 +7,9 @@ const pathOf = (url: URL) => decodeURIComponent(url.pathname).replace(/^\/(\w:)/
 
 export async function readAudio(path: string, channels = 1): Promise<Float32Array> {
     const { stdout, success } = await new Deno.Command("ffmpeg", { args: ["-v", "error", "-i", path, "-f", "f32le", "-ac", `${channels}`, "-ar", `${RATE}`, "-"] }).output();
-    if (!success) throw Error(`Cannot read ${path}`);
+    if (!success) {
+        throw Error(`Cannot read ${path}`);
+    }
     return new Float32Array(stdout.buffer);
 }
 
@@ -31,7 +33,9 @@ export class Tape {
     async write(name: string, kbps: number, tags: { title: string; artist: string; comment: string }): Promise<void> {
         const all = new Float32Array(2 * this.at);
         all[2 * MARK] = all[2 * MARK + 1] = 0.9;
-        for (const { at, sides } of this.parts) sides.forEach((side, s) => side.forEach((x, i) => all[2 * (at + i) + s] = x));
+        for (const { at, sides } of this.parts) {
+            sides.forEach((side, s) => side.forEach((x, i) => all[2 * (at + i) + s] = x));
+        }
         const metadata = Object.entries(tags).flatMap(([key, value]) => ["-metadata", `${key}=${value}`]);
         const encoder = new Deno.Command("ffmpeg", {
             args: ["-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", `${RATE}`, "-i", "-", "-c:a", "libmp3lame", "-b:a", `${kbps}k`, ...metadata, pathOf(new URL(name, target))],
@@ -40,7 +44,9 @@ export class Tape {
         const writer = encoder.stdin.getWriter();
         await writer.write(new Uint8Array(all.buffer));
         await writer.close();
-        if (!(await encoder.status).success) throw Error("ffmpeg failed");
+        if (!(await encoder.status).success) {
+            throw Error("ffmpeg failed");
+        }
         console.log(`${name}: ${(this.at / RATE).toFixed(1)} s, ${this.parts.length} sounds`);
     }
 }

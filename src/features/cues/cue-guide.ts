@@ -79,7 +79,7 @@ export class CueGuide {
         this.synth.run();
         this.player.run();
         // For checking CA-R52 and CA-R63
-        (window as { cuePlayer?: CuePlayer }).cuePlayer = this.player;
+        (window as unknown as { cuePlayer?: CuePlayer }).cuePlayer = this.player;
     }
 
     dispose(): void {

@@ -179,7 +179,9 @@ test("CA-R68 every control is in the bar without overlaps, also when it is small
         await page.setViewportSize({ width, height: 720 });
         // With cues and the strumming guide, a narrow window keeps the rest under All controls
         await expect(page.getByRole("button", { name: "All controls", exact: true }), `at ${width} px`).toBeVisible({ visible: !fits });
-        const bounds = await page.locator(".controls .control:visible").evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+        const bounds = await page.locator(".controls .control:visible").evaluateAll((controls) =>
+            controls.map((control) => control.getBoundingClientRect()).map(({ left, right }) => ({ left, right }))
+        );
         if (fits) expect(bounds).toHaveLength(16);
         let edge = 0;
         for (const { left, right } of bounds) {

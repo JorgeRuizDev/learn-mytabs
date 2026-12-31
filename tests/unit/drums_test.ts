@@ -49,7 +49,9 @@ Deno.test("Closing the hi-hat stops the open one of the same track only, and no 
     const crash = kit.start(0, 49, 0.75, 0, 0.01);
     const out = new Float32Array(2 * 4800);
     let blocks = 0;
-    while (crash.render(out, 4800, 1)) assert(++blocks < 100);
+    while (crash.render(out, 4800, 1)) {
+        assert(++blocks < 100);
+    }
     assert(blocks > 20 && out.every(Number.isFinite));
 });
 

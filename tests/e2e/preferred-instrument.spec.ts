@@ -18,7 +18,7 @@ async function savedTrack(page: Page): Promise<string | null> {
 }
 
 const firstOf = (page: Page, [low, high]: readonly [number, number]) =>
-    page.evaluate(([low, high]) => window.api.score.tracks.findIndex(({ playbackInfo: { program } }) => program >= low && program <= high), [low, high]);
+    page.evaluate(([low, high]) => window.api.score!.tracks.findIndex(({ playbackInfo: { program } }) => program >= low && program <= high), [low, high]);
 
 async function expectTrackShown(page: Page) {
     expect((await page.locator(".track-selector .button").innerText()).trim()).not.toBe("");

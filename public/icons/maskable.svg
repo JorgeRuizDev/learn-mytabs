@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
     <!-- The same mark inside the safe zone of a maskable icon: the launcher draws the shape -->
-    <rect width="512" height="512" fill="#d2301c"/>
+    <rect width="512" height="512" fill="#d2301c" />
     <g transform="translate(76.8 76.8) scale(.7)">
         <g stroke="#fff" stroke-opacity=".38" stroke-width="14" stroke-linecap="round">
-            <path d="M84 196H428M84 276H428M84 356H428"/>
+            <path d="M84 196H428M84 276H428M84 356H428" />
         </g>
-        <path fill="#fff" d="M112 104h288a16 16 0 0 1 16 16v44a16 16 0 0 1-16 16H298v248a16 16 0 0 1-16 16h-52a16 16 0 0 1-16-16V180H112a16 16 0 0 1-16-16v-44a16 16 0 0 1 16-16z"/>
-        <circle cx="256" cy="276" r="30" fill="#d2301c"/>
+        <path fill="#fff" d="M112 104h288a16 16 0 0 1 16 16v44a16 16 0 0 1-16 16H298v248a16 16 0 0 1-16 16h-52a16 16 0 0 1-16-16V180H112a16 16 0 0 1-16-16v-44a16 16 0 0 1 16-16z" />
+        <circle cx="256" cy="276" r="30" fill="#d2301c" />
     </g>
 </svg>

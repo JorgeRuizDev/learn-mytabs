@@ -37,7 +37,7 @@ async function tapBeats(page: Page, first: number, count: number) {
     }, [START + first * BEAT, BEAT, count]);
 }
 
-const marks = (page: Page) => page.evaluate(() => window.api.score.exportFlatSyncPoints().map((p) => ({ bar: p.barIndex, position: p.barPosition, ms: p.millisecondOffset })));
+const marks = (page: Page) => page.evaluate(() => window.api.score!.exportFlatSyncPoints().map((p) => ({ bar: p.barIndex, position: p.barPosition, ms: p.millisecondOffset })));
 
 test("CA-R54 two takes of some beats align the whole song, and it is saved", { tag: "@timing" }, async ({ page }) => {
     test.setTimeout(120_000);

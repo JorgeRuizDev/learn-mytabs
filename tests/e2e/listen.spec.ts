@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "./fixtures.ts";
 import { browserLibrary } from "./helpers.ts";
 import type { TrackExpression } from "../../src/features/pitch/expression.ts";
+import type { FileEntry } from "@zip.js/zip.js";
 
 // With this class alphaTab takes Deno for a browser and fails while loading.
 delete (globalThis as { Window?: unknown }).Window;
@@ -92,10 +93,11 @@ function audioApi() {
     const plays: number[][] = (window as unknown as { plays: number[][] }).plays = [];
     window.YT = {
         Player: class {
-            constructor(element, { events, width, height }) {
+            constructor(element: HTMLElement, options: Record<string, unknown>) {
+                const { events, width, height } = options as unknown as YouTubeOptions;
                 const frame = document.createElement("iframe");
-                frame.width = width;
-                frame.height = height;
+                frame.width = String(width);
+                frame.height = String(height);
                 element.replaceWith(frame);
                 const audio = new Audio();
                 // It sounds in the computer that runs the test
@@ -103,7 +105,7 @@ function audioApi() {
                 fetch("/e2e-recording.wav").then((r) => r.blob()).then((blob) => audio.src = URL.createObjectURL(blob));
                 let state = 5;
                 let url = "https://www.youtube.com/watch";
-                const set = (next) => {
+                const set = (next: number) => {
                     if (state === next) return;
                     state = next;
                     events.onStateChange({ data: next });
@@ -125,7 +127,7 @@ function audioApi() {
                     getVideoUrl: () => url,
                     getPlaybackRate: () => audio.playbackRate,
                     getAvailablePlaybackRates: () => [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2],
-                    setPlaybackRate(rate) {
+                    setPlaybackRate(rate: number) {
                         audio.playbackRate = rate;
                         setTimeout(() => events.onPlaybackRateChange({ data: rate }), 0);
                     },
@@ -135,8 +137,8 @@ function audioApi() {
                     playVideo: () => void audio.play(),
                     pauseVideo: () => audio.pause(),
                     stopVideo: () => (audio.pause(), set(5)),
-                    seekTo: (seconds) => audio.currentTime = seconds,
-                    cueVideoById(id) {
+                    seekTo: (seconds: number) => audio.currentTime = seconds,
+                    cueVideoById(id: string) {
                         setTimeout(() => {
                             url += `?v=${id}`;
                             state = 5;
@@ -146,9 +148,9 @@ function audioApi() {
                 });
                 setTimeout(() => events.onReady({}), 0);
             }
-        },
+        } as unknown as YouTubePlayer,
     };
-    window.onYouTubePlayerAPIReady();
+    window.onYouTubePlayerAPIReady!();
 }
 
 /** Adds the song to the library, and returns its address */
@@ -238,7 +240,7 @@ test("CA-R76 CA-R77 a video is synced and its bends measured by listening to par
     const download = page.waitForEvent("download");
     await page.getByRole("dialog", { name: /Export/ }).getByRole("button", { name: "Save project", exact: true }).click();
     const entries = await new ZipReader(new BlobReader(new Blob([readFileSync(await (await download).path())]))).getEntries();
-    const data = JSON.parse(await entries.find(({ filename }) => filename === "manifest.json")!.getData!(new TextWriter()));
+    const data = JSON.parse(await (entries.find(({ filename }) => filename === "manifest.json") as FileEntry).getData(new TextWriter()));
     const marks = data.youtube[0].advancedSync.split("\n").map((mark: string) => mark.split(" ").slice(1).map(Number));
     console.log("marks", marks, "errors in ms", marks.map(([bar, , ms]: number[]) => Math.round(ms - (START + bar * 2) * 1000)));
     expect(data.youtube[0].route).toBeTruthy();

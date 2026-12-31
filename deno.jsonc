@@ -15,7 +15,11 @@
         // Build, unit tests and e2e, in parallel where they can be
         "verify": "deno run --allow-all tools/verify.ts",
         "fmt": "deno fmt && deno lint --fix",
-        "check": "deno fmt --check && deno lint && deno check tests/unit crates"
+        // Types of the app and its browser tests (vue-tsc), of the tests and tools (Deno)
+        "types": "deno run -A npm:vue-tsc --noEmit -p tsconfig.json && deno check tests/unit crates",
+        // No source file over 1000 lines
+        "size": "deno run --allow-read tools/check-size.ts",
+        "check": "deno fmt --check && deno lint && deno task types && deno task size"
     },
 
     // The packages come from package.json; @/ is src/, as in Vite
@@ -27,6 +31,8 @@
     "exclude": ["dist", "private", "data", "public/font", "public/soundfont", "crates/*/target", ".claude"],
 
     "fmt": {
+        // The documents keep the layout they were written with: their tables are read as text too
+        "exclude": ["specs", "**/*.md"],
         "indentWidth": 4,
         "lineWidth": 200,
         "semiColons": true,

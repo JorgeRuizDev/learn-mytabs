@@ -14,11 +14,11 @@
         <div id="app"></div>
         <!-- The host of the site may add the optional sync without a new build: see src/vite-env.d.ts -->
         <script>
-            try {
-                window.supabase = JSON.parse(document.getElementById("app-config")?.textContent ?? "{}").supabase;
-            } catch {
-                window.supabase = undefined;
-            }
+        try {
+            window.supabase = JSON.parse(document.getElementById("app-config")?.textContent ?? "{}").supabase;
+        } catch {
+            window.supabase = undefined;
+        }
         </script>
         <script type="module" src="/src/app/main.ts"></script>
     </body>

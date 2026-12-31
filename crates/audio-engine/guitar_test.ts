@@ -21,7 +21,9 @@ function setup(rate: number, tuning = [64, 59, 55, 50, 45, 40]) {
             api.render(n);
             samples.set(block.subarray(0, n), i);
         }
-        if (!samples.every(Number.isFinite)) throw Error("non-finite output");
+        if (!samples.every(Number.isFinite)) {
+            throw Error("non-finite output");
+        }
         return samples;
     }
     const play = (index: number, fret = 0, palm = 0) => api.pluck(index, fret, 0.145, 0.19, 0.75, palm, 19423);
@@ -33,7 +35,9 @@ function rms(x: Float32Array) {
 }
 
 function check(ok: boolean, reason: string) {
-    if (!ok) throw Error(reason);
+    if (!ok) {
+        throw Error(reason);
+    }
 }
 
 function checkPitch(x: Float32Array, rate: number, hz: number) {
@@ -111,10 +115,16 @@ if (import.meta.main) {
     for (let k = 0; k < 11; k++) {
         const start = performance.now();
         for (let i = 0; i < 375; i++) {
-            if (i % 125 === 0) { for (let j = 0; j < 6; j++) play(j); }
+            if (i % 125 === 0) {
+                for (let j = 0; j < 6; j++) {
+                    play(j);
+                }
+            }
             api.render(128);
         }
-        if (k > 0) cost.push(performance.now() - start);
+        if (k > 0) {
+            cost.push(performance.now() - start);
+        }
     }
     console.log("ms per second, 6 strings @ 48 kHz, 128 frames:", cost.map((n) => n.toFixed(2)).join(", "));
 }

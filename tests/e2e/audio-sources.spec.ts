@@ -51,7 +51,7 @@ test.describe("choosing the source", () => {
     });
 
     test("the backing track is offered only when the score has one", async ({ page }) => {
-        const hasOne = await page.evaluate(() => !!window.api.score.backingTrack);
+        const hasOne = await page.evaluate(() => !!window.api.score!.backingTrack);
         await page.click(".audio-selector .button");
         const item = page.locator(".audio-list .audio.item", { hasText: "Embedded Backing Track" });
         if (!hasOne) return await expect(item).toHaveCount(0);
@@ -98,7 +98,7 @@ test.describe("switching often", () => {
 test("the backing track of the score is offered, chosen and plays", async ({ page }) => {
     await openTab(page, "synth", findTabId("Backing Track Test"));
     // The score of the fixture carries its audio
-    expect(await page.evaluate(() => (window.api.score.backingTrack?.rawAudioFile?.length ?? 0) > 0)).toBe(true);
+    expect(await page.evaluate(() => (window.api.score!.backingTrack?.rawAudioFile?.length ?? 0) > 0)).toBe(true);
     await chooseSource(page, "Embedded Backing Track");
     await expect.poll(() => playerMode(page)).toBe(PLAYER_MODE.backingTrack);
     await page.click(".audio-selector .button");
@@ -189,7 +189,7 @@ for (const { source, name, retries } of SOURCES) {
             await expect.poll(() => playerState(page)).toBe(1);
             // The last bar of the loop, well ahead of the cursor
             const target = await beatPosition(page, 3, 0);
-            const targetTick = await page.evaluate(() => window.api.score.tracks[0].staves[0].bars[3].voices[0].beats[0].absolutePlaybackStart);
+            const targetTick = await page.evaluate(() => window.api.score!.tracks[0].staves[0].bars[3].voices[0].beats[0].absolutePlaybackStart);
             await page.mouse.click(target.x, target.y);
             await expect.poll(() => tickPosition(page), { timeout: 3000 }).toBeGreaterThanOrEqual(targetTick);
             await page.getByRole("button", { name: "Pause" }).click();

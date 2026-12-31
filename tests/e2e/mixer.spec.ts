@@ -55,7 +55,7 @@ async function useRust(page: Page, on = true) {
 /** Listen to the synthesizer from now on. */
 async function record(page: Page) {
     await page.evaluate(() => {
-        const output = window.api.player.output;
+        const output = window.api.player!.output;
         const addSamples = output.addSamples;
         window.heard = [0, 0, 0];
         output.addSamples = function (samples: Float32Array) {
@@ -381,7 +381,7 @@ test("CA-R64 panning by keyboard in a loop is heard and does not cut the music",
     await record(page);
     await page.evaluate(() => {
         window.states = [];
-        const bars = window.api.score.masterBars;
+        const bars = window.api.score!.masterBars;
         window.api.playbackRange = { startTick: bars[0].start, endTick: bars[1].start - 1 };
         window.api.playerStateChanged.on((e) => window.states.push(e.state));
         window.states.length = 0;
@@ -426,7 +426,7 @@ test("CA-R58 the volume of all instruments scales the band and leaves the clicks
     // Exactly a lap of 4 s, wherever it starts, because the note fades away
     const lap = async () => {
         await page.evaluate(() => {
-            window.heardLimit = window.api.player.output.sampleRate * 4;
+            window.heardLimit = window.api.player!.output.sampleRate * 4;
             window.heard.fill(0);
         });
         await page.waitForFunction(() => window.heard[2] === window.heardLimit);
@@ -467,7 +467,7 @@ test("CA-R58 a recording has a master volume but no track levels", async ({ page
     await expect(page.locator(".track-list .blocked")).toContainText("a recording");
     await expect(page.locator(".track-list .track:not(.guide) input:enabled, .track-list .track:not(.guide) .toggle:enabled:not(.mute-all)")).toHaveCount(0);
 
-    const volume = () => page.evaluate(() => document.querySelector("audio").volume);
+    const volume = () => page.evaluate(() => document.querySelector("audio")!.volume);
     await page.getByLabel("Master volume").fill("50");
     await expect.poll(volume).toBe(0.5);
     await page.getByRole("button", { name: "Mute all" }).click();
@@ -500,7 +500,7 @@ test("CA-R18 the selected track stands out and the rows say which tracks sound",
     const lap = async () => {
         await page.waitForTimeout(300);
         await page.evaluate(() => {
-            window.heardLimit = window.api.player.output.sampleRate * 4;
+            window.heardLimit = window.api.player!.output.sampleRate * 4;
             window.heard.fill(0);
         });
         await page.waitForFunction(() => window.heard[2] === window.heardLimit);

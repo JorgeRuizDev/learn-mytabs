@@ -15,7 +15,7 @@ test.describe("keys of the player", () => {
     });
 
     test("arrow keys move the cursor bar by bar", async ({ page }) => {
-        const last = await page.evaluate(() => window.api.score.masterBars.length - 1);
+        const last = await page.evaluate(() => window.api.score!.masterBars.length - 1);
         const from = await currentBarIndex(page);
         await page.keyboard.press("ArrowRight");
         await expect.poll(() => currentBarIndex(page)).toBe(Math.min(from + 1, last));

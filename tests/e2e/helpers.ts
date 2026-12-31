@@ -41,14 +41,14 @@ export const tickPosition = (page: Page): Promise<number> => page.evaluate(() =>
 export const playerState = (page: Page): Promise<number> => page.evaluate(() => window.api?.playerState ?? -1);
 
 /** Tick where a bar starts, bars from 0 */
-export const barStartTick = (page: Page, bar: number): Promise<number> => page.evaluate((index) => window.api.score.masterBars[index].start, bar);
+export const barStartTick = (page: Page, bar: number): Promise<number> => page.evaluate((index) => window.api.score!.masterBars[index].start, bar);
 
 /** The bar under the cursor, from 0 */
 export function currentBarIndex(page: Page): Promise<number> {
     return page.evaluate(() => {
         const at = window.api.tickPosition ?? 0;
-        const after = window.api.score.masterBars.findIndex(({ start }) => start > at);
-        return Math.max(0, (after === -1 ? window.api.score.masterBars.length : after) - 1);
+        const after = window.api.score!.masterBars.findIndex(({ start }) => start > at);
+        return Math.max(0, (after === -1 ? window.api.score!.masterBars.length : after) - 1);
     });
 }
 
@@ -76,7 +76,7 @@ export async function waitForAudioReady(page: Page): Promise<void> {
 /** Loops whole bars, given from 0: from the first note of one to the end of the last note of the other */
 export function selectBars(page: Page, startBar: number, endBar: number): Promise<{ startTick: number; endTick: number }> {
     return page.evaluate(([from, to]) => {
-        const bars = window.api.score.tracks[0].staves[0].bars;
+        const bars = window.api.score!.tracks[0].staves[0].bars;
         const first = bars[from].voices[0].beats[0];
         const last = bars[Math.min(to, bars.length - 1)].voices[0].beats.at(-1)!;
         // A loop of whole bars ends a tick before the next one
@@ -91,15 +91,15 @@ export async function extendLoopTo(page: Page, bar: number): Promise<void> {
     await page.waitForFunction(() => window.api.playbackRange);
     const measure = () =>
         page.evaluate((index) => {
-            const { start } = window.api.score.masterBars[index];
-            return { end: window.api.playbackRange.endTick + 1, goal: start + window.api.score.masterBars[index].calculateDuration() };
+            const { start } = window.api.score!.masterBars[index];
+            return { end: window.api.playbackRange!.endTick + 1, goal: start + window.api.score!.masterBars[index].calculateDuration() };
         }, bar - 1);
     // Bars move when the repeats are left out, and the loop follows them a moment later
-    await page.waitForFunction((goal) => window.api.playbackRange.endTick < goal, (await measure()).goal);
+    await page.waitForFunction((goal) => window.api.playbackRange!.endTick < goal, (await measure()).goal);
     let { end, goal } = await measure();
     while (end < goal) {
         await page.keyboard.press("Shift+ArrowRight");
-        await page.waitForFunction((before) => window.api.playbackRange.endTick + 1 > before, end);
+        await page.waitForFunction((before) => window.api.playbackRange!.endTick + 1 > before, end);
         ({ end, goal } = await measure());
     }
     if (end !== goal) throw new Error(`The loop went past bar ${bar}: it ends at ${end}, not at ${goal}`);
@@ -108,8 +108,8 @@ export async function extendLoopTo(page: Page, bar: number): Promise<void> {
 /** Where a note of the score is on the screen, for real mouse events. Bars and notes from 0. */
 export function beatPosition(page: Page, bar: number, beat: number): Promise<{ x: number; y: number }> {
     return page.evaluate(([barIndex, beatIndex]) => {
-        const beats = window.api.score.tracks[0].staves[0].bars[barIndex].voices[0].beats;
-        const { realBounds: box } = window.api.boundsLookup.findBeat(beats[Math.min(beatIndex, beats.length - 1)])!;
+        const beats = window.api.score!.tracks[0].staves[0].bars[barIndex].voices[0].beats;
+        const { realBounds: box } = window.api.boundsLookup!.findBeat(beats[Math.min(beatIndex, beats.length - 1)])!;
         const canvas = (window.api.canvasElement as unknown as { element: HTMLElement }).element.getBoundingClientRect();
         return { x: canvas.left + box.x + box.w / 2, y: canvas.top + box.y + box.h / 2 };
     }, [bar, beat]);

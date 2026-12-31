@@ -95,8 +95,12 @@ function agrees(a: Float32Array, b: Float32Array): boolean {
     // The one that is farther hears it later
     for (let late = 0; late < 300; late += 5) {
         let sum = 0;
-        for (let i = 0; i + late < Math.min(p.length, q.length); i++) sum += p[i] * q[i + late];
-        if (Math.abs(sum) > Math.abs(best)) best = sum;
+        for (let i = 0; i + late < Math.min(p.length, q.length); i++) {
+            sum += p[i] * q[i + late];
+        }
+        if (Math.abs(sum) > Math.abs(best)) {
+            best = sum;
+        }
     }
     return best >= 0;
 }
@@ -107,10 +111,16 @@ async function mix(piece: Piece, take: number): Promise<Sides> {
     const near = await Promise.all(Object.entries(piece.near).map(async ([mic, level]) => ({ level, x: await read(piece.folder, take, mic) })));
     const [overL, overR, roomL, roomR] = await Promise.all(["OHL", "OHR", "AmbL", "AmbR"].map((mic) => read(piece.folder, take, mic)));
     const add = (side: number, x: Float32Array, level: number) => {
-        for (let i = 0; i < Math.min(length, x.length); i++) sides[side][i] += level * x[i];
+        for (let i = 0; i < Math.min(length, x.length); i++) {
+            sides[side][i] += level * x[i];
+        }
     };
     const main = near[0]?.x ?? overL;
-    for (const { x, level } of near) for (const side of [0, 1]) add(side, x, agrees(main, x) ? level : -level);
+    for (const { x, level } of near) {
+        for (const side of [0, 1]) {
+            add(side, x, agrees(main, x) ? level : -level);
+        }
+    }
     const over = near[0] && !agrees(main, overL) ? -piece.over : piece.over;
     add(0, overL, over);
     add(1, overR, over);
@@ -121,21 +131,29 @@ async function mix(piece: Piece, take: number): Promise<Sides> {
         const fade = Math.round(0.35 * length);
         for (let i = 0; i < length; i++) {
             side[i] = filters.reduce((x, filter) => filter.process(x), side[i]);
-            if (i > length - fade) side[i] *= 0.5 + 0.5 * Math.cos(Math.PI * (i - length + fade) / fade);
+            if (i > length - fade) {
+                side[i] *= 0.5 + 0.5 * Math.cos(Math.PI * (i - length + fade) / fade);
+            }
         }
     }
     // Every take gives the same energy. How strong it sounds is for who plays it
     let sum = 0, peak = 0;
     for (const side of sides) {
         for (let i = 0; i < length; i++) {
-            if (i < 0.12 * RATE) sum += side[i] ** 2;
+            if (i < 0.12 * RATE) {
+                sum += side[i] ** 2;
+            }
             peak = Math.max(peak, Math.abs(side[i]));
         }
     }
     const rms = Math.sqrt(sum / (0.24 * RATE));
     // Drums are recorded hot: their peaks are rounded, and the body comes up
     const level = piece.squash ? piece.squash / rms : Math.min(0.09 / rms, 0.89 / peak);
-    for (const side of sides) for (let i = 0; i < length; i++) side[i] = piece.squash ? 0.89 * Math.tanh(side[i] * level / 0.89) : side[i] * level;
+    for (const side of sides) {
+        for (let i = 0; i < length; i++) {
+            side[i] = piece.squash ? 0.89 * Math.tanh(side[i] * level / 0.89) : side[i] * level;
+        }
+    }
     return sides;
 }
 

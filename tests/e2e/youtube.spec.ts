@@ -22,10 +22,14 @@ test.describe("a YouTube video", () => {
         test.setTimeout(90_000);
         await openVideo(page);
         // The iframe has the video once it is cued, and the player follows it
-        await page.waitForFunction(([id, mode]) => {
-            const src = document.querySelector(".player iframe")?.getAttribute("src") ?? "";
-            return src.includes(id) && window.api?.settings?.player?.playerMode === mode;
-        }, [VIDEO, EXTERNAL_MEDIA] as const, { timeout: 60_000 });
+        await page.waitForFunction(
+            ([id, mode]) => {
+                const src = document.querySelector(".player iframe")?.getAttribute("src") ?? "";
+                return src.includes(id) && window.api?.settings?.player?.playerMode === mode;
+            },
+            [VIDEO, EXTERNAL_MEDIA] as const,
+            { timeout: 60_000 },
+        );
 
         await page.click(".audio-selector .button");
         await expect(page.locator(".audio-list .audio.item", { hasText: `Youtube: ${VIDEO}` })).toHaveClass(/active/);
@@ -67,7 +71,7 @@ test.describe("a YouTube video", () => {
         await page.keyboard.press("v");
         await page.locator("#speed").fill("75");
         await page.locator("#speed").blur();
-        await expect.poll(() => page.evaluate(() => window.api.player.output.handler.playbackRate)).toBe(0.75);
+        await expect.poll(() => page.evaluate(() => (window.api.player!.output as unknown as ExternalOutput).handler.playbackRate)).toBe(0.75);
         await page.locator("#speed").fill("250");
         await page.locator("#speed").blur();
         await expect(page.locator("#speed")).not.toHaveValue("250");

@@ -513,10 +513,10 @@ export default defineComponent({
 @use "../../../shared/styles/popover.scss" as *;
 
 .score-popover {
-    @include score-popover(300px);
     display: flex;
     flex-direction: column;
     gap: 8px;
+    @include score-popover(300px);
     .pop-field {
         display: flex;
         flex-direction: column;

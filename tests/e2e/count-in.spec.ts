@@ -8,7 +8,7 @@ const isSounding = (page: Page) => page.evaluate(() => (document.querySelector("
 /** One bar of the first tempo and time signature, as long as the count-in */
 const barMs = (page: Page) =>
     page.evaluate(() => {
-        const first = window.api.score.masterBars[0];
+        const first = window.api.score!.masterBars[0];
         const bpm = first.tempoAutomations?.[0]?.value ?? 120;
         return Math.round((first.timeSignatureNumerator ?? 4) * 60_000 / bpm);
     });

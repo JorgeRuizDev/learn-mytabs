@@ -91,9 +91,9 @@ test("CA-R55 CA-N12 pausing, waiting and jumping stop the click, and it comes ba
     await expect.poll(() => page.evaluate(() => window.mediaClick.state)).toBe("stable");
 
     await page.evaluate(() => window.video.move(250));
-    await expect.poll(() => page.evaluate(() => window.mediaClick.suspensions.at(-1).reason)).toBe("jump");
+    await expect.poll(() => page.evaluate(() => window.mediaClick.suspensions.at(-1)!.reason)).toBe("jump");
     await expect.poll(() => page.evaluate(() => window.mediaClick.state)).toBe("stable");
-    expect(await page.evaluate(() => window.mediaClick.suspensions.at(-1).durationMs)).toBeLessThan(1000);
+    expect(await page.evaluate(() => window.mediaClick.suspensions.at(-1)!.durationMs)).toBeLessThan(1000);
 
     await page.getByRole("button", { name: "Pause" }).click();
     const paused = await now(page);
@@ -150,7 +150,7 @@ test("CA-R56 eight clicks before a late video, which is said, and eight before t
 test("R55 pressing play before the video is loaded starts it once it is", async ({ page }) => {
     await page.addInitScript(() => setInterval(() => window.video && (window.video.cueDelay = 1500), 0));
     await openVideo(page);
-    await page.evaluate(() => window.early = window.api.player.output.handler.play());
+    await page.evaluate(() => window.early = (window.api.player!.output as unknown as ExternalOutput).handler.play());
     await expect.poll(() => page.evaluate(() => window.video.state)).toBe(1);
     await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -362,7 +362,7 @@ async function moveCorner(page: Page, key: "ArrowLeft" | "ArrowRight") {
 /** Points of the video where something else would get the click. pointer-events does not hide it from here. */
 function coveredPoints(page: Page) {
     return page.evaluate(() => {
-        const frame = document.querySelector(".player iframe");
+        const frame = document.querySelector(".player iframe")!;
         const { left, top, width, height } = frame.getBoundingClientRect();
         const covered = [];
         const overlays = [...document.querySelectorAll(".count-in-display, .click-notice, .media-problem, .follow-button")].map((el) => el.getBoundingClientRect());

@@ -1,19 +1,16 @@
-SONiVOX EAS Version 2.10 Editing Software: Synthfont Viena
+# The soundfont of the synthesizer
 
-Ported from Samsung GT-E1272, SM-B109E, SM-B310E, Spreadtrum, and Android Soundfont of SONiVOX EAS Full Presets and Full Keys Range (no reverb). Frequency 11khz - 32khz
-Using a Creative Sound Blaster GM bank. Using a Software Creative Vienna Soundfont Studio. Copy a Soundfont wt210k_G.sf2 from in 3.5 Floppy Disk 1.44MB Assembled of Indonesia.
+`sonivox.sf3` holds the General MIDI instruments the synthesizer plays when a song has no
+recording, or when the musician chooses it over the recording. It is a single bank with the
+128 instruments and the drum kit, in SoundFont 3: the samples are compressed with Ogg Vorbis,
+which alphaTab reads, so the bank stays small enough to keep offline.
 
-Recommended Synthesizer: CoolSoft VirtualMIDISynth and BASSMIDI Driver.
+## Where it comes from
 
-Windows OS Update 2021
-Microsoft Community https://answers.microsoft.com/
-English: SONiVOX Sound That Rocks Japanese: SONiVOX 揺れる音
-Available in country: Hong Kong Taiwan Japan
-Powered by BASSMIDI Copyright 1993 Sonic Network, Inc. All Rights Reserved Sonivox Corporation Tokyo Japan. Made in Japan
+- The sounds are those of **Sonivox EAS**, the synthesizer of the Android Open Source Project,
+  © Sonic Network Inc. 2006: <https://android.googlesource.com/platform/external/sonivox/>.
+- The bank was published at <https://musical-artifacts.com/artifacts/1517>, made from the EAS
+  presets over the whole range of keys and without reverb.
 
-https://musical-artifacts.com/artifacts/1517
-
-This soundfont is based on the Sonivox EAS synthesizer, Copyright Sonic Network Inc. 2006. 
-Sonivox EAS belongs to the Android Open Source Project. 
-https://android.googlesource.com/platform/external/sonivox/+/refs/heads/master
-
+Its license is the Apache License 2.0, in [LICENSE](LICENSE). The list of what Tabula uses from
+others, with their licenses, is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

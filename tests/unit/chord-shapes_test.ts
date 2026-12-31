@@ -15,7 +15,9 @@ Deno.test("CA-R75 the usual position of each chord", () => {
     // Half a tone down the hand does the same
     assertEquals(written("Am", guitar.map((note) => note - 1)), "x 0 2 2 1 0");
     // What is not known is not guessed
-    for (const name of ["", "N.C.", "C13#11", "F/B", "H7"]) assertEquals(usualShape(name, guitar), null);
+    for (const name of ["", "N.C.", "C13#11", "F/B", "H7"]) {
+        assertEquals(usualShape(name, guitar), null);
+    }
     assertEquals(usualShape("Am", [43, 38, 33, 28]), null);
 });
 
@@ -33,7 +35,9 @@ Deno.test("CA-R75 every position has only notes of its chord, with its root, and
             count++;
         }
     }
-    for (const name of ["C/E", "C/G", "D/F#", "D/A", "G/B", "Am/G", "Am/E", "Dsus2/A"]) assert(fitsName(name, usualShape(name, guitar)!, guitar), name);
+    for (const name of ["C/E", "C/G", "D/F#", "D/A", "G/B", "Am/G", "Am/E", "Dsus2/A"]) {
+        assert(fitsName(name, usualShape(name, guitar)!, guitar), name);
+    }
     assertEquals(count, 13 * 17);
 });
 

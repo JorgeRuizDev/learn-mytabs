@@ -64,6 +64,7 @@ export function phonemize(text: string, language: string): string[] {
     g2p ??= new SpanishG2P();
     const spoken = spellNumbers(text).normalize("NFC");
     // Its published types leave out the options that the code takes
+    // Its own types give phonemize one argument: the language goes in the second all the same
     const { tokens }: { tokens: string[] } = (g2p.phonemize as (text: string, options: { language: string }) => { tokens: string[] })(spoken, { language: "es" });
     const sounds = tokens.flatMap((token) => JOINED[token] ?? [...token]).join("");
     const words = spoken.match(/[\p{L}\p{M}]+/gu) ?? [];

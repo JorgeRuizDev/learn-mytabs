@@ -45,13 +45,13 @@ test("CA-R15 with the lead-in only, the clicks stop when the recording starts", 
     await expect.poll(() => playerState(page)).toBe(1);
     await page.waitForTimeout(1500);
     expect((await clicks(page)).length).toBe(4);
-    expect(await page.evaluate(() => document.querySelector("audio").currentTime)).toBeGreaterThan(1);
+    expect(await page.evaluate(() => document.querySelector("audio")!.currentTime)).toBeGreaterThan(1);
 });
 
 test("CA-R39 bar 5 is at 8 s", async ({ page }) => {
     await openRecorded(page);
     await page.getByRole("button", { name: "Salida", exact: true }).click();
-    await expect.poll(() => page.evaluate(() => document.querySelector("audio").currentTime)).toBeCloseTo(8, 1);
+    await expect.poll(() => page.evaluate(() => document.querySelector("audio")!.currentTime)).toBeCloseTo(8, 1);
 });
 
 test("R39 the metronome says what is missing without enough marks or without confirming them", async ({ page }) => {

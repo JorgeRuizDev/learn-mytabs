@@ -11,8 +11,9 @@ class GuitarOutput extends AudioWorkletProcessor {
         this.configure(processorOptions.strings);
         this.port.onmessage = ({ data }) => {
             const { kind, string, fret, position, pickup, strength, palm } = data;
-            if (kind === "layout") this.configure(data.strings);
-            else if (kind === "rack") {
+            if (kind === "layout") {
+                this.configure(data.strings);
+            } else if (kind === "rack") {
                 if (data.impulse && !loadImpulse(this.api, 0, data.impulse)) {
                     this.port.postMessage({ kind: "invalid-ir" });
                     return;
@@ -40,8 +41,9 @@ class GuitarOutput extends AudioWorkletProcessor {
                 const seed = 19423 + string * 503;
                 // The pick rests on the string before it lets go, as in the player
                 this.api.set_wait(string, Math.round(sampleRate * 0.012), Math.round(sampleRate * 0.004));
-                if (data.program === null) this.api.pluck(string, fret, position, pickup, strength, palm, seed);
-                else this.api.attack(string, data.hz, fret, position, pickup, strength, palm, seed, data.program);
+                if (data.program === null) {
+                    this.api.pluck(string, fret, position, pickup, strength, palm, seed);
+                } else this.api.attack(string, data.hz, fret, position, pickup, strength, palm, seed, data.program);
             }
         };
     }
@@ -49,9 +51,13 @@ class GuitarOutput extends AudioWorkletProcessor {
     configure(strings) {
         this.count = strings.length;
         const ptr = this.api.init(sampleRate, this.count);
-        if (!ptr) throw Error("Afinación no admitida");
+        if (!ptr) {
+            throw Error("Afinación no admitida");
+        }
         strings.forEach((midi, i) => this.api.set_open(i, 440 * 2 ** ((midi - 69) / 12)));
-        if (!this.api.prepare_racks(1)) throw Error("No se pudo preparar la cadena");
+        if (!this.api.prepare_racks(1)) {
+            throw Error("No se pudo preparar la cadena");
+        }
         strings.forEach((_, i) => this.api.set_string_rack(i, 0, 0));
         this.samples = new Float32Array(this.api.memory.buffer, ptr, 128);
         this.ensemble = new Float32Array(this.api.memory.buffer, this.ensemblePtr, 128);
@@ -63,11 +69,17 @@ class GuitarOutput extends AudioWorkletProcessor {
             const n = Math.min(128, channel.length - i);
             this.api.render(n);
             this.api.process_rack(0, n);
-            for (let j = 0; j < n; j++) channel[i + j] = this.samples[j];
+            for (let j = 0; j < n; j++) {
+                channel[i + j] = this.samples[j];
+            }
             for (let slot = 0; slot < this.voices.length; slot++) {
-                if (!this.voices[slot]) continue;
+                if (!this.voices[slot]) {
+                    continue;
+                }
                 const alive = this.api.ensemble_render(slot, n, this.pitches[slot], Number(this.voices[slot] === 1));
-                for (let j = 0; j < n; j++) channel[i + j] += this.ensemble[j];
+                for (let j = 0; j < n; j++) {
+                    channel[i + j] += this.ensemble[j];
+                }
                 this.voices[slot] = alive ? Math.max(1, this.voices[slot] - n) : 0;
             }
         }

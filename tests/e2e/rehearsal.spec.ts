@@ -158,7 +158,7 @@ test("CA-R68 bars per line, lyrics and paper change at once and keep the place",
     await importFile(page, "a.gp", study());
     await page.evaluate(() => window.api.tickPosition = 5 * 3840);
     const place = await tickPosition(page);
-    const lines = () => page.evaluate(() => window.api.boundsLookup?.isFinished ? window.api.boundsLookup.staffSystems.map(({ bars }) => bars.length) : []);
+    const lines = () => page.evaluate(() => window.api.boundsLookup?.isFinished ? window.api.boundsLookup!.staffSystems.map(({ bars }) => bars.length) : []);
     expect((await lines())[0]).toBeGreaterThan(4);
     await button(page, "Settings").click();
     const settings = page.getByRole("dialog", { name: "Settings" });
@@ -238,7 +238,9 @@ test("the texts over the tab are not written one over another", async ({ page })
     await expect.poll(() => page.evaluate(() => window.texts.filter(({ text }) => text === "Instrumental").length)).toBeGreaterThanOrEqual(3);
     const words = (await page.evaluate(() => window.texts)).filter(({ text }) => ["Instrumental", "P.M.", "P.H."].includes(text));
     expect(new Set(words.map(({ text }) => text)).size).toBe(3);
-    const covered = words.flatMap((a, i) => words.slice(i + 1).filter((b) => a.text !== b.text && Math.abs(a.y - b.y) < 10 && a.left < b.right && b.left < a.right).map((b) => `${a.text} and ${b.text}`));
+    const covered = words.flatMap((a, i) =>
+        words.slice(i + 1).filter((b) => a.text !== b.text && Math.abs(a.y - b.y) < 10 && a.left < b.right && b.left < a.right).map((b) => `${a.text} and ${b.text}`)
+    );
     // Also in the preview of the import, which is drawn before
     expect(covered).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "./fixtures.ts";
+import { expect, type Page, test } from "./fixtures.ts";
 import { browserLibrary, chooseAction, extendLoopTo, readStoredSong } from "./helpers.ts";
 
 const score = readFileSync(new URL("./fixtures/backing.gp", import.meta.url));
@@ -15,7 +15,7 @@ async function importFile(page: Page, name: string, buffer: Buffer) {
 test("local library plays and round-trips a song without a backend", async ({ page }) => {
     await browserLibrary(page);
     const apiRequests: string[] = [];
-    page.on("request", request => {
+    page.on("request", (request) => {
         if (/\/(api|socket\.io)\//.test(request.url())) apiRequests.push(request.url());
     });
     await importFile(page, "song.gp", score);
@@ -42,7 +42,7 @@ test("local library plays and round-trips a song without a backend", async ({ pa
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Tab info updated successfully")).toBeVisible();
     // Videos are added in the editor
-    await page.route("https://www.youtube.com/**", route => route.fulfill({ body: "" }));
+    await page.route("https://www.youtube.com/**", (route) => route.fulfill({ body: "" }));
     await page.goto(`${song.match(/.*\/tab\/[\w-]+/)![0]}/edit?section=youtube`);
     await page.getByLabel("YouTube URL").fill("https://youtu.be/M7lc1UVf-VE");
     await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -99,18 +99,18 @@ test("selective account sync and playback while Supabase is unavailable", async 
     let row: { owner: string; id: string; manifest: { fav: boolean } | null } | undefined;
     let uploads = 0;
     let available = true;
-    await page.route("**/rest/v1/songs**", async route => {
+    await page.route("**/rest/v1/songs**", async (route) => {
         if (!available) return route.fulfill({ status: 503, json: { message: "Cloud unavailable" } });
         const request = route.request();
         if (request.method() === "GET") return route.fulfill({ json: row ? [row] : [] });
         row = request.postDataJSON();
-        await route.fulfill({ json: [{ id: row.id }] });
+        await route.fulfill({ json: [{ id: row!.id }] });
     });
-    await page.route("**/storage/v1/object/song-files/**", route => {
+    await page.route("**/storage/v1/object/song-files/**", (route) => {
         uploads++;
         return route.fulfill({ json: { Key: route.request().url() } });
     });
-    await page.evaluate(session => localStorage.setItem("sb-127-auth-token", JSON.stringify(session)), session);
+    await page.evaluate((session) => localStorage.setItem("sb-127-auth-token", JSON.stringify(session)), session);
     await page.reload();
     await page.getByRole("button", { name: "Upload local songs (2)" }).click();
     await page.getByRole("checkbox").first().check();
@@ -124,7 +124,7 @@ test("selective account sync and playback while Supabase is unavailable", async 
 
     // R05 R06: the song takes its place in the list, and the trash works with the account
     await expect(page.getByRole("link", { name: "Gira 1" })).toBeVisible();
-    await page.route("**/storage/v1/object/song-files", route => route.fulfill({ json: [] }));
+    await page.route("**/storage/v1/object/song-files", (route) => route.fulfill({ json: [] }));
     await chooseAction(page.locator(".song-row"), "Move to trash");
     await expect.poll(() => row?.manifest).toBe(null);
     await page.getByRole("link", { name: "Trash 1" }).click();
@@ -137,9 +137,9 @@ test("selective account sync and playback while Supabase is unavailable", async 
     // A second browser profile starts with an empty IndexedDB.
     const other = await page.context().browser()!.newPage();
     await browserLibrary(other, true);
-    await other.addInitScript(session => localStorage.setItem("sb-127-auth-token", JSON.stringify(session)), session);
-    await other.route("**/rest/v1/songs**", route => route.fulfill({ json: [row] }));
-    await other.route("**/storage/v1/object/**", route => route.fulfill({ body: score, contentType: "application/octet-stream" }));
+    await other.addInitScript((session) => localStorage.setItem("sb-127-auth-token", JSON.stringify(session)), session);
+    await other.route("**/rest/v1/songs**", (route) => route.fulfill({ json: [row] }));
+    await other.route("**/storage/v1/object/**", (route) => route.fulfill({ body: score, contentType: "application/octet-stream" }));
     await other.goto("/");
     await expect(other.locator(".home-col-tablist .fav-active")).toBeVisible();
     await other.locator(".home-col-tablist .info").click();
@@ -175,7 +175,7 @@ test("R13 a loop between notes and the count of each lap are kept, and travel wi
     await page.waitForTimeout(500);
     await page.reload();
     await ready();
-    await expect.poll(() => page.evaluate(() => window.api.playbackRange && { startTick: window.api.playbackRange.startTick, endTick: window.api.playbackRange.endTick })).toEqual(loop);
+    await expect.poll(() => page.evaluate(() => window.api.playbackRange && { startTick: window.api.playbackRange!.startTick, endTick: window.api.playbackRange!.endTick })).toEqual(loop);
     await expect(page.getByRole("button", { name: "Loop", exact: true })).toContainText("2.2–3.2");
     await page.keyboard.press("Shift+c");
     await expect(page.getByRole("button", { name: "Don't count" })).toHaveAttribute("aria-pressed", "true");

@@ -4,10 +4,11 @@ export function simulatedApi() {
         (window.video = { state: -1, rate: 1, ms: 0, startDelay: 0, cueDelay: 200, isBlocked: false, error: 0, stops: 0, move: (_ms: number) => {}, buffer: (_ms: number) => {}, now: () => 0 });
     window.YT = {
         Player: class {
-            constructor(element, { events, width, height }) {
+            constructor(element: HTMLElement, options: Record<string, unknown>) {
+                const { events, width, height } = options as unknown as YouTubeOptions;
                 const frame = document.createElement("iframe");
-                frame.width = width;
-                frame.height = height;
+                frame.width = String(width);
+                frame.height = String(height);
                 element.replaceWith(frame);
                 let since = performance.now();
                 const settle = () => {
@@ -15,14 +16,14 @@ export function simulatedApi() {
                     if (video.state === 1) video.ms += (now - since) * video.rate;
                     since = now;
                 };
-                const set = (state) => {
+                const set = (state: number) => {
                     settle();
                     if (video.state !== state) {
                         video.state = state;
                         setTimeout(() => events.onStateChange({ data: state }), 0);
                     }
                 };
-                let starting = 0;
+                let starting: ReturnType<typeof setTimeout> | undefined;
                 let url = "https://www.youtube.com/watch";
                 // Like the real one, it says "cued" without a video and refuses orders until it has one
                 video.state = 5;
@@ -37,7 +38,7 @@ export function simulatedApi() {
                     getPlayerState: () => video.state,
                     getVideoUrl: () => url,
                     getPlaybackRate: () => video.rate,
-                    setPlaybackRate(rate) {
+                    setPlaybackRate(rate: number) {
                         // Only some speeds, like the real one
                         const offered = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
                         if (offered.includes(rate) && rate !== video.rate) {
@@ -64,8 +65,8 @@ export function simulatedApi() {
                         video.stops++;
                         set(5);
                     },
-                    seekTo: (seconds) => refuse() || (settle(), video.ms = seconds * 1000),
-                    cueVideoById(id) {
+                    seekTo: (seconds: number) => refuse() || (settle(), video.ms = seconds * 1000),
+                    cueVideoById(id: string) {
                         video.ms = 0;
                         setTimeout(() => {
                             url += `?v=${id}`;
@@ -77,7 +78,7 @@ export function simulatedApi() {
                 });
                 setTimeout(() => events.onReady({}), 0);
             }
-        },
+        } as unknown as YouTubePlayer,
     };
-    window.onYouTubePlayerAPIReady();
+    window.onYouTubePlayerAPIReady!();
 }

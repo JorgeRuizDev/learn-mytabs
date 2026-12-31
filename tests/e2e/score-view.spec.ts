@@ -60,7 +60,7 @@ test("review, reset and import an edited score", async ({ page }) => {
     await review.getByRole("button", { name: "Add to library" }).click();
     await page.waitForFunction(() => window.api?.score);
     const edited = await page.evaluate(() => {
-        const score = window.api.score;
+        const score = window.api.score!;
         const track = score.tracks[0];
         return [score.title, score.artist, score.tempo, track.name, track.staves[0].bars[0].voices[0].beats[0].notes[0].fret];
     });
@@ -99,9 +99,9 @@ test("M · notation, instruments, written repeats and rehearsal loop", async ({ 
     await dialog.getByLabel("Zoom").selectOption("2");
     await page.keyboard.press("Escape");
     await page.keyboard.press("l");
-    await expect.poll(() => page.evaluate(() => window.api.tickCache.masterBars.length)).toBe(24);
+    await expect.poll(() => page.evaluate(() => window.api.tickCache!.masterBars.length)).toBe(24);
     await page.keyboard.press("l");
-    await expect.poll(() => page.evaluate(() => window.api.tickCache.masterBars.length)).toBe(26);
+    await expect.poll(() => page.evaluate(() => window.api.tickCache!.masterBars.length)).toBe(26);
     await page.reload();
     await page.waitForFunction(() => window.api?.player?.isReadyForPlayback);
     await view.click();
@@ -124,7 +124,7 @@ test("M · rehearse the bridge at 75% and switch tracks while playing", async ({
     await page.locator("#speed").press("Enter");
     await page.getByRole("button", { name: "Metronome", exact: true }).click();
     await page.getByRole("button", { name: "Count in", exact: true }).click();
-    const range = await page.evaluate(() => window.api.playbackRange);
+    const range = await page.evaluate(() => window.api.playbackRange!);
     expect(range.startTick).toBe(8 * 3840);
     expect(range.endTick).toBe(10 * 3840 - 1);
     await page.keyboard.press("Space");

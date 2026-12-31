@@ -39,7 +39,9 @@ function report(change: Partial<Report> = {}): Report {
 
 /** Without the picture. Lines are empty when it was not judged. */
 function said(verdict: TechniqueVerdict): { state: string; lines: string[]; shape?: string; isShort?: boolean } {
-    if (verdict.state !== "hit" && verdict.state !== "off") return { state: verdict.state, lines: [] };
+    if (verdict.state !== "hit" && verdict.state !== "off") {
+        return { state: verdict.state, lines: [] };
+    }
     const { state, lines, shape, isShort } = verdict;
     return { state, lines, shape, isShort };
 }
@@ -138,10 +140,14 @@ function piece(midi: number, seconds: number, cents: (s: number) => number, tuni
     for (let i = 0; i < pcm.length; i++) {
         pcm[i] = 0.004 * ((seed = (seed * 48271) % 2147483647) / 2147483647 - 0.5);
         const s = i / RATE - lead;
-        if (s < 0 || s > seconds) continue;
+        if (s < 0 || s > seconds) {
+            continue;
+        }
         phase = (phase + 440 * 2 ** ((midi - 69 + (cents(s) + tuning) / 100) / 12) / RATE) % 1;
         let wave = 0;
-        for (let h = 1; h <= 6; h++) wave += Math.sin(2 * Math.PI * h * phase) / h;
+        for (let h = 1; h <= 6; h++) {
+            wave += Math.sin(2 * Math.PI * h * phase) / h;
+        }
         pcm[i] += 0.3 * wave * Math.min(1, s / 0.004) * Math.exp(-0.8 * s) * Math.min(1, (seconds - s) / 0.01);
     }
     return pcm;

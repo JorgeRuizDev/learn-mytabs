@@ -31,6 +31,6 @@ test("the marks of an advanced sync stay once the recording is chosen", async ({
     await openTab(page, `audio-${AUDIO_FILENAME}`);
     // What the page does after loading the recording must not bring a simple sync over them
     await page.waitForTimeout(2000);
-    const marks = await page.evaluate(() => window.api.score.exportFlatSyncPoints());
+    const marks = await page.evaluate(() => window.api.score!.exportFlatSyncPoints());
     expect(marks).toContainEqual(expect.objectContaining({ barIndex: 28, millisecondOffset: 70_000 }));
 });

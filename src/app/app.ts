@@ -3,9 +3,6 @@ import { notify } from "@kyvg/vue3-notification";
 import { parseMarks } from "../features/sync/sync-map.ts";
 import { type Setting, SettingSchema } from "./settings.ts";
 
-/** Firefox lets go of the chosen output device while the media is paused */
-export const isFirefox = (): boolean => globalThis.navigator?.userAgent.includes("Firefox") ?? false;
-
 /** General MIDI programs of each instrument that can be preferred */
 const preferredPrograms = { bass: [32, 39], guitar: [24, 31] } as const;
 

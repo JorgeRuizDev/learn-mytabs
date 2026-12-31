@@ -1,6 +1,22 @@
 // Practice cases of specs/05 with score A ("Patio de sal"). Bars are one-based in the names.
 import { expect, type Page, test } from "./fixtures.ts";
-import { AUDIO_FILENAME, barStartTick, beatPosition, clicks, currentBarIndex, extendLoopTo, findTabId, logClicks, openTab, playerState, readStoredSong, seedLibrary, TAB_ID, tickPosition, waitForAudioReady } from "./helpers.ts";
+import {
+    AUDIO_FILENAME,
+    barStartTick,
+    beatPosition,
+    clicks,
+    currentBarIndex,
+    extendLoopTo,
+    findTabId,
+    logClicks,
+    openTab,
+    playerState,
+    readStoredSong,
+    seedLibrary,
+    TAB_ID,
+    tickPosition,
+    waitForAudioReady,
+} from "./helpers.ts";
 
 /** Measures time, so `deno task verify` runs it with less load. */
 const TIMING = { tag: "@timing" };
@@ -22,7 +38,7 @@ async function openA(page: Page) {
 const range = (page: Page) =>
     page.evaluate(() => {
         const r = window.api.playbackRange;
-        const bars = window.api.score.masterBars;
+        const bars = window.api.score!.masterBars;
         return r && [bars.findIndex((b) => b.start === r.startTick) + 1, bars.findIndex((b) => b.start + b.calculateDuration() === r.endTick + 1) + 1];
     });
 const goToBar = async (page: Page, bar: number) => {
@@ -76,7 +92,7 @@ test("CA-R11 click, double click, pause, resume, return and end", TIMING, async 
     await page.evaluate(() => (window.events.length = 0));
     await page.keyboard.press("Space");
     await page.waitForFunction(() => window.events.some((e) => e.finished));
-    const ms = await page.evaluate(() => window.events.find((e) => e.finished).at - window.events.find((e) => e.state === 1).at);
+    const ms = await page.evaluate(() => window.events.find((e) => e.finished)!.at - window.events.find((e) => e.state === 1)!.at);
     console.log("Salida to the end:", Math.round(ms), "ms");
     expect(Math.abs(ms - 4000)).toBeLessThan(400);
     await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
@@ -106,8 +122,8 @@ test("CA-R12 scrolling away keeps the music and the page until asked to follow",
     await expect(follow).toBeHidden();
     const isCursorVisible = () =>
         page.evaluate(() => {
-            const r = document.querySelector(".at-cursor-bar").getBoundingClientRect();
-            return r.top >= 0 && r.bottom <= document.querySelector(".toolbar").getBoundingClientRect().top;
+            const r = document.querySelector(".at-cursor-bar")!.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= document.querySelector(".toolbar")!.getBoundingClientRect().top;
         });
     await expect.poll(isCursorVisible).toBe(true);
     const bar = await currentBarIndex(page);
@@ -170,7 +186,7 @@ const noteTicks = (page: Page, bar: number, beat: number) =>
         const found = window.api.tracks[0].staves[0].bars[bar].voices[0].beats[beat];
         return [found.absolutePlaybackStart, found.absolutePlaybackStart + found.playbackDuration];
     }, [bar, beat]);
-const loopTicks = (page: Page) => page.evaluate(() => window.api.playbackRange && [window.api.playbackRange.startTick, window.api.playbackRange.endTick + 1]);
+const loopTicks = (page: Page) => page.evaluate(() => window.api.playbackRange && [window.api.playbackRange!.startTick, window.api.playbackRange!.endTick + 1]);
 async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -283,7 +299,7 @@ for (
         await setLeadIn(page, 2, lapMode);
         await expect(page.locator(".count-in-preview")).toContainText("6 clicks · 4 s · accent on 1, 4");
         await page.keyboard.press("Escape");
-    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
         await page.keyboard.press("Space");
         await expect(page.locator(".count-in-display")).toContainText("Bar 2 of 2");
         await page.waitForFunction(() => window.events.some((e) => e.state === 1));
@@ -291,7 +307,7 @@ for (
         const first = await clicks(page);
         expect(first.map((c) => c.accent)).toEqual([true, false, false, true, false, false]);
         expect(Math.abs(first[5].at - first[0].at - 5 * 666.67)).toBeLessThan(15);
-        const startedAt = await page.evaluate(() => window.events.find((e) => e.state === 1).at);
+        const startedAt = await page.evaluate(() => window.events.find((e) => e.state === 1)!.at);
         console.log(name, "- first click to playing:", Math.round(startedAt - first[0].at), "ms");
         expect(Math.abs(startedAt - first[0].at - 4000)).toBeLessThan(150);
 
@@ -354,7 +370,7 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, 
     await expect(tempo).toContainText("67.5 BPM", { timeout: 15000 });
     await expect(tempo).toContainText("written 90");
     await page.waitForFunction(() => window.events.some((e) => e.finished));
-    const ms = await page.evaluate(() => window.events.find((e) => e.finished).at - window.events.find((e) => e.state === 1).at);
+    const ms = await page.evaluate(() => window.events.find((e) => e.finished)!.at - window.events.find((e) => e.state === 1)!.at);
     console.log("Score at 75 %:", Math.round(ms), "ms");
     expect(Math.abs(ms - 16000)).toBeLessThan(400);
 
@@ -376,7 +392,7 @@ test("CA-R16 tempo through the change, one BPM step, reset and reload", TIMING, 
     await page.locator("#bpm").fill("5");
     await page.locator("#bpm").press("Enter");
     await expect(page.locator("#bpm")).toHaveValue("60");
-    expect(await page.evaluate(() => [0, 4].map((i) => window.api.score.masterBars[i].tempoAutomations[0].value))).toEqual([120, 90]);
+    expect(await page.evaluate(() => [0, 4].map((i) => window.api.score!.masterBars[i].tempoAutomations[0].value))).toEqual([120, 90]);
 });
 
 test("Integrated: bars 5 and 6 at 75 % with a bar of count each lap take 8 s per lap", TIMING, async ({ page }) => {
@@ -419,7 +435,7 @@ test("R17 transposes the sound only, and is kept", async ({ page }) => {
     await page.getByLabel("One semitone up").click();
     await expect(page.locator("#transpose")).toHaveValue("+2");
     expect(await page.evaluate(() => window.pitches.at(-1))).toEqual([2, 2]);
-    expect(await page.evaluate(() => window.api.score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret)).toBe(5);
+    expect(await page.evaluate(() => window.api.score!.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret)).toBe(5);
     await openTab(page, undefined, id);
     await expect(page.locator("#transpose")).toHaveValue("+2");
 });
@@ -428,11 +444,11 @@ test("R22 bars per line and audio delay are remembered, the delay outside the sh
     await page.goto("/settings");
     await page.locator("#barsPerRow").selectOption("3");
     await openA(page);
-    expect(await page.evaluate(() => window.api.boundsLookup.staffSystems.map((s) => s.bars.length))).toEqual([3, 3]);
+    expect(await page.evaluate(() => window.api.boundsLookup!.staffSystems.map((s) => s.bars.length))).toEqual([3, 3]);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.locator("#audioLatency").fill("40");
     await page.locator("#audioLatency").press("Enter");
-    expect(await page.evaluate(() => [localStorage.getItem("audioLatencyMs"), localStorage.getItem("userSetting").includes("atency")])).toEqual(["40", false]);
+    expect(await page.evaluate(() => [localStorage.getItem("audioLatencyMs"), localStorage.getItem("userSetting")!.includes("atency")])).toEqual(["40", false]);
     await page.keyboard.press("Space");
     await expect.poll(() => currentBarIndex(page)).toBe(1);
     await expect.poll(() => playerState(page)).toBe(1);
@@ -484,7 +500,7 @@ test("R14 a lap counts with a recording too", async ({ page }) => {
     await openA(page);
     await openTab(page, `audio-${AUDIO_FILENAME}`);
     await page.evaluate(() => {
-        const bars = window.api.score.masterBars;
+        const bars = window.api.score!.masterBars;
         window.api.playbackRange = { startTick: bars[1].start, endTick: bars[2].start - 1 };
     });
     await page.getByRole("button", { name: "Count in", exact: true }).click();
@@ -493,11 +509,11 @@ test("R14 a lap counts with a recording too", async ({ page }) => {
         await page.getByRole("button", { name: "Loop", exact: true }).click();
     }
     await page.keyboard.press("Space");
-    const beats = await page.evaluate(() => window.api.score.masterBars[1].timeSignatureNumerator);
-    await expect.poll(() => page.evaluate(() => !document.querySelector("audio").paused), { timeout: 15000 }).toBe(true);
+    const beats = await page.evaluate(() => window.api.score!.masterBars[1].timeSignatureNumerator);
+    await expect.poll(() => page.evaluate(() => !document.querySelector("audio")!.paused), { timeout: 15000 }).toBe(true);
     expect((await clicks(page)).length).toBe(beats);
     await expect.poll(async () => (await clicks(page)).length, { timeout: 20000 }).toBe(beats * 2);
-    await expect.poll(() => page.evaluate(() => !document.querySelector("audio").paused), { timeout: 15000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => !document.querySelector("audio")!.paused), { timeout: 15000 }).toBe(true);
     expect(await currentBarIndex(page)).toBe(1);
 });
 
@@ -553,7 +569,7 @@ test("R58 the metronome divides the beat and can leave the new bar unaccented, a
     await page.keyboard.press("Space");
     await expect.poll(() => page.evaluate(() => window.ticks.length), { timeout: 10_000 }).toBeGreaterThan(8);
     await page.keyboard.press("Space");
-    const { ticks, beat } = await page.evaluate(() => ({ ticks: window.ticks, beat: 3840 / window.api.score.masterBars[0].timeSignatureDenominator }));
+    const { ticks, beat } = await page.evaluate(() => ({ ticks: window.ticks, beat: 3840 / window.api.score!.masterBars[0].timeSignatureDenominator }));
     const steps = new Set(ticks.slice(1, 9).map((tick, i) => tick - ticks[i]));
     expect([...steps]).toEqual([Math.round(beat / 3)]);
 

@@ -379,7 +379,9 @@ Deno.test("chords: names from notes, fingerings on the strings and scale diagram
 Deno.test("chords in the score: name, detect, go through fingerings, scale and lyrics", () => {
     let score = guitar(2);
     // A minor on beat 1, written by hand
-    for (const [string, fret] of [[2, 0], [3, 2], [4, 2], [5, 1], [6, 0]]) score = apply(score, (s) => ops.setFret(s, at(0, 0, string), fret));
+    for (const [string, fret] of [[2, 0], [3, 2], [4, 2], [5, 1], [6, 0]]) {
+        score = apply(score, (s) => ops.setFret(s, at(0, 0, string), fret));
+    }
     score = apply(score, (s) => fx.detectChordAt(s, { place: at(0, 0), anchor: null }));
     const chordOf = (s: Score) => s.tracks[0].staves[0].chords?.get(ops.beatOf(s, at(0, 0))!.chordId!);
     assertEquals(chordOf(score)?.name, "Am");
@@ -488,7 +490,11 @@ Deno.test("CA-R27 pasting goes by time: over the next bar, making room, and addi
 
 Deno.test("CA-R30 every button of the writing bar is an action, and the marks of the rows survive a save", () => {
     const ids = new Set(ACTIONS.map((item) => item.id));
-    for (const row of TOOL_ROWS) for (const button of row.buttons) assert(ids.has(button.action), `${row.id}: ${button.action}`);
+    for (const row of TOOL_ROWS) {
+        for (const button of row.buttons) {
+            assert(ids.has(button.action), `${row.id}: ${button.action}`);
+        }
+    }
 
     let score = guitar(4);
     score = apply(score, (s) => ops.setFret(s, at(0, 0, 1), 3));

@@ -261,7 +261,9 @@ Deno.test("MIDI program changes report the current board even when the Rust rout
     const { buses, render } = open([track], [FULL], {
         room: false,
         route: ({ route, program }) => {
-            if (route === "Rust" && program !== undefined) programs.push(program);
+            if (route === "Rust" && program !== undefined) {
+                programs.push(program);
+            }
         },
     }, (midi) => {
         midi.addEvent(new alphaTab.midi.ProgramChangeEvent(0, 960, 0, 30));
@@ -273,7 +275,9 @@ Deno.test("MIDI program changes report the current board even when the Rust rout
 
 Deno.test("Rust ensemble supports all modeled GM programs on scores with no strings", () => {
     for (let program = 0; program < 120; program++) {
-        if (program >= 24 && program <= 37) continue;
+        if (program >= 24 && program <= 37) {
+            continue;
+        }
         const track = `"Keyboard" { instrument ${program} } \\staff{score} c4.1`;
         const { routes, render, score } = hybrid([track], [], rust, true);
         assertEquals(score.tuning, []);
@@ -291,8 +295,12 @@ Deno.test("All 61 percussion keys on each Sonivox kit reach the Rust ensemble th
             const { player, buses, render } = open([DRUMS("Hit", 36)], [FULL], { room: false, route: ({ track, route }) => routes.set(track, route) }, (midi) => {
                 // Use the MIDI key directly, bypassing alphaTab's articulation remapping.
                 for (const event of midi.events) {
-                    if ("program" in event) event.program = kit;
-                    if ("noteKey" in event) event.noteKey = key;
+                    if ("program" in event) {
+                        event.program = kit;
+                    }
+                    if ("noteKey" in event) {
+                        event.noteKey = key;
+                    }
                 }
             });
             buses.setEngine({ cmd: "tabula.engine", enabled: true, forced: [], module: rust, score: stringScore(), ensemble: true });
@@ -343,8 +351,12 @@ Deno.test("An old high-water mark in alphaTab does not force the next ensemble n
     const synth = player.synthesizer as Synthesizer & { channelNoteOn(channel: number, key: number, velocity: number): void };
     // Build a large pool and release the entire chord. alphaTab takes its
     // last available voice first, even though no other note is playing.
-    for (let i = 0; i < 520; i++) synth.channelNoteOn(0, 60, 0.8);
-    for (const voice of synth._voices) voice.kill();
+    for (let i = 0; i < 520; i++) {
+        synth.channelNoteOn(0, 60, 0.8);
+    }
+    for (const voice of synth._voices) {
+        voice.kill();
+    }
     assert(synth._voices.length > 512);
     const audio = render(0.1);
     assert(synth._voices.findIndex((voice) => voice.playingPreset !== -1) >= 512);
@@ -471,14 +483,20 @@ Deno.test("A string sounds on while the finger can stay, and stops on a rest, a 
         const profile = profileOf(program)!;
         const first = bank.start({ slot: 1, fret: 2, flags }, 164.81, 0.8, program, profile, 423);
         const other = new Float32Array(FRAMES);
-        for (let i = 0; i < 100; i++) first.render(other, FRAMES, 1);
+        for (let i = 0; i < 100; i++) {
+            first.render(other, FRAMES, 1);
+        }
         first.release();
-        if (next) bank.start({ slot: 0, fret, flags: nextFlags }, hz, 0.8, program, profile, 424);
+        if (next) {
+            bank.start({ slot: 0, fret, flags: nextFlags }, hz, 0.8, program, profile, 424);
+        }
         let sum = 0;
         for (let i = 0; i < 200; i++) {
             const block = new Float32Array(FRAMES);
             first.render(block, FRAMES, 1);
-            if (i > 100) sum += block.reduce((s, x) => s + x * x, 0);
+            if (i > 100) {
+                sum += block.reduce((s, x) => s + x * x, 0);
+            }
         }
         return sum;
     };
@@ -500,11 +518,17 @@ Deno.test("A chord is a stroke: from the lowest string going down and from the h
     const bank = new StringBank(rust, score, RATE);
     const e = score.events;
     const chord = new Map<number, number[][]>();
-    for (let i = 0; i < e.length; i += 7) chord.set(e[i + 1], [...chord.get(e[i + 1]) ?? [], [...e.slice(i, i + 7)]]);
+    for (let i = 0; i < e.length; i += 7) {
+        chord.set(e[i + 1], [...chord.get(e[i + 1]) ?? [], [...e.slice(i, i + 7)]]);
+    }
     const notes = [...chord.values()].find((group) => group.length > 1);
     assert(notes?.length === 5);
     for (const isUp of [false, true]) {
-        if (isUp) { for (let i = 6; i < e.length; i += 7) e[i] |= UP; }
+        if (isUp) {
+            for (let i = 6; i < e.length; i += 7) {
+                e[i] |= UP;
+            }
+        }
         bank.setStrokes(score);
         bank.clear();
         const starts = notes.map(([track, tick, channel, key, slot]) => {
@@ -514,7 +538,9 @@ Deno.test("A chord is a stroke: from the lowest string going down and from the h
             voice.render(out, out.length, 1);
             return { slot, at: out.findIndex((x) => Math.abs(x) > 1e-4) };
         }).sort((a, b) => b.slot - a.slot);
-        for (let i = 1; i < starts.length; i++) assert(isUp ? starts[i].at < starts[i - 1].at : starts[i].at > starts[i - 1].at);
+        for (let i = 1; i < starts.length; i++) {
+            assert(isUp ? starts[i].at < starts[i - 1].at : starts[i].at > starts[i - 1].at);
+        }
     }
 });
 
@@ -547,7 +573,9 @@ Deno.test("A slide waits, crosses the frets fast to be there in time, and then t
         let at = 0, last = 0;
         const hear = (isStep: boolean) => (_: number, hz: number) => {
             last = 12 * Math.log2(hz / 440) + 69 - e[3];
-            if (isStep) crossed.push({ at, pitch: last });
+            if (isStep) {
+                crossed.push({ at, pitch: last });
+            }
         };
         Object.assign(bank, { api: { ...bank.api, retune: hear(false), cross_fret: hear(true) } });
         const hz = (semitones: number) => 440 * 2 ** ((e[3] - 69 + semitones) / 12);
@@ -661,7 +689,11 @@ Deno.test("The strings bend as a hand does, and the MIDI keeps what alphaTab wri
     const start = steps[1], end = steps.at(-4)!;
     assertAlmostEquals(semitones(steps.length - 5), 2, 0.01);
     // In a whole note it is up long before the middle
-    for (let i = 0; i < steps.length; i += 5) if (steps[i + 1] > (start + end) / 2) assertAlmostEquals(semitones(i), 2, 0.01);
+    for (let i = 0; i < steps.length; i += 5) {
+        if (steps[i + 1] > (start + end) / 2) {
+            assertAlmostEquals(semitones(i), 2, 0.01);
+        }
+    }
 });
 
 Deno.test("The recorded kit takes the drums it knows, on both sides, and leaves the rest to the models", () => {

@@ -31,7 +31,9 @@ async function prepare() {
         module = compiled;
         node = new AudioWorkletNode(ctx, "tabula-audio", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { module, strings } });
         node.port.onmessage = ({ data }) => {
-            if (data.kind !== "invalid-ir") return;
+            if (data.kind !== "invalid-ir") {
+                return;
+            }
             impulse = null;
             $("cabinet").querySelector('[value="4"]')?.remove();
             $("cabinet").value = "0";
@@ -88,9 +90,12 @@ function sendRack(upload) {
 }
 
 function move(pedal, target) {
-    if (!target || pedal === target) return;
-    if (pedal.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) target.after(pedal);
-    else target.before(pedal);
+    if (!target || pedal === target) {
+        return;
+    }
+    if (pedal.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        target.after(pedal);
+    } else target.before(pedal);
     sendRack();
 }
 
@@ -122,17 +127,23 @@ for (const pedal of pedals) {
         pedal.classList.remove("dragging");
     };
     pedal.ondragover = (e) => {
-        if (dragging) e.preventDefault();
+        if (dragging) {
+            e.preventDefault();
+        }
     };
     pedal.ondrop = (e) => {
         e.preventDefault();
-        if (dragging) move(dragging, pedal);
+        if (dragging) {
+            move(dragging, pedal);
+        }
     };
 }
 $("amp").onchange = $("cabinet").onchange = $("coil").onchange = () => sendRack();
 $("ir").onchange = async (e) => {
     const file = e.target.files[0];
-    if (!file) return;
+    if (!file) {
+        return;
+    }
     e.target.value = "";
     e.target.disabled = true;
     try {
@@ -181,7 +192,9 @@ function renderDI() {
     api.prepare_racks(1);
     strings.forEach((_, i) => api.set_string_rack(i, 0, 0));
     const { values, board, fx, order } = rack();
-    if (impulse && !loadImpulse(api, 0, impulse)) throw Error("La pantalla no admite esta IR.");
+    if (impulse && !loadImpulse(api, 0, impulse)) {
+        throw Error("La pantalla no admite esta IR.");
+    }
     api.set_rack(0, ...values);
     api.set_board(0, ...board);
     api.set_order(0, ...order);
@@ -189,8 +202,9 @@ function renderDI() {
     const block = new Float32Array(api.memory.buffer, ptr, 128);
     const p = params();
     const seed = 19423 + p.string * 503;
-    if (p.program === null) api.pluck(p.string, p.fret, p.position, p.pickup, p.strength, p.palm, seed);
-    else api.attack(p.string, p.hz, p.fret, p.position, p.pickup, p.strength, p.palm, seed, p.program);
+    if (p.program === null) {
+        api.pluck(p.string, p.fret, p.position, p.pickup, p.strength, p.palm, seed);
+    } else api.attack(p.string, p.hz, p.fret, p.position, p.pickup, p.strength, p.palm, seed, p.program);
     const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     for (let i = 0; i < buf.length; i += 128) {
         api.render(128);
@@ -204,7 +218,9 @@ function measure(buffer) {
     const x = buffer.getChannelData(0);
     let sum = 0, peak = 0;
     for (let i = 0; i < x.length; i++) {
-        if (i < ctx.sampleRate) sum += x[i] * x[i];
+        if (i < ctx.sampleRate) {
+            sum += x[i] * x[i];
+        }
         peak = Math.max(peak, Math.abs(x[i]));
     }
     return { rms: Math.sqrt(sum / ctx.sampleRate), peak };
@@ -215,7 +231,9 @@ async function compare(useReference) {
     stop();
     const di = renderDI();
     const a = measure(di), b = reference ? measure(reference) : a;
-    if (Math.min(a.rms, b.rms) < 1e-5) throw Error("Falta señal al inicio");
+    if (Math.min(a.rms, b.rms) < 1e-5) {
+        throw Error("Falta señal al inicio");
+    }
     const target = Math.min(0.042, 0.8 * a.rms / a.peak, 0.8 * b.rms / b.peak);
     const gain = ctx.createGain();
     gain.gain.value = target / (useReference ? b.rms : a.rms);
@@ -228,18 +246,24 @@ async function compare(useReference) {
 
 $("ref").onchange = async (e) => {
     const file = e.target.files[0];
-    if (!file) return;
+    if (!file) {
+        return;
+    }
     reference = null;
     $("b").disabled = true;
     $("filename").textContent = file.name;
     try {
-        if (file.size > 16 * 1024 * 1024) throw Error("Máximo 16 MB");
+        if (file.size > 16 * 1024 * 1024) {
+            throw Error("Máximo 16 MB");
+        }
         await prepare();
         const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
         const length = Math.min(decoded.length, ctx.sampleRate * 3);
         const mono = ctx.createBuffer(1, length, ctx.sampleRate);
         mono.copyToChannel(decoded.getChannelData(0).subarray(0, length), 0);
-        if (measure(mono).rms < 1e-5) throw Error("Sin señal en el primer segundo");
+        if (measure(mono).rms < 1e-5) {
+            throw Error("Sin señal en el primer segundo");
+        }
         reference = mono;
         $("b").disabled = false;
         message("Referencia lista");
@@ -253,7 +277,7 @@ const g = canvas.getContext("2d");
 const bins = new Float32Array(2048);
 function draw() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = globalThis.devicePixelRatio || 1;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
@@ -276,13 +300,19 @@ function draw() {
         analyser.getFloatFrequencyData(bins);
         for (let i = 1; i < bins.length; i++) {
             const freq = i * ctx.sampleRate / analyser.fftSize;
-            if (freq > 12000) break;
-            if (freq >= 40) g.lineTo(x(freq), h - 25 - (h - 34) * Math.min(1, Math.max(0, (bins[i] + 100) / 90)));
+            if (freq > 12000) {
+                break;
+            }
+            if (freq >= 40) {
+                g.lineTo(x(freq), h - 25 - (h - 34) * Math.min(1, Math.max(0, (bins[i] + 100) / 90)));
+            }
         }
     }
     g.lineTo(w, h - 25);
     g.stroke();
-    if (analyser) requestAnimationFrame(draw);
+    if (analyser) {
+        requestAnimationFrame(draw);
+    }
 }
 
 function board() {
@@ -366,7 +396,9 @@ $("gesture").onchange = () => {
 $("pick").onclick = () => play(true).catch(report);
 for (const { family, id, name } of resources.instruments) {
     const selector = family === "K" ? "kit" : family === "P" ? "drum" : id >= 24 && id <= 37 ? "profile" : "instrument";
-    if (family === "G" && id >= 120) continue;
+    if (family === "G" && id >= 120) {
+        continue;
+    }
     $(selector).append(new Option(`${family}${String(id).padStart(3, "0")} · ${name}`, String(id)));
 }
 $("kit").value = "0";
@@ -389,7 +421,9 @@ async function audition() {
     const drum = $("instrument").value === "drums";
     const program = Number($(drum ? "kit" : "instrument").value);
     const key = Number($(drum ? "drum" : "key").value);
-    if (!drum && !$("key").reportValidity()) return;
+    if (!drum && !$("key").reportValidity()) {
+        return;
+    }
     await prepare();
     node.port.postMessage({ kind: "ensemble", program, key, drum: Number(drum), velocity: Number($("velocity").value) / 127 });
     message(drum ? $("drum").selectedOptions[0].textContent : `${label(key)} · ${$("instrument").selectedOptions[0].textContent}`);
@@ -399,8 +433,10 @@ $("stopEnsemble").onclick = () => node?.port.postMessage({ kind: "stop-ensemble"
 $("stop").onclick = stop;
 $("a").onclick = () => compare(false).catch(report);
 $("b").onclick = () => compare(true).catch(report);
-window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") stop();
+globalThis.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+        stop();
+    }
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[1-9]$/.test(e.key) && Number(e.key) <= strings.length && !e.target.closest("input,select")) {
         select(Number(e.key) - 1, 0);
         play(true).catch(report);

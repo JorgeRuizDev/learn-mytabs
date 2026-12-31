@@ -28,7 +28,9 @@ Deno.test("a piece heard before is given again, also a part of it, and can be cl
 
     const bytes = await heardBytes();
     assert(bytes > 0 && bytes <= 4000 * 2 * 2);
-    if (typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined") assert(bytes < 4000 * 2 * 2);
+    if (typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined") {
+        assert(bytes < 4000 * 2 * 2);
+    }
     await clearHeard();
     assertEquals(await heardBytes(), 0);
     assertEquals((await HeardStore.open("youtube-abc", RATE)).ranges, []);

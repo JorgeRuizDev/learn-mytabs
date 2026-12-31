@@ -11,7 +11,7 @@ const handles = (page: Page) => ({
 const cursor = (page: Page) => page.evaluate(() => window.api.tickPosition ?? 0);
 
 /** The first tick of the first note of a bar, from 0 */
-const noteTick = (page: Page, bar: number) => page.evaluate((index) => window.api.score.tracks[0].staves[0].bars[index].voices[0].beats[0].absolutePlaybackStart, bar);
+const noteTick = (page: Page, bar: number) => page.evaluate((index) => window.api.score!.tracks[0].staves[0].bars[index].voices[0].beats[0].absolutePlaybackStart, bar);
 
 /** Grabs a handle and lets it go over the first note of a bar */
 async function dragHandle(page: Page, handle: "start" | "end", toBar: number) {
@@ -40,7 +40,7 @@ test.beforeEach(async ({ page }) => {
 
 test("the loop stays when the source changes", async ({ page }) => {
     const loop = await page.evaluate(() => {
-        const bars = window.api.score.tracks[0].staves[0].bars;
+        const bars = window.api.score!.tracks[0].staves[0].bars;
         const last = bars[Math.min(2, bars.length - 1)].voices[0].beats.at(-1)!;
         // alphaTab ends its own ranges 50 ticks before the end of the note, inside the bar
         const range = { startTick: bars[0].voices[0].beats[0].absolutePlaybackStart, endTick: last.absolutePlaybackStart + last.playbackDuration - 50 };

@@ -7,6 +7,15 @@ import { packOrder } from "../../src/audio/ir.js";
 const [input, prefix, seconds = "25", offset = "0"] = Deno.args;
 const wasm = await WebAssembly.compile(await Deno.readFile(new URL("../../src/audio/wasm/tabula_audio.wasm", import.meta.url)));
 
+/** What this script calls of the engine (wasm.rs) */
+type Engine =
+    & { memory: WebAssembly.Memory }
+    & Record<
+        "attack" | "damp" | "init" | "prepare_racks" | "process_rack" | "render" | "set_board" | "set_fx" | "set_open" | "set_order" | "set_rack" | "set_string_rack" | "set_wait",
+        (...args: number[]) => number
+    >;
+const engine = () => new WebAssembly.Instance(wasm).exports as unknown as Engine;
+
 function readWav(bytes: Uint8Array): { rate: number; samples: Float32Array } {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let pos = 12, rate = 0, channels = 1, bits = 16, format = 1;
@@ -25,9 +34,7 @@ function readWav(bytes: Uint8Array): { rate: number; samples: Float32Array } {
                 let sum = 0;
                 for (let c = 0; c < channels; c++) {
                     const at = pos + 8 + (i * channels + c) * width;
-                    sum += format === 3 ? view.getFloat32(at, true)
-                        : bits === 24 ? (((bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16) << 8) >> 8) / 8388608
-                        : view.getInt16(at, true) / 32768;
+                    sum += format === 3 ? view.getFloat32(at, true) : bits === 24 ? (((bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16) << 8) >> 8) / 8388608 : view.getInt16(at, true) / 32768;
                 }
                 out[i] = sum / channels;
             }
@@ -40,13 +47,23 @@ function readWav(bytes: Uint8Array): { rate: number; samples: Float32Array } {
 
 function writeWav(path: string, rate: number, x: Float32Array) {
     const data = new Int16Array(x.length);
-    for (let i = 0; i < x.length; i++) data[i] = Math.max(-1, Math.min(1, x[i])) * 32767;
+    for (let i = 0; i < x.length; i++) {
+        data[i] = Math.max(-1, Math.min(1, x[i])) * 32767;
+    }
     const head = new DataView(new ArrayBuffer(44));
     const text = (at: number, s: string) => [...s].forEach((c, i) => head.setUint8(at + i, c.charCodeAt(0)));
-    text(0, "RIFF"); head.setUint32(4, 36 + data.byteLength, true); text(8, "WAVEfmt ");
-    head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
-    head.setUint32(24, rate, true); head.setUint32(28, rate * 2, true); head.setUint16(32, 2, true); head.setUint16(34, 16, true);
-    text(36, "data"); head.setUint32(40, data.byteLength, true);
+    text(0, "RIFF");
+    head.setUint32(4, 36 + data.byteLength, true);
+    text(8, "WAVEfmt ");
+    head.setUint32(16, 16, true);
+    head.setUint16(20, 1, true);
+    head.setUint16(22, 1, true);
+    head.setUint32(24, rate, true);
+    head.setUint32(28, rate * 2, true);
+    head.setUint16(32, 2, true);
+    head.setUint16(34, 16, true);
+    text(36, "data");
+    head.setUint32(40, data.byteLength, true);
     const file = new Uint8Array(44 + data.byteLength);
     file.set(new Uint8Array(head.buffer));
     file.set(new Uint8Array(data.buffer), 44);
@@ -61,15 +78,21 @@ const di = samples.subarray(Math.round(Number(offset) * rate), Math.round((Numbe
 
 // The level of a modelled string, struck as the player does (strength 0.75), before the rack.
 function modelledPeak(): number {
-    const api = new WebAssembly.Instance(wasm).exports as any;
+    const api = engine();
     const ptr = api.init(rate, 6);
     [64, 59, 55, 50, 45, 40].forEach((m, i) => api.set_open(i, 440 * 2 ** ((m - 69) / 12)));
     const buf = new Float32Array(api.memory.buffer, ptr, 128);
     let peak = 0;
     for (let b = 0; b < rate / 128; b++) {
-        if (b === 0) for (let s = 0; s < 6; s++) api.attack(s, 440 * 2 ** (([64, 59, 55, 50, 45, 40][s] + 2 - 69) / 12), 2, 0.145, 0.19, 0.75, 0, 7 + s, 30);
+        if (b === 0) {
+            for (let s = 0; s < 6; s++) {
+                api.attack(s, 440 * 2 ** (([64, 59, 55, 50, 45, 40][s] + 2 - 69) / 12), 2, 0.145, 0.19, 0.75, 0, 7 + s, 30);
+            }
+        }
         api.render(128);
-        for (const v of buf) peak = Math.max(peak, Math.abs(v));
+        for (const v of buf) {
+            peak = Math.max(peak, Math.abs(v));
+        }
     }
     return peak;
 }
@@ -81,13 +104,26 @@ console.log(`DI ${input}: ${(di.length / rate).toFixed(1)} s at ${rate} Hz, scal
 // The modelled strings play a riff: power chords and single notes in eighths at 100 BPM, each let go before the next.
 const OPEN = [64, 59, 55, 50, 45, 40];
 const RIFF: [string: number, fret: number][][] = [
-    [[5, 0], [4, 2], [3, 2]], [[5, 0], [4, 2], [3, 2]], [[5, 3], [4, 5], [3, 5]], [[5, 3], [4, 5], [3, 5]],
-    [[4, 0], [3, 2], [2, 2]], [[4, 0], [3, 2], [2, 2]], [[3, 2]], [[3, 4]],
-    [[2, 2]], [[2, 4]], [[1, 3]], [[2, 4]], [[2, 2]], [[3, 4]], [[3, 2]], [[4, 0]],
+    [[5, 0], [4, 2], [3, 2]],
+    [[5, 0], [4, 2], [3, 2]],
+    [[5, 3], [4, 5], [3, 5]],
+    [[5, 3], [4, 5], [3, 5]],
+    [[4, 0], [3, 2], [2, 2]],
+    [[4, 0], [3, 2], [2, 2]],
+    [[3, 2]],
+    [[3, 4]],
+    [[2, 2]],
+    [[2, 4]],
+    [[1, 3]],
+    [[2, 4]],
+    [[2, 2]],
+    [[3, 4]],
+    [[3, 2]],
+    [[4, 0]],
 ];
 
 /** The strings of `api`, already initialised with six, play the riff; `chain` processes each block in place. */
-function play(api: any, ptr: number, frames: number, chain: (n: number) => void): Float32Array {
+function play(api: Engine, ptr: number, frames: number, chain: (n: number) => void): Float32Array {
     const buf = new Float32Array(api.memory.buffer, ptr, 128);
     const out = new Float32Array(frames);
     const eighth = Math.round(rate * 0.3);
@@ -96,7 +132,11 @@ function play(api: any, ptr: number, frames: number, chain: (n: number) => void)
         const step = Math.floor(i / eighth);
         if (i % eighth < 128) {
             const notes = RIFF[step % RIFF.length];
-            for (const s of held) if (!notes.some(([next]) => next === s)) api.damp(s, 0);
+            for (const s of held) {
+                if (!notes.some(([next]) => next === s)) {
+                    api.damp(s, 0);
+                }
+            }
             // The pick rests on the string, and then crosses the others from the lowest, as in the player
             notes.forEach(([s, fret], k) => {
                 api.set_wait(s, Math.round(rate * (0.012 + 0.003 * k)), Math.round(rate * (notes.length > 1 ? 0.002 : 0.007)));
@@ -118,13 +158,18 @@ const normalized = (x: Float32Array) => {
 };
 
 for (const [name, program] of [["limpio", 27], ["crunch", 29], ["distorsion", 30], ["rust-limpio", 27], ["rust-distorsion", 30], ["rust-di", -1]] as const) {
-    const api = new WebAssembly.Instance(wasm).exports as any;
+    const api = engine();
     const modelled = name.startsWith("rust");
     const ptr = api.init(rate, modelled ? 6 : 1);
-    if (modelled) OPEN.forEach((m, i) => api.set_open(i, 440 * 2 ** ((m - 69) / 12)));
-    else api.set_open(0, 82.4);
+    if (modelled) {
+        OPEN.forEach((m, i) => api.set_open(i, 440 * 2 ** ((m - 69) / 12)));
+    } else api.set_open(0, 82.4);
     api.prepare_racks(1);
-    if (modelled) for (let s = 0; s < 6; s++) api.set_string_rack(s, 0, 0);
+    if (modelled) {
+        for (let s = 0; s < 6; s++) {
+            api.set_string_rack(s, 0, 0);
+        }
+    }
     if (program >= 0) {
         const t = scoreTone(program);
         api.set_rack(0, t.amp, t.drive / 100, t.tone / 100, t.chorus / 100, t.delay / 100);
@@ -140,9 +185,13 @@ for (const [name, program] of [["limpio", 27], ["crunch", 29], ["distorsion", 30
         out = new Float32Array(di.length);
         for (let i = 0; i < di.length; i += 128) {
             const n = Math.min(128, di.length - i);
-            for (let j = 0; j < n; j++) buf[j] = di[i + j] * gain;
+            for (let j = 0; j < n; j++) {
+                buf[j] = di[i + j] * gain;
+            }
             api.process_rack(0, n);
-            for (let j = 0; j < n; j++) out[i + j] = buf[j];
+            for (let j = 0; j < n; j++) {
+                out[i + j] = buf[j];
+            }
         }
     }
     // The same loudness for every file, so only the tone is compared

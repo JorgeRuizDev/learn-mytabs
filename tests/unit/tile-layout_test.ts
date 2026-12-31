@@ -53,7 +53,9 @@ Deno.test("a tile can be dropped in each column, over or under each tile, or in 
     assertEquals(all.length, 1 + 2 + 2);
     assert(all.some((one) => JSON.stringify(one) === JSON.stringify({ left: [["strum"]], right: [["video"]] })));
     assert(all.some((one) => JSON.stringify(one) === JSON.stringify({ left: [], right: [["video", "strum"]] })));
-    for (const one of all) assertEquals(one.left.flat().length + one.right.flat().length, 2);
+    for (const one of all) {
+        assertEquals(one.left.flat().length + one.right.flat().length, 2);
+    }
 });
 
 Deno.test("dragging a tile to a corner lands it there, the box where it would go", () => {

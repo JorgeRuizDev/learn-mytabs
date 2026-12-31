@@ -69,23 +69,23 @@ test.describe("the list of tracks", () => {
         await expect(handle).toBeVisible();
         const rows = await openTracks(page);
         await rows.locator(".name").nth(2).click();
-        await expect(page.locator(".track-selector .button")).toContainText(await page.evaluate(() => window.api.score.tracks[1].name));
+        await expect(page.locator(".track-selector .button")).toContainText(await page.evaluate(() => window.api.score!.tracks[1].name));
         expect(await playbackRange(page)).toEqual(loop);
         await expect(handle).toBeVisible();
     });
 
     test("switching to the drums track while playing keeps the position", async ({ page }) => {
         // The drums play with program 0, and showing them draws the score again from the start
-        const drums = await page.evaluate(() => window.api.score.tracks.findIndex(({ playbackInfo }) => playbackInfo.program === 0));
+        const drums = await page.evaluate(() => window.api.score!.tracks.findIndex(({ playbackInfo }) => playbackInfo.program === 0));
         expect(drums).toBeGreaterThan(-1);
         await page.evaluate(() => {
             window.firstApi = window.api;
             window.states = [];
             window.api.playerStateChanged.on(({ state }) => window.states.push(state));
-            window.api.tickPosition = window.api.score.masterBars[2].start;
+            window.api.tickPosition = window.api.score!.masterBars[2].start;
         });
         await page.keyboard.press("Space");
-        await expect.poll(() => page.evaluate(() => window.api.tickPosition > window.api.score.masterBars[2].start + 500)).toBe(true);
+        await expect.poll(() => page.evaluate(() => window.api.tickPosition > window.api.score!.masterBars[2].start + 500)).toBe(true);
         const before = await page.evaluate(() => window.api.tickPosition);
 
         for (const index of [drums, 0]) {

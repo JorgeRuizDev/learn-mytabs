@@ -1,4 +1,4 @@
-import type { AlphaTabApi, model } from "npm:@coderline/alphatab@1.8.4";
+import type { AlphaTabApi, model } from "@coderline/alphatab";
 import { programName } from "./formats.ts";
 import type { CatalogTrack, Entry } from "./catalog.ts";
 

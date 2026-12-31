@@ -9,17 +9,24 @@ export type { APIRequestContext, Page };
 const NOT_OURS: Record<"console" | "uncaught", (string | RegExp)[]> = {
     console: [
         // The YouTube player complains when it can not cue a video; youtube.spec.ts checks the playback itself
-        "youtube", "ytplayer", "playererror",
+        "youtube",
+        "ytplayer",
+        "playererror",
         // A recording that does not load, as the browsers word it
-        "notallowed", "networkerror", /media element.*(error|fail)/,
+        "notallowed",
+        "networkerror",
+        /media element.*(error|fail)/,
         // WebKit, for a request that a navigation cut short
         "load failed",
     ],
     uncaught: [
         // alphaTab's metronome, when play and pause come very fast
-        "cannot call stop without calling start first", "start has not been called",
+        "cannot call stop without calling start first",
+        "start has not been called",
         // WebKit, for a request that a navigation cut short
-        "due to access control checks", "fetch api cannot load", "xmlhttprequest cannot load",
+        "due to access control checks",
+        "fetch api cannot load",
+        "xmlhttprequest cannot load",
     ],
 };
 
